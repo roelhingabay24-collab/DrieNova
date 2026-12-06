@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import { ReasonAction, Section, Table } from './shared';
 
@@ -14,12 +15,13 @@ interface RequestRow {
 }
 interface InvitationRow {
   id: string; code: string; email: string | null; note: string; expires_at: string; created_at: string;
-  used_at: string | null; revoked_at: string | null;
+  used_at: string | null; revoked_at: string | null; role: 'admin' | null;
 }
-type Issued = { code: string; email: string | null; expires_at: string };
+type Issued = { code: string; email: string | null; expires_at: string; role?: string };
 
 const messages: Record<string, string> = {
-  forbidden: 'Admin access with two-step verification is required.',
+  forbidden: 'You do not have permission for that. Only the owner can invite admins.',
+  role_invalid: 'Choose Member or Admin.',
   already_reviewed: 'Another admin already reviewed this request. Refresh the list.',
   request_not_found: 'That request was not found. Refresh the list.',
   invitation_not_open: 'That invitation was already used or revoked.',
@@ -58,7 +60,10 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 function IssuedNotice({ issued, onClose }: { issued: Issued; onClose: () => void }) {
   return (
     <Notice kind="success" title="Invitation ready" className="mb-4">
-      <p>Send this link{issued.email ? <> to <span className="font-medium">{issued.email}</span></> : null}. It works once, until {formatDate(issued.expires_at)}.</p>
+      <p>
+        Send this link{issued.email ? <> to <span className="font-medium">{issued.email}</span></> : null}. It works once, until {formatDate(issued.expires_at)}.
+        {issued.role === 'admin' && <> The account created with it <span className="font-medium">becomes an admin</span>.</>}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <code className="break-all rounded bg-surface-2 px-2 py-1 font-mono text-xs">{inviteLink(issued.code)}</code>
         <CopyButton value={inviteLink(issued.code)} label="Copy invitation link" />
@@ -84,7 +89,9 @@ export function AdminInvitationsPage() {
   const qc = useQueryClient();
   const [issued, setIssued] = useState<Issued | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [f, setF] = useState({ email: '', note: '', days: '14' });
+  const [f, setF] = useState({ email: '', note: '', days: '14', role: 'member' });
+  // Shown to the owner only; the database refuses admin invitations from anyone else.
+  const isOwner = useAuth().roles.includes('owner');
 
   const requests = useQuery({
     queryKey: ['admin-invitation-requests'],
@@ -97,7 +104,7 @@ export function AdminInvitationsPage() {
   const invitations = useQuery({
     queryKey: ['admin-invitations'],
     queryFn: async () => {
-      const { data, error } = await db().from('invitations').select('id, code, email, note, expires_at, created_at, used_at, revoked_at').order('created_at', { ascending: false }).limit(100);
+      const { data, error } = await db().from('invitations').select('id, code, email, note, expires_at, created_at, used_at, revoked_at, role').order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
       return data as InvitationRow[];
     },
@@ -118,11 +125,13 @@ export function AdminInvitationsPage() {
   });
   const create = useMutation({
     mutationFn: async () => {
-      const { data, error } = await db().rpc('admin_create_invitation', { p_email: f.email.trim() || null, p_note: f.note.trim(), p_days: Number(f.days) });
+      const { data, error } = await db().rpc('admin_create_invitation', {
+        p_email: f.email.trim() || null, p_note: f.note.trim(), p_days: Number(f.days), p_role: isOwner ? f.role : 'member',
+      });
       if (error) throw new Error(friendly(error.message));
-      return data as { code: string; expires_at: string };
+      return data as { code: string; expires_at: string; role?: string };
     },
-    onSuccess: (r) => { setMsg(null); setIssued({ code: r.code, email: f.email.trim() || null, expires_at: r.expires_at }); setF({ email: '', note: '', days: '14' }); refresh(); },
+    onSuccess: (r) => { setMsg(null); setIssued({ code: r.code, email: f.email.trim() || null, expires_at: r.expires_at, role: r.role }); setF({ email: '', note: '', days: '14', role: 'member' }); refresh(); },
     onError: (e) => setMsg((e as Error).message),
   });
   const revoke = useMutation({
@@ -179,7 +188,7 @@ export function AdminInvitationsPage() {
                   return (
                     <tr key={i.id}>
                       <td className="px-3 py-2.5 font-mono text-xs">{i.code}</td>
-                      <td className="px-3 py-2.5"><span className="block">{i.email ?? 'Anyone with the code'}</span>{i.note && <span className="block text-xs text-muted">{i.note}</span>}</td>
+                      <td className="px-3 py-2.5"><span className="block">{i.email ?? 'Anyone with the code'}{i.role === 'admin' && <> <Badge tone="accent">Admin</Badge></>}</span>{i.note && <span className="block text-xs text-muted">{i.note}</span>}</td>
                       <td className="px-3 py-2.5"><Badge tone={st.tone}>{st.label}</Badge></td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{i.used_at ? `Used ${formatDate(i.used_at)}` : formatDate(i.expires_at)}</td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right">
@@ -218,6 +227,13 @@ export function AdminInvitationsPage() {
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} spellCheck={false}
               autoComplete="off" hint="Optional. If set, only this email can use the code." />
+            {isOwner && (
+              <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}
+                hint={f.role === 'admin' ? 'The new account gets the admin portal. Lock it to an email for safety.' : 'A regular member account.'}>
+                <option value="member">Member</option>
+                <option value="admin">Admin</option>
+              </SelectField>
+            )}
             <TextField label="Note" value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} hint="Optional. Who it is for, for your records." />
             <SelectField label="Valid for" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })}>
               {['3', '7', '14', '30', '60'].map((d) => <option key={d} value={d}>{d} days</option>)}

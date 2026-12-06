@@ -14,6 +14,8 @@ interface AuthState {
   /** Current assurance level and whether the user has a verified MFA factor. */
   aal: Aal;
   nextAal: Aal;
+  /** Whether the admin portal needs an aal2 session (database switch; true unless the server says otherwise). */
+  adminMfaRequired: boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -26,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<AuthState['roles']>([]);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [aal, setAal] = useState<{ current: Aal; next: Aal }>({ current: 'aal1', next: 'aal1' });
+  const [adminMfaRequired, setAdminMfaRequired] = useState(true);
 
   const loadDetails = useCallback(async (s: Session | null) => {
     if (!supabase || !s) {
@@ -35,11 +38,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     // Roles are read for UI routing only; every admin capability is enforced by RLS + MFA in Postgres.
-    const [rolesRes, profileRes, aalRes] = await Promise.all([
+    const [rolesRes, profileRes, aalRes, mfaRes] = await Promise.all([
       supabase.from('user_roles').select('role').eq('user_id', s.user.id),
       supabase.from('profiles').select('display_name').eq('id', s.user.id).maybeSingle(),
       supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      supabase.rpc('admin_mfa_required'),
     ]);
+    // Anything but an explicit false keeps MFA required (fails closed, e.g. before the migration is applied).
+    setAdminMfaRequired(mfaRes.data !== false);
     setRoles((rolesRes.data ?? []).map((r) => r.role as 'admin' | 'owner'));
     setDisplayName(profileRes.data?.display_name ?? null);
     setAal({ current: (aalRes.data?.currentLevel as Aal) ?? 'aal1', next: (aalRes.data?.nextLevel as Aal) ?? 'aal1' });
@@ -77,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     roles,
     aal: aal.current,
     nextAal: aal.next,
+    adminMfaRequired,
     // Reads the live session rather than this render's copy, which is still empty right after sign-in.
     refresh: async () => {
       if (!supabase) return;
@@ -87,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await supabase?.auth.signOut();
     },
-  }), [loading, session, displayName, roles, aal, loadDetails]);
+  }), [loading, session, displayName, roles, aal, adminMfaRequired, loadDetails]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

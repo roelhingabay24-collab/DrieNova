@@ -81,6 +81,15 @@ on conflict do nothing;
 ```
 
 4. Sign out, then sign in at **`/admin/login`** (the staff sign-in page; the member area has no link to the portal) and complete MFA, so the JWT carries `aal2`. Every later role change goes through **Admin → Members**, which uses `owner_set_role` and is audited.
+5. **More admins:** the owner issues an invitation with Role = Admin in **Admin → Invitations**; the account created with it gets the admin role at sign-up (audited). Existing accounts: **Admin → Members → Make admin**.
+
+**Admin MFA switch (pre-release).** Migration `20261206001200` adds `private.security_config`. It ships with the admin MFA requirement **off** (owner decision, 2026-12-06, before release). **Release gate:** turn it on before real members join:
+
+```sql
+update private.security_config set enabled = true where key = 'admin_mfa_required';
+```
+
+The web app reads the same switch, so no redeploy is needed.
 
 ## 7. Schedule order expiry
 

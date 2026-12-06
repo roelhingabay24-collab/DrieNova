@@ -31,13 +31,13 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
-  const { loading, userId, roles, aal } = useAuth();
+  const { loading, userId, roles, aal, adminMfaRequired } = useAuth();
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
   if (!userId) return <Navigate to={`/admin/login?next=${encodeURIComponent(location.pathname)}`} replace />;
   if (!isStaff(roles)) return <Navigate to="/dashboard" replace />;
-  // Admin capability in the database requires an MFA (aal2) session; send admins to verify first.
-  if (aal !== 'aal2') return <Navigate to={`/mfa?next=${encodeURIComponent(location.pathname)}`} replace />;
+  // While the database switch requires MFA, admin capability needs an aal2 session; send admins to verify first.
+  if (adminMfaRequired && aal !== 'aal2') return <Navigate to={`/mfa?next=${encodeURIComponent(location.pathname)}`} replace />;
   return <>{children}</>;
 }

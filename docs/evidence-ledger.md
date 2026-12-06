@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-06: Admin MFA switch (off before release) and role invitations
+
+- **Owner decision:** turn off the admin two-step requirement until release. Recommended against first, then built as a database switch: `private.security_config.admin_mfa_required` (migration `20261206001200`), read by `is_admin()`, `is_owner()` and the app's `RequireAdmin` through `public.admin_mfa_required()`. Ships **off**. A missing row counts as required. No API role can change it.
+- **Role invitations** (migration `20261206001300`): the owner can issue Admin invitations in Admin → Invitations; sign-up with one grants `admin` and writes a `grant_role` audit row. Admins can issue member invitations only; owner invitations are refused.
+- **Tests:** DB tests run with the switch on (`createDb()`), so all MFA tests still guard the release behaviour. New: 4 switch tests, 6 role-invitation tests.
+- **Checks run:** `npm run ci` exit 0 (standards OK, 133 Vitest tests, 144 contrast pairs, build). Playwright on port 5183: 79 passed, 1 skipped. `supabase/bundle.sql` (2 migrations) applied to PGlite after the first 11 migrations: switch off, 2 versions recorded; a second run was refused.
+- **Not verified:** the bundle on the hosted project; the new Role field in a browser screenshot.
+- **Open release gate:** turn the switch back on (deployment.md §6).
+
 ## 2026-12-06: Cloudflare Worker deploy config; demo mode removed
 
 - **Cloudflare:** the owner created a Worker (not a Pages project). Its build failed at `npx wrangler deploy` with "application detection logic has been run in the root of a workspace". Fix: root `wrangler.jsonc` serving `apps/web/dist` as static assets with SPA fallback. A local `wrangler@4.171.0 deploy --dry-run` read 48 asset files. The hosted build after the push was **not observed by Claude**.
@@ -227,4 +236,5 @@ Defects found during this phase and fixed:
 | 5 | Screen readers (NVDA, VoiceOver), real touch devices, forced colours | No such tools in this environment | Manual pass after the concept is chosen |
 | 6 | Edge function count on Free (sources say 25 or 100) | Sources conflict | Check the dashboard; we use only 1 |
 | 7 | Whether scheduled calls prevent the Free inactivity pause | Undocumented | Observe on the deployed project |
+| 9 | Admin MFA switch is off (pre-release owner decision) | Turned off on purpose before release | Run the `update private.security_config ...` line in deployment.md §6 before real members join |
 | 8 | Independent security review | The owner asked for no agents | A human reviewer, or an agent if the owner later allows it |

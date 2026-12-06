@@ -23,7 +23,14 @@ export async function createDb(): Promise<Db> {
       throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
     }
   }
+  // Tests run with the release setting: admins need MFA. The pre-release "off" state is tested on its own.
+  await setAdminMfaRequired(db, true);
   return db;
+}
+
+/** Sets the admin MFA switch (private.security_config), as the owner would in the SQL Editor. */
+export async function setAdminMfaRequired(db: Db, enabled: boolean): Promise<void> {
+  await db.query(`update private.security_config set enabled = $1 where key = 'admin_mfa_required'`, [enabled]);
 }
 
 /** Runs fn as a PostgREST-like caller: SET LOCAL ROLE plus JWT claims, inside one transaction. */
