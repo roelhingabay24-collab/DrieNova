@@ -1,0 +1,39 @@
+{
+  "name": "drienova",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "DrieNova trading education platform (serverless: Cloudflare Pages + Supabase)",
+  "workspaces": [
+    "apps/web",
+    "packages/shared"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @drienova/web",
+    "build": "npm run build -w @drienova/web",
+    "typecheck": "npm run typecheck -w @drienova/shared && npm run typecheck -w @drienova/web",
+    "test": "vitest run",
+    "test:db": "vitest run --project db",
+    "test:unit": "vitest run --project unit --project web",
+    "check:functions": "deno check --config supabase/functions/deno.json supabase/functions/*/index.ts",
+    "test:e2e": "playwright test",
+    "check:contrast": "node scripts/check-contrast.mjs apps/web/src/styles/index.css apps/web/src/features/design-lab/lab.css",
+    "check:standards": "node scripts/check-standards.mjs",
+    "ci": "npm run check:standards && npm run typecheck && npm test && npm run check:contrast && npm run build",
+    "db:push": "npm run test:db && npx supabase db push --linked",
+    "db:bundle": "npm run test:db && node scripts/bundle-migrations.mjs",
+    "predeploy": "npm run ci && npm run check:functions",
+    "smoke": "node scripts/smoke.mjs",
+    "prepare": "node scripts/install-git-hooks.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.65.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

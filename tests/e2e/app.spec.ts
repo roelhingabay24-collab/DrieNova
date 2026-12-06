@@ -1,0 +1,230 @@
+import { expect, test } from '@playwright/test';
+import { mockSupabase } from './fixtures';
+
+const shot = (name: string, project: string) => `tests/e2e/screenshots/${project}-${name}.png`;
+// Screenshots record the settled, static state. Reduced motion *is* that state (motion is opt-in),
+// and it also shows scroll-revealed sections that a full-page capture never scrolls to.
+const still = (page: import('@playwright/test').Page) => page.emulateMedia({ reducedMotion: 'reduce' });
+
+test.describe('public', () => {
+  test('landing leads with private mentorship: invitation CTA, labelled journal example, how it works, FAQ and risk note', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn the setup');
+    await expect(page.getByText(/By invitation/).first()).toBeVisible();
+    await expect(page.getByRole('img', { name: /Example journal entry on EUR\/USD/ })).toBeVisible();
+    await expect(page.getByText('Journal example', { exact: true })).toBeVisible();
+    await expect(page.getByText('Example journal entry, for illustration. Not a recommendation.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'From request to first lesson' })).toBeVisible();
+    await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
+    // FAQ: native disclosure, closed until opened.
+    const faq = page.locator('details').filter({ hasText: 'Is this financial advice or a signal service?' });
+    await expect(faq.getByText(/DrieNova is education/)).toBeHidden();
+    await faq.locator('summary').click();
+    await expect(faq.getByText(/DrieNova is education/)).toBeVisible();
+    // The primary call to action goes to the invitation request page.
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Request invitation' })).toHaveAttribute('href', '/apply');
+    await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('landing', info.project.name), fullPage: true });
+  });
+
+  test('landing in light theme (saved choice)', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.addInitScript(() => localStorage.setItem('drienova-theme', 'light'));
+    await page.goto('/');
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await still(page);
+    await page.screenshot({ path: shot('landing-light', info.project.name) });
+  });
+
+  test('legal documents are published as drafts, linked from the footer, and the old refunds link still works', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.goto('/');
+    const legal = page.getByRole('navigation', { name: 'Legal' });
+    for (const name of ['Terms', 'Mentorship agreement', 'Payments and refunds', 'Privacy', 'Risk disclosure', 'Community guidelines']) {
+      await expect(legal.getByRole('link', { name })).toBeVisible();
+    }
+    await legal.getByRole('link', { name: 'Payments and refunds' }).click();
+    await expect(page).toHaveURL(/\/legal\/payments$/);
+    await expect(page.getByRole('heading', { name: 'Payment and refund policy', level: 1 })).toBeVisible();
+    await expect(page.getByText(/draft pending review by a Philippine lawyer/)).toBeVisible();
+    await expect(page.getByText(/official QR code shown on the checkout page/)).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Duplicate or erroneous payments.' })).toBeVisible();
+
+    await page.goto('/legal/refunds');
+    await expect(page).toHaveURL(/\/legal\/payments$/);
+
+    await page.goto('/legal/mentorship');
+    await expect(page.getByRole('heading', { name: 'Mentorship agreement', level: 1 })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Managing your money, account or portfolio' })).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('legal-mentorship', info.project.name), fullPage: true });
+  });
+
+  test('course page locks paid lessons and opens previews', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.goto('/courses/price-action-101');
+    await expect(page.getByRole('heading', { name: 'Price Action 101', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Reading a candle/ })).toBeVisible();
+    await expect(page.getByText('Market structure').locator('xpath=..')).toContainText('(locked)');
+    await still(page);
+    await page.screenshot({ path: shot('course', info.project.name), fullPage: true });
+  });
+
+  test('buying while signed out sends the visitor to sign in and back', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/courses/price-action-101');
+    await page.getByRole('button', { name: 'Sign in to buy' }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2Fprice-action-101/);
+  });
+
+  test('visitors request an invitation: fields are validated, then the request is confirmed', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.goto('/apply');
+    await expect(page.getByRole('heading', { name: 'Request an invitation', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'Request invitation' }).click();
+    await expect(page.getByText('Enter your name (2 to 80 characters).')).toBeVisible();
+    await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'email');
+    await page.getByLabel('Full name').fill('Juan Dela Cruz');
+    await page.getByLabel('Email').fill('juan@example.test');
+    await page.getByLabel('About you').fill('Two years on forex. I want structure.');
+    await still(page);
+    await page.screenshot({ path: shot('apply', info.project.name), fullPage: true });
+    await page.getByRole('button', { name: 'Request invitation' }).click();
+    await expect(page.getByText('Request received')).toBeVisible();
+  });
+
+  test('an invitation link prefills the code; an unusable code is explained', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/signup?invite=a1b2-c3d4-e5f6');
+    await expect(page.getByLabel('Invitation code')).toHaveValue('A1B2C3D4E5F6');
+    await page.getByLabel('Display name').fill('Juan');
+    await page.getByLabel('Email').fill('juan@example.test');
+    await page.locator('input[name="new-password"]').fill('a-long-password');
+    await page.getByLabel(/risk of loss/).check();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText(/That invitation code is not valid/)).toBeVisible();
+  });
+
+  test('signup is invitation-only and validates fields next to the inputs', async ({ page }, info) => {
+    await mockSupabase(page);
+    await page.goto('/signup');
+    await expect(page.getByText('You need an invitation to join.')).toBeVisible();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('Enter the 12-character code from your invitation.')).toBeVisible();
+    await expect(page.getByText('Use 2–40 characters.')).toBeVisible();
+    await expect(page.getByText('Confirm you have read the risk disclosure to continue.')).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('signup-errors', info.project.name) });
+  });
+
+  test('member routes require sign-in', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/trades');
+    await expect(page).toHaveURL(/\/login\?next=%2Ftrades/);
+  });
+});
+
+test.describe('member', () => {
+  test('dashboard shows progress, membership expiry warning and recent posts', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
+    await expect(page.getByText('1 of 2 lessons complete')).toBeVisible();
+    await expect(page.getByText(/membership ends soon/)).toBeVisible();
+    await expect(page.getByRole('article').first()).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('dashboard', info.project.name), fullPage: true });
+  });
+
+  test('trading journal lists entries; selecting one shows its ticket and updates, kept in the URL', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/trades');
+    const list = page.getByRole('list', { name: 'Journal entries' });
+    await expect(list.getByRole('link')).toHaveCount(2);
+    // The newest post is selected by default.
+    await expect(page.getByRole('heading', { name: 'BTCUSDT' })).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('trades', info.project.name), fullPage: true });
+
+    await list.getByRole('link', { name: /EUR\/USD/ }).click();
+    await expect(page).toHaveURL(/\?post=/);
+    await expect(page.getByRole('heading', { name: 'EUR/USD' })).toBeVisible();
+    await expect(page.getByText('Stopped out on the NY open.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'EUR/USD' })).toBeVisible();
+
+    await list.getByRole('link', { name: /BTCUSDT/ }).click();
+
+    await page.getByRole('button', { name: 'View chart' }).click();
+    await expect(page.getByRole('dialog', { name: 'Trade chart' })).toContainText('Fixture mode');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('non-member sees the membership prompt in the feed', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true, member: false });
+    await page.goto('/trades');
+    await expect(page.getByText('The trading journal is for members')).toBeVisible();
+  });
+
+  test('community: mentor posts only, pinned first; members comment and empty comments are refused', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/community');
+    const posts = page.getByRole('article');
+    await expect(posts.first()).toHaveAccessibleName('How to use the community');
+    await expect(posts.nth(1)).toHaveAccessibleName('Weekly market structure review');
+    await expect(page.getByLabel('New post')).toHaveCount(0);
+    await expect(posts.first().getByText('Comments are turned off for this post.')).toBeVisible();
+    await posts.nth(1).getByRole('button', { name: 'Comments' }).click();
+    await posts.nth(1).getByRole('button', { name: 'Comment', exact: true }).click();
+    await expect(page.getByText('Write something first.')).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('community', info.project.name), fullPage: true });
+  });
+
+  test('account lists orders with snapshot totals', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/account');
+    await expect(page.getByRole('cell', { name: '₱1,349.10' })).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('account', info.project.name), fullPage: true });
+  });
+});
+
+test.describe('admin', () => {
+  test('admins without MFA are sent to two-step verification', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true, admin: true, aal: 'aal1' });
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/mfa\?next=%2Fadmin/);
+  });
+
+  test('members without a staff role cannot open the portal', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true, aal: 'aal2' });
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('MFA-verified owner sees overview, trades and promotions', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, admin: true, aal: 'aal2' });
+    await page.goto('/admin');
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    await expect(page.getByText('₱3,347.10')).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('admin-overview', info.project.name), fullPage: true });
+
+    await page.goto('/admin/trades');
+    await expect(page.getByRole('heading', { name: 'Journal entries' })).toBeVisible();
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByText(/ticker in capitals/)).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('admin-trades', info.project.name), fullPage: true });
+
+    await page.goto('/admin/promotions');
+    await expect(page.getByText('LAUNCH10 · all')).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('admin-promotions', info.project.name), fullPage: true });
+  });
+});

@@ -1,0 +1,221 @@
+# Evidence ledger
+
+This ledger records what was actually run, what it showed, and what has not been verified. Add new entries at the top. Never record a result that was not observed.
+
+## Process notes
+
+- **MEA Manager Skill: unavailable.** It is not in the installed skill catalogue. It was **not simulated**; the work was done directly.
+- **Skills used:** `ui-ux-pro-max` and `anthropic-skills:frontend-design`, for design guidance. The `dataviz` skill was **not** invoked; the design system defers chart choices until it is.
+- **External repositories** (anthropics/skills, impeccable, taste-skill, unslop, emilkowalski/skills, hallmark, vercel web-interface-guidelines, shadcn/ui, ui-experiments, shadcn-admin) were **read as references only. None were installed.** Licences are in `docs/design/design-exploration.md` §2.1.
+- **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
+- **Docker:** none was used or added, per the owner's instruction.
+
+## 2026-12-06: Migrations applied to the hosted project (ttjnhjytdtgvjigudwom)
+
+- **How:** the CLI could not log in (the browser sign-in failed), so all 11 migrations were applied through `supabase/bundle.sql` (`npm run db:bundle`) in Dashboard → SQL Editor, as one transaction that also records each version in `supabase_migrations.schema_migrations`.
+- **Tested before use:** the bundle was applied to PGlite with the Supabase shim: 11 versions, 33 public tables, 0 without RLS. A second run was refused with nothing applied.
+- **Hosted result, reported by the owner (not observed by Claude):** the check query returned 11 migrations and 33 public tables. The RLS count (expected 0) was not reported.
+- **Not verified yet:** calls through real PostgREST and Auth, the edge function deploy, Auth settings (TOTP, password length, site URL), `pg_cron` order expiry, and Cloudflare Pages. `_headers` now names the project ref.
+
+## 2026-12-06: Payment checkout redesign, payment-method configuration, verification research
+
+From the owner's brief "Payment UI/UX and Verification Enhancement", with a checkout mockup.
+
+- **Database:** migration `20261206001100_payment_configuration.sql`:
+  - `payment_accounts.logo_path`;
+  - `payment_submissions.remarks` and `account_snapshot` (backfilled, NOT NULL), so each proof keeps the account details it was paid to;
+  - trigger `guard_submission_evidence` makes sent evidence immutable;
+  - `submit_payment_proof` gains `p_remarks`;
+  - settings `payment_review_eta` and `payment_checkout_note`, with text validation;
+  - `public.payment_guidance()` for signed-in buyers only.
+  - 9 new PGlite tests (`payment-configuration.test.ts`); the 18 bank-transfer tests still pass.
+- **Checkout:** `/checkout/:orderId` follows the mockup:
+  - breadcrumb and a 4-step stepper;
+  - method cards with logos;
+  - QR and transfer details with copy buttons;
+  - proof form with reference, date, read-only amount, receipt and optional remarks;
+  - verification note;
+  - sticky order summary with deadline, estimated approval, status pill and timeline.
+- **Admin → Payments:**
+  - logo and QR upload, replace and remove (old files are kept for snapshots);
+  - a live buyer preview;
+  - checkout settings (payment window, approval time, note) and a read-only "manual review" verification method;
+  - configuration history from `audit_logs`;
+  - review cards show the snapshot and buyer remarks.
+- **Demo backend:** mirrors logo, snapshot, remarks, `payment_guidance`, a staff-only guard on payment accounts and settings writes, setting validation and audit rows.
+- **Research:** ADR 0008. No official API or webhook exists for personal GCash, Maya or BDO accounts or for static QR codes. Automatic confirmation needs a licensed gateway or aggregator, which ADR 0007 excludes. **Not built; awaiting the owner's decision.**
+- **Checks run:**
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 123 passed.
+  - `npm run check:standards`: OK.
+  - `npm run check:contrast`: 144 pairs, min 4.64:1.
+  - `npm run build`: exit 0.
+  - Playwright full suite: 89 passed, 1 skipped (before the new tests).
+  - 2 new demo tests: 4 passed (desktop and mobile).
+- **Screenshots inspected:**
+  - checkout desktop dark, mobile dark and light, submitted state;
+  - admin payments list, edit with preview, settings and history in dark and light.
+  - One defect found and fixed: transfer details wrapped badly at 390 px, so labels now stack above values.
+- **Not verified:** the migration on hosted Supabase (needs `npm run db:push`); real logo and QR uploads to `public-assets` (demo refuses uploads); a real transfer approved end to end.
+
+## 2026-12-06: Video Library, per-video access, Membership page
+
+Approved by the owner ("approve"). The three open questions were not answered, so the recommended defaults were used: "All registered members" means any active account; Saved is a filter inside the library; the access rules apply to library videos only (courses unchanged).
+
+- **Database:** migration `20261206001000_video_library.sql`: `videos`, `video_progress`, `video_bookmarks`, `private.can_watch_video`, computed column `can_watch`, `authorize_media('video', ...)`, private `library-media` bucket; videos audited. 8 PGlite tests: every rule against member, course buyer and plain account; signing refused when locked; expired membership locks membership videos but keeps course-linked ones; drafts, scheduled and expired hidden; suspended accounts; constraint checks; admin-only writes with MFA; progress only for watchable videos and only as yourself; private bookmarks.
+- **Edge function:** `get-signed-media` accepts `kind: 'video'`; **needs redeploying**.
+- **Member app:** `/videos` (categories, search, continue watching, saved, locked labels), `/videos/:id` (resume, progress every 15 s and on pause/leave, refetch on expired link, save, locked state with the right next step), `/membership` (plan, benefits, active since, expiry, days left, status, renewal through the existing bank/QR checkout, payment verification status, periods, how to pay). Nav: Workspace (Home, Courses, Video Library, Journal, Community) and Personal (Membership, Account). The Account page links to Membership instead of repeating it. Course pages now say when a course is also included with a membership and that membership access ends with it.
+- **Admin:** `/admin/videos`.
+- **Checks run:** `npm run ci` passed (114 unit/web tests, 95 DB tests, build). Playwright: 89 passed, 1 skipped (after fixing my own test selectors and one real bug: a stale file error blocked saving drafts). Screenshots inspected: library (desktop, mobile), locked video, player error state, membership page.
+- **Not verified:** real video playback, uploads and signed links (no storage in demo or PGlite); needs a hosted run.
+
+## 2026-12-06: Invitations, admin-led community, separate admin sign-in, new logo and login slideshow
+
+- **MEA:** not installed, and not simulated.
+- **Invitations:** migration `20261206000800_invitations.sql`; sign-up is refused in the `auth.users` trigger without a valid code. 12 PGlite tests.
+- **Admin-led community:** migration `20261206000900_admin_led_community.sql`. Members can no longer create posts (RLS: insert, update and delete need `is_admin()`, which needs MFA). Members comment, reply one level, edit or delete their own comments and report comments; comments can be turned off per post; feed order is pinned, then `published_at` descending; posts are audited. 11 PGlite tests cover member post refusal, admin without MFA, tampering, order, drafts, own-comment edits, comments off, reports, moderation audit, media validation, blocking and rate limits.
+- **Separate admin sign-in:** `/admin/login`; accounts without a staff role are signed out with a message. The member sidebar no longer links to the portal; `/admin` redirects signed-out visitors to `/admin/login`. Demo account buttons were removed from the sign-in page; README lists the demo credentials.
+- **Logo:** the owner's DN mark, redrawn as SVG (`LogoMark` in `components/brand.tsx`, `public/favicon.svg`, cache-busted `?v=2`).
+- **Login slideshow:** real app screenshots, crossfade, dots, pause button, no autoplay under reduced motion; the desktop page fits the viewport (checked: scroll height equals viewport height + header border fixed).
+- **Checks run:** `npm run ci` (typecheck, 106 unit/web tests, 87 DB tests, contrast, build) passed. Playwright (Edge, desktop and mobile): 87 passed, 1 skipped, after fixing two selectors. Screenshots inspected: login desktop and mobile, admin login, admin community.
+- **Not verified:** a hosted Supabase run of the new migrations; media upload and signed URLs (the demo has no storage, and PGlite has no Storage API).
+
+## 2026-12-06: Revised operating model, compliance assessment and legal drafts
+
+The owner asked for a reassessment of requirements, the legal documents and the regulatory registrations for a private, invitation-only mentorship community run by one individual. They also asked to "invoke MEA".
+
+- **MEA:** not installed, and **not simulated**. Research was done by web search in-session, with no agents.
+- **QR reversal.** The owner's model asks for "direct QR bank transfers" a few minutes after "no QR for now". This was read as: static QR images of the owner's own accounts are allowed; gateway QR codes are not. The QR upload (Admin → Payments) and the QR display at checkout, removed earlier the same day, were restored. ADR 0007 is amended.
+- **Delivered:**
+  - `docs/legal/compliance-assessment.md`: requirements, registrations graded Verified, Reported or Open, a content review and open questions.
+  - Six draft documents in `apps/web/src/features/legal/content.ts` (terms, mentorship agreement, payments and refunds, privacy, risk, community), shown at `/legal/*` with a draft banner.
+  - `/legal/refunds` redirects to `/legal/payments`.
+- **Main findings:**
+  - The trade feed (live entry, stop and targets for paying members) is the main investment-adviser risk.
+  - Invitation-only membership is not built.
+  - Operator details are placeholders.
+  - The app issues no invoices.
+- **Ran after the final change:**
+  - `npm run ci`: exit 0, with 88/88 tests and 144 contrast pairs at a minimum of 4.64.
+  - Full Playwright suite: 81 passed, 1 skipped, including the new legal-documents test on desktop and mobile.
+- **Screenshot inspected:** the mobile mentorship agreement page.
+- **Not verified:**
+  - The legal conclusions themselves. Several rest on secondary sources; see the assessment's §7.
+  - The restored QR display, which has no automated test, because demo mode refuses QR uploads.
+
+## 2026-12-06: Bank transfer only; payment and refund policies
+
+The owner decided:
+
+- No PayMongo, and no other payment gateway or intermediary. A gateway needs a registered organisation account.
+- No QR codes for now.
+
+The owner also supplied the text of two policies: a payment and refund policy, and a refund and cancellation policy.
+
+- **What changed.**
+  - Removed the `create-checkout`, `payment-webhook` and `reconcile-payment` edge functions and the PayMongo helper with its unit tests.
+  - Removed the web app's gateway option, the `/checkout/return` page, the QR upload (Admin → Payments) and the QR display (checkout).
+  - Order expiry is now a `pg_cron` SQL job.
+  - Migration `20261206000700` sets the default `provider` to `manual`.
+  - Published `/legal/payments` and `/legal/refunds`, linked from the footer, the member sidebar and the checkout page. See ADR 0007.
+- **One wording change to the owner's text.** The payment policy said "using the official QR code provided by DrieNova". With QR codes dropped, that would be false, so it now reads "to the official DrieNova accounts shown at checkout". The rest is verbatim, apart from headings in sentence case.
+- **Ran after the final change:**
+  - `npm run ci`: exit 0, with 88/88 Vitest tests. Two new database tests check that orders default to `manual`.
+  - Contrast: 144 pairs, minimum 4.64.
+  - `deno check`: passed for `get-signed-media`.
+  - Full Playwright suite on ports 5183 and 5184, before the policy pages: 79 passed, 1 skipped.
+  - After the policy pages, `app.spec` and `demo.spec`: 36 passed, including a new policy-page test on desktop and mobile.
+  - Production bundle: no `paymongo` string.
+- **Screenshot inspected:** the desktop refund policy page.
+- **Not built:** a way to record a refund and revoke access for a bank-transfer order. The gateway webhook was the only caller of that path.
+
+## 2026-12-06: Demo mode with demo accounts
+
+The owner asked for a demo account, without Supabase setup.
+
+- **What was built.**
+  - An in-browser sample backend, `apps/web/src/lib/demo/backend.ts`. It answers the auth, PostgREST, RPC, function and storage calls that supabase-js makes.
+  - Two demo accounts: a member, and an owner who still goes through two-step verification.
+  - A "Demo" tag in the app header.
+- **When it runs.** Only with no backend configured, and only in dev or in a build with `VITE_DEMO_MODE=true`.
+- **Bug found by the new test, and fixed.** The admin portal sent a freshly signed-in admin to `/dashboard`. Cause: route guards saw the new session before roles had loaded, and `refresh()` reused a stale session. Fix, in `lib/auth.tsx`: the session is published only after roles and the MFA level have loaded, and `refresh()` reads the live session. This also applies with a real backend.
+- **Ran after the final change:**
+  - `npm run ci`: exit 0, with 81/81 Vitest tests and 144 contrast pairs, minimum 4.64.
+  - Full Playwright suite on ports 5183 and 5184, because the owner's own dev server was using 5173 and was left running: **77 passed, 1 skipped**. This includes `demo.spec.ts`, 3 tests × desktop and mobile:
+    - member sign-in with the sample data;
+    - a wrong password is refused;
+    - owner MFA rejects a wrong code, accepts `123456`, then reaches `/admin`.
+- **Bundle check.** A default production build contains no demo backend chunk and no demo URL string. A build with `VITE_DEMO_MODE=true` contains the chunk.
+- **Limits.**
+  - The demo is not a security boundary, and does not test RLS. RLS is covered by the PGlite database tests.
+  - Demo changes reset on reload.
+
+## 2026-12-06: Linear-style restyle, motion and front-end best practices
+
+The owner asked for front-end best practices, then motion, then for the UI to look like Linear (linear.app screenshot as the reference).
+
+- **Guidance used:** Modern Web Guidance (via `npx modern-web-guidance`) for forms and autofill, dialogs, `color-scheme`, reduced motion, view transitions and scroll-driven animation. Also `ui-ux-pro-max` and `frontend-design`.
+- **Commands run, after the final change:**
+  - `npm run ci`, which covers typecheck, Vitest, contrast and build. Result: **exit 0**, with **81/81** Vitest tests, **144** contrast pairs at a minimum of **4.64:1** and **0** pairs below 4.5, and a production build.
+  - `npx playwright test` across all three specs, in Edge on desktop 1366×900 and on mobile (Pixel 7). Result: **71 passed and 1 skipped** (full run). The community restyle and a layout-width fix landed after that run, and the app and motion specs were re-run: **38/38 passed**.
+  - The motion spec covers four things:
+    - animations actually run when no motion preference is set;
+    - rows are staggered;
+    - under reduced motion, no animation runs and nothing is left hidden;
+    - the theme cycle and `color-scheme`.
+- **Screenshots inspected (images opened and looked at):**
+  - Desktop: landing, dashboard, trades, community (before and after its fix), account, admin overview and admin trades.
+  - Mobile: trades and dashboard.
+  - **Issue found and fixed:** the community composer was wider than the post list. Cause: the app-page column used padding, and a child's own padding overrode it. The column is now set by width.
+  - **Not inspected after the restyle:** the light theme in the app shell, the course, signup and admin promotions screens, and the command palette.
+- **Not verified:** a real screen reader, Safari and Firefox, View Transitions in browsers other than Chromium, and a real device.
+
+## 2026-12-06: design exploration (directive 2)
+
+| Check | Command | Result |
+|---|---|---|
+| Type-check | `npm run typecheck` | Exit 0 |
+| Design-lab interaction, a11y and screenshot suite (Edge) | `npx playwright test tests/e2e/design-lab.spec.ts` | 33 passed, 1 skipped (the screenshot matrix runs on the desktop project only) |
+| axe-core, WCAG 2.0/2.1/2.2 A and AA, 5 concepts × light/dark × desktop/mobile | Same spec | 0 serious or critical violations |
+| Screenshots, 1440/768/375 × light/dark × 5 concepts | Same spec | 30 PNGs in `tests/e2e/screenshots/design-lab/`, with no horizontal overflow. **12 of the 30 were opened and inspected:**<br>• All 5 concepts at 1440 light. A at 1440 light was opened again after its fix.<br>• B 1440 dark, after its fix.<br>• A 375 dark, B 375 light, C 768 dark, D 375 dark, E 375 light.<br>The other captures were checked only by the automated overflow test. |
+| Defects found by that visual inspection | — | 5 found and fixed (listed in design-exploration.md §4). 1 keyboard race was found by the tests and fixed. |
+| Token contrast | `npm run check:contrast` | 144 pairs; minimum 4.64:1; 0 below 4.5:1 |
+| Production build excludes the design lab | `npm run build` | Exit 0. No DesignLab chunk; 33 files in dist. |
+| Lesson player saves on pause (new) | Type-check, plus the lesson E2E | Exit 0 and 2 passed. **The pause save itself has no dedicated test.** |
+| Full UI suite | `npx playwright test` | 61 passed, 1 skipped |
+| Full Vitest | `npx vitest run` | 81 passed (51 database, 25 unit, 5 component) |
+
+**Research gaps:** MasterClass was blocked by a Cloudflare challenge. Mobbin, Refero, Pageflows and Dribbble require login. None of these were studied.
+
+**Fact correction found while writing docs:** `supabase db dump` runs `pg_dump` in Docker (source: supabase.com/docs/guides/self-hosting/restore-from-platform.md, and github.com/supabase/cli/pull/2). The deployment backup step now uses the plain PostgreSQL client `pg_dump`.
+
+## 2026-12-06: platform build (directive 1)
+
+| Check | Command | Result |
+|---|---|---|
+| Database: RLS, grants, commerce, promotions, payments, trades, community, hardening | `npm run test:db` (PGlite, real migrations) | 51 passed |
+| Unit: money, time, access window, validation, PayMongo signature and normalisation | `npm run test:unit` | 25 passed |
+| Components | Vitest web project | 5 passed |
+| Edge functions type-check | `npx -y deno@2.9.6 check …` | All 4 passed |
+| UI flows (Edge, intercepted Supabase, synthetic fixtures) | `npx playwright test tests/e2e/app.spec.ts` | 28 passed |
+| Build | `npm run build` | Exit 0. Main bundle 459 kB (143 kB gzip); admin and member chunks lazy. |
+
+Defects found during this phase and fixed:
+- The `lesson_progress` upsert grant was missing; a regression test was added.
+- FORCE RLS caused recursion and was removed.
+- An inline script violated the CSP and was externalised.
+- Promo codes could be brute-forced; a rate limit was added.
+- Settings values were unvalidated; range validation was added.
+
+## Not verified: open release gates
+
+| # | Item | Why not | How to close |
+|---|---|---|---|
+| 1 | Migrations on a hosted Supabase project, through real PostgREST and Auth | Migrations applied 2026-12-06 (owner-reported counts); API and Auth calls not yet exercised | deployment.md §1–3; then repeat the key DB tests through the API |
+| 2 | ~~A real PayMongo sandbox webhook~~ | Closed: no gateway is used (ADR 0007) | A real small bank transfer, approved end to end (deployment.md §5) |
+| 3 | Concurrent promotion-cap race | PGlite has one connection | Parallel checkouts against the hosted DB |
+| 4 | Deployed CSP and security headers | Nothing has been deployed | deployment.md §8.6 |
+| 5 | Screen readers (NVDA, VoiceOver), real touch devices, forced colours | No such tools in this environment | Manual pass after the concept is chosen |
+| 6 | Edge function count on Free (sources say 25 or 100) | Sources conflict | Check the dashboard; we use only 1 |
+| 7 | Whether scheduled calls prevent the Free inactivity pause | Undocumented | Observe on the deployed project |
+| 8 | Independent security review | The owner asked for no agents | A human reviewer, or an agent if the owner later allows it |

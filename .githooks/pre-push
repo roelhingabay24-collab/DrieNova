@@ -1,0 +1,7 @@
+#!/bin/sh
+# Before pushing: policy gate, typecheck and every Vitest project (DB rules on PGlite, unit, components).
+# CI repeats these and adds contrast, edge-function checks, the build and Playwright.
+set -e
+node scripts/check-standards.mjs --quiet
+npm run typecheck --silent
+npm test --silent

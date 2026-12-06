@@ -1,0 +1,152 @@
+# DrieNova design system
+
+| | |
+|---|---|
+| Version | 0.2 (2026-12-06) |
+| Status | **Decided: a Linear-style product UI** (owner's choice, with linear.app as the reference). See `design-exploration.md` §8. |
+| Source of truth | `apps/web/src/styles/index.css` (product tokens) and `apps/web/src/components/` |
+| Checks | `npm run check:contrast`, the Playwright and axe specs, and `npm run typecheck` |
+
+The member and admin experiences share these tokens and components, but **they are separate layouts and route trees.** The admin console is a denser, utilitarian shell that never appears to members.
+
+## 1. Principles
+
+1. **The trade call is the material.** Levels, direction and the time left in the 30-day feed are what members come for. Give them the most typographic care.
+2. **One accent.** It marks actions, focus, links and the current location, and nothing else.
+3. **Long and short always use colour, an arrow and a word together.** Colour alone never carries the meaning.
+4. **Quiet surfaces.** No gradients, glow, glass, decorative icons, bento grids, fabricated stats or uppercase tracked eyebrows.
+5. **Honest numbers.** Money is formatted from integer centavos, and times display in Asia/Manila with "PHT".
+
+## 2. Tokens
+
+The tokens have three layers:
+
+1. **Primitive values**, kept as hex values in CSS custom properties.
+2. **Semantic roles**: `--bg`, `--ink`, and so on.
+3. **Tailwind utilities** that `@theme inline` generates (`bg-surface`, `text-muted`, `text-long`, …).
+
+Components use only the semantic utilities. Raw hex values never appear in components.
+
+| Role | Purpose | Light | Dark (default) |
+|---|---|---|---|
+| `bg` | App frame behind the panel | `#f4f4f5` | `#0d0d0f` |
+| `surface` / `surface-2` | Content panel / hover, selection, inset | `#ffffff` / `#f0f0f2` | `#151517` / `#1e1e21` |
+| `ink` / `muted` | Primary and secondary text | `#18181b` / `#5f5f69` | `#e6e6e9` / `#8e8e99` |
+| `line` | Borders and row dividers | `#e4e4e7` | `#26262b` |
+| `accent` / `accent-ink` / `accent-soft` / `accent-text` | Actions, focus, links, selection | `#5a49d6` / `#fff` / `#eeecfc` / `#4a3ac2` | `#6c5cf0` / `#fff` / `#221f38` / `#a89dff` |
+| `long` / `long-soft` | Long, profit, target | `#127548` / `#e3f4eb` | `#4cc38a` / `#13261d` |
+| `short` / `short-soft` | Short, loss, stop, destructive | `#bf2f2a` / `#fcebea` | `#f47a71` / `#2c1716` |
+| `warn` / `warn-soft` | Expiring, needs attention | `#8a5800` / `#fdf3dc` | `#e3b34f` / `#2a2212` |
+
+Neutrals are near-grey with no tint; the only colour is the violet accent and the long/short/warn signals. The design-lab concepts in `features/design-lab/lab.css` keep their own value sets for reference.
+
+**Contrast, measured:** `npm run check:contrast` checks 144 text-on-background pairs across the product palette and all five concepts, in light and dark. Every pair is at least **4.64:1**; the WCAG 2.2 AA requirement for body text is 4.5:1. CI runs this check.
+
+## 3. Typography
+
+| Role | Current (provisional) | Rules |
+|---|---|---|
+| Body / UI | Inter Variable | 16px base, line-height 1.6. Inputs are at least 16px (this prevents iOS zoom). |
+| Data | JetBrains Mono Variable | Use it **only** for prices, levels, instrument codes and times. Never for labels. |
+| Display | Bricolage Grotesque Variable | Use it for the logo and the h1 only. Remove it if the chosen concept doesn't call for it. |
+
+- **Type scale:** 12 / 14 / 16 / 18 / 20 / 24 / 30 / 36 / 48. Text smaller than 12px is allowed only for axis ticks.
+- **Weights:** 400 for body, 500 for labels, 600 for headings and emphasis. Use 700 only for the logo.
+- **Faces:** at most two families plus one data face.
+- **Headlines:** seven words or fewer, in sentence case.
+- **Numbers:** prices use `tabular-nums` or the data face, so columns don't shift.
+- **Fonts:** all are self-hosted with @fontsource (OFL), so no third-party font requests are made. The CSP sets `font-src 'self'`.
+
+## 4. Space, radius, elevation and layout
+
+- **Spacing:** a 4px base, using Tailwind steps 1, 2, 3, 4, 5, 6, 8, 10, 12 and 16. Use 16px of padding inside panels on mobile and 24px from md up.
+- **Radius:** use **one radius per nesting level.** Controls get 8px, panels 12–16px, and pills (meters only) are fully rounded. A child element never has a larger radius than its parent.
+- **Elevation:** use borders, not shadows. Shadows are for overlays only (the dialog, the palette and toasts), with one shadow token.
+- **Breakpoints** (Tailwind defaults):
+  - `sm` 640: tables gain columns.
+  - `md` 768: the sidebar or rail replaces the bottom tabs.
+  - `lg` 1024: two-column layouts.
+  - `xl` 1280.
+
+  The app is tested at 375, 768 and 1440 px, with no horizontal page scroll at any of them.
+- **Containers:** member content goes up to `max-w-5xl` or `6xl`. Reading columns are 65–75 characters wide.
+- **Z-index scale:** content 0, sticky bars 30, the design-lab bar 40, overlays and dialogs 50.
+
+## 5. Components and states
+
+Every interactive component has these states:
+
+- **default**
+- **hover**, which is never the only way to signal something
+- **focus-visible**, a 2px accent outline with a 2px offset
+- **active**
+- **disabled**, which uses the `disabled` attribute plus 50% opacity, and keeps a non-pointer cursor
+- **loading**, where relevant
+
+| Component | File | Variants and notes |
+|---|---|---|
+| Button / ButtonLink | `components/ui/button.tsx` | Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `sm` is 36px (dense admin tables only), `md` 44px (the default) and `lg` 48px. `loading` keeps the label and adds a spinner. |
+| TextField, TextArea, SelectField, Checkbox | `components/ui/field.tsx` | Always a visible `<label>`. Helper text and errors sit under the field and are linked by `aria-describedby`. Errors use `role="alert"` and say how to fix the problem. Fields set the right `autocomplete` and `inputMode`. |
+| Card | `components/ui/misc.tsx` | A bordered surface. Use it to group content, not to wrap every item. |
+| Badge | `misc.tsx` | Tones: neutral, accent, long, short and warn. Use badges for statuses only, never for decoration. |
+| Notice / ErrorNotice | `misc.tsx` | Kinds: info, success, warn and error. ErrorNotice maps a server error code to plain text and offers a retry. |
+| Skeleton / LoadingBlock | `misc.tsx` | Show a skeleton once loading takes more than 300ms. Skeletons keep the space reserved, so nothing shifts. |
+| EmptyState | `misc.tsx` | Says what is missing and offers one next action. |
+| PageHeader | `misc.tsx` | Title and actions. **Fix needed:** its `eyebrow` currently renders uppercase tracked mono text, a known AI tell. Change it to a sentence-case muted label when the concept is applied. |
+| TradeTicket | `features/trades/TradeTicket.tsx` | The signature component, provisional. It shows levels in the data face, direction with an arrow and a word, a feed-window meter, and updates in a log. |
+| Logo, ThemeToggle, RiskNote | `components/brand.tsx` | RiskNote ("education only, not financial advice") appears wherever a call is shown. |
+
+### Patterns
+
+- **Forms.** Keep to one column. Mark required fields. Validate on blur, then again on submit. After a failed submit, focus the first invalid field. Server errors are mapped to plain sentences by `friendlyError`.
+- **Tables.** Use a semantic `<table>` with a `<caption>`. Numbers are right-aligned and use tabular figures. Lower-priority columns hide below `sm`, and the full detail stays reachable from the row. Admin tables page through results with a page size and a visible count.
+- **Charts.** These are trade chart images, served through signed URLs, and admin revenue figures. Revenue is a plain table first; any chart must have a data-table equivalent and use colour plus a label. No chart library is installed yet. Choose one, using the `dataviz` skill, when a real need appears.
+- **Video.** Use the native `<video controls>` element with a signed URL. The URL is fetched when playback starts; when it expires, it is requested again. Progress is saved every 15 seconds during playback, on pause and on end. The playback position is restored when a lesson reopens. Provide captions or a transcript when the owner supplies them.
+- **Page states.**
+  - **Loading:** a skeleton.
+  - **Empty:** an EmptyState with an action.
+  - **Error:** an ErrorNotice with a retry.
+  - **Success:** an inline Notice, or a toast with `aria-live="polite"` that never steals focus.
+  - **Not entitled:** explain why, and link to Pricing.
+  - **Expired from the feed:** say that the call left the feed after 30 days.
+
+## 6. Themes
+
+Light and dark are designed together, not by inverting colours.
+
+- **Dark is the default.** `public/theme-init.js` sets the `.dark` class before the first paint, from the stored choice (`drienova-theme`: dark, light or system) or dark when nothing is stored. It is an external file, so it complies with the CSP.
+- The toggle cycles dark → light → system. The command palette can set the theme too. Where the View Transitions API exists, the new theme spreads in a circle from the toggle.
+- `color-scheme` follows the theme, so native controls and scrollbars match.
+- Dark surfaces step up in lightness for elevation, and accents are lighter and less saturated.
+- Every pair is contrast-checked in both themes, as described in section 2.
+
+## 7. Motion
+
+- Animate only transform and opacity, never `transition: all`.
+- Durations are 150–200ms for micro-interactions and up to 300ms for overlays. Use ease-out on enter; exits take about 70% of the enter duration.
+- Motion must mean something: a state change, where an overlay came from, or a list arriving in order.
+- **Motion is opt-in:** every animation sits inside `prefers-reduced-motion: no-preference`. Under `reduce`, elements render in their final static state. The spinner slows down rather than stopping.
+- Utilities in `index.css`: `motion-page` and `motion-rise` (rows rise in, staggered by `--i` × 70ms), `motion-print` (the trade ticket reveals top-down), `motion-fill` (meters and progress fill), `motion-pop` (menus, notices, dialogs), `motion-reveal` (landing sections on scroll, via `animation-timeline: view()` inside `@supports`), `lift` and `nudge-arrow` (hover).
+
+## 8. Accessibility baseline (WCAG 2.2 AA target)
+
+- There is a skip link, one `<h1>` per route, and focus moves to the main region on navigation.
+- Everything works from the keyboard, with a visible focus ring, and focus is never trapped except inside an open dialog.
+- Targets are at least 24×24 CSS px (WCAG 2.2) and 44px on touch layouts.
+- Icon-only buttons have an `aria-label`, and decorative icons use `aria-hidden`.
+- Live regions are polite, and errors use `role="alert"`.
+- **Evidence and limits:** automated axe scans and the contrast script pass. Testing with a real screen reader is **not done yet**; see `docs/evidence-ledger.md`.
+
+## 9. App shell (Linear-style)
+
+- **Frame:** a sidebar on the `bg` colour (logo, avatar, "Search or jump to…" with Ctrl K, 32px nav rows, a collapsible Help group, then sign out and the theme toggle). Content sits in an inset, rounded, bordered `surface` panel that scrolls on its own.
+- **Page header:** inside the app, `PageHeader` becomes a slim sticky toolbar: breadcrumb › title on the left, actions on the right, an optional description row below it.
+- **Lists over cards:** trade posts, courses and community posts are dense rows: two lines each, metadata on the right, dividers instead of shadows. The trade feed is a list/detail view; the selected post is in the URL (`?post=`).
+- **Command palette:** Ctrl K or ⌘K opens a native `<dialog>` with the combobox/listbox pattern, for navigating and changing the theme.
+- **Mobile:** a top bar (search, theme, sign out), a bottom tab bar for members, a scrolling nav strip for admins. The trade detail opens inline under the selected row.
+
+## 10. Open items
+
+1. The admin trade and content screens still use the earlier card layout. They work, but are denser and less consistent than the member side.
+2. Community still uses `window.confirm` and `prompt` for delete and report. Replace them with dialogs.
+3. Decide whether to copy in shadcn/ui primitives (dialog, popover, combobox) or keep the hand-built ones.

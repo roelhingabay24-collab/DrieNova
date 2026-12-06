@@ -1,0 +1,29 @@
+# Supabase CLI project configuration. Used for `supabase link`, `supabase db push` and
+# `supabase functions deploy --use-api` against the hosted project. No local Docker stack is used.
+project_id = "drienova"
+
+[api]
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 200
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/auth/callback"]
+jwt_expiry = 3600
+enable_signup = true
+minimum_password_length = 10
+
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[storage]
+file_size_limit = "200MiB"
+
+# Anonymous visitors may request preview media; the anon key JWT satisfies verify_jwt.
+[functions.get-signed-media]
+verify_jwt = true

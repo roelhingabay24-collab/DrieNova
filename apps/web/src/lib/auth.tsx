@@ -1,0 +1,101 @@
+import type { Session } from '@supabase/supabase-js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { supabase } from './supabase';
+
+export type Aal = 'aal1' | 'aal2';
+
+interface AuthState {
+  loading: boolean;
+  session: Session | null;
+  userId: string | null;
+  email: string | null;
+  displayName: string | null;
+  roles: Array<'admin' | 'owner'>;
+  /** Current assurance level and whether the user has a verified MFA factor. */
+  aal: Aal;
+  nextAal: Aal;
+  refresh: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(Boolean(supabase));
+  const [roles, setRoles] = useState<AuthState['roles']>([]);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [aal, setAal] = useState<{ current: Aal; next: Aal }>({ current: 'aal1', next: 'aal1' });
+
+  const loadDetails = useCallback(async (s: Session | null) => {
+    if (!supabase || !s) {
+      setRoles([]);
+      setDisplayName(null);
+      setAal({ current: 'aal1', next: 'aal1' });
+      return;
+    }
+    // Roles are read for UI routing only; every admin capability is enforced by RLS + MFA in Postgres.
+    const [rolesRes, profileRes, aalRes] = await Promise.all([
+      supabase.from('user_roles').select('role').eq('user_id', s.user.id),
+      supabase.from('profiles').select('display_name').eq('id', s.user.id).maybeSingle(),
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    ]);
+    setRoles((rolesRes.data ?? []).map((r) => r.role as 'admin' | 'owner'));
+    setDisplayName(profileRes.data?.display_name ?? null);
+    setAal({ current: (aalRes.data?.currentLevel as Aal) ?? 'aal1', next: (aalRes.data?.nextLevel as Aal) ?? 'aal1' });
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      await loadDetails(data.session);
+      if (active) setLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      // Defer Supabase calls out of the auth callback (supabase-js guidance). The session is published
+      // only after roles and MFA level have loaded, so route guards never see a signed-in user with
+      // stale roles (which used to bounce a fresh admin sign-in from /admin to /dashboard).
+      setTimeout(() => {
+        void loadDetails(next).finally(() => { if (active) setSession(next); });
+      }, 0);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [loadDetails]);
+
+  const value = useMemo<AuthState>(() => ({
+    loading,
+    session,
+    userId: session?.user.id ?? null,
+    email: session?.user.email ?? null,
+    displayName,
+    roles,
+    aal: aal.current,
+    nextAal: aal.next,
+    // Reads the live session rather than this render's copy, which is still empty right after sign-in.
+    refresh: async () => {
+      if (!supabase) return;
+      const { data } = await supabase.auth.getSession();
+      await loadDetails(data.session);
+      setSession(data.session);
+    },
+    signOut: async () => {
+      await supabase?.auth.signOut();
+    },
+  }), [loading, session, displayName, roles, aal, loadDetails]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}
+
+export const isStaff = (roles: AuthState['roles']) => roles.includes('admin') || roles.includes('owner');

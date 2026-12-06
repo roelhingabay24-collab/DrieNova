@@ -1,0 +1,265 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  DrieNova tokens (2026-12-06, owner-approved direction): TradingView-like trading tools in the member
+  app (dark by default) and a light course storefront on the public site. Blue is the action colour;
+  green and red are reserved for long/short and profit/loss. Long/short colours always ship with an arrow and a word (never colour alone).
+  Every text/background pair is checked by `npm run check:contrast` (WCAG 4.5:1).
+*/
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #edf0f4;
+  --ink: #0d1521;
+  --muted: #566173;
+  --line: #dde2e9;
+  --accent: #1d5cf0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e7eefe;
+  --accent-text: #1a4fcf;
+  --long: #0b7a52;
+  --long-soft: #e1f4ec;
+  --short: #c42a33;
+  --short-soft: #fdeaec;
+  /* The chart canvas stays dark in both themes, like a trading terminal on a light page. */
+  --chart-bg: #0e1624;
+  --chart-grid: #1c2636;
+  --chart-text: #8d9ab0;
+  --chart-up: #22b07d;
+  --chart-down: #ef5350;
+  --warn: #8a5800;
+  --warn-soft: #fdf3dc;
+}
+
+.dark {
+  --bg: #0a0e15;
+  --surface: #111722;
+  --surface-2: #19212e;
+  --ink: #e3e8ef;
+  --muted: #8794a8;
+  --line: #222b39;
+  --accent: #2962ff;
+  --accent-ink: #ffffff;
+  --accent-soft: #14213d;
+  --accent-text: #82a6ff;
+  --long: #26c08a;
+  --long-soft: #0f2a21;
+  --short: #f6656b;
+  --short-soft: #2e1519;
+  --chart-bg: #0b111b;
+  --chart-grid: #182131;
+  --chart-text: #7f8ca2;
+  --chart-up: #26c08a;
+  --chart-down: #f6656b;
+  --warn: #e3b34f;
+  --warn-soft: #2a2212;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-long: var(--long);
+  --color-long-soft: var(--long-soft);
+  --color-short: var(--short);
+  --color-short-soft: var(--short-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-chart-bg: var(--chart-bg);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-text: var(--chart-text);
+  --color-chart-up: var(--chart-up);
+  --color-chart-down: var(--chart-down);
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    /* Inter's alternates for a calmer, more technical texture (single-storey a, open digits). */
+    font-feature-settings: 'cv01', 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+    line-height: 1.55;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  ::placeholder { color: color-mix(in oklab, var(--muted) 80%, transparent); }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  button, [role='button'], a {
+    touch-action: manipulation;
+  }
+}
+
+@layer utilities {
+  .tabular { font-variant-numeric: tabular-nums; }
+  /* Perforated edge used by the trade ticket: the one decorative device in the system. */
+  .perforated {
+    background-image: radial-gradient(circle at 6px 50%, var(--bg) 4px, transparent 4.5px);
+    background-size: 14px 12px;
+    background-repeat: repeat-x;
+    height: 12px;
+  }
+}
+
+/*
+  Native UI follows the theme: scrollbars, form controls, checkboxes and the initial canvas.
+  .dark is set by theme-init.js before first paint; color-scheme keeps browser chrome in step.
+*/
+:root {
+  color-scheme: light;
+  accent-color: var(--accent);
+  scrollbar-color: color-mix(in oklab, var(--muted) 60%, transparent) transparent;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 480ms;
+  --stagger: 70ms;
+}
+.dark { color-scheme: dark; }
+
+/*
+  Motion. One rhythm for the whole product, and every movement says something:
+    print  – a trade ticket is issued (clip reveal, top to bottom, like a slip leaving a printer)
+    fill   – how much of the 30-day feed window, or a course, is left/done
+    rise   – content arriving after navigation or loading
+    reveal – sections entering the viewport (scroll-driven, no JS; ignored where unsupported)
+  Motion is opt-in: every keyframe runs only under prefers-reduced-motion: no-preference, so the
+  default and reduced states are the final, static state (nothing is left hidden). Colour and
+  border transitions stay on for everyone; only spatial movement is gated.
+*/
+@keyframes dn-rise {
+  from { opacity: 0; translate: 0 8px; }
+}
+@keyframes dn-print {
+  from { clip-path: inset(0 0 100% 0 round 12px); translate: 0 -6px; }
+  to { clip-path: inset(0 0 0 0 round 12px); }
+}
+@keyframes dn-fill {
+  from { scale: 0 1; }
+}
+@keyframes dn-pop {
+  from { opacity: 0; scale: 0.96; }
+}
+
+@layer utilities {
+  .motion-rise {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dn-rise var(--dur-base) var(--ease-out) both;
+      animation-delay: calc(var(--i, 0) * var(--stagger));
+    }
+  }
+  .motion-page {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dn-rise var(--dur-base) var(--ease-out) both;
+    }
+  }
+  .motion-print {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dn-print var(--dur-slow) var(--ease-out) both;
+      animation-delay: calc(var(--i, 0) * var(--stagger));
+    }
+  }
+  .motion-fill {
+    transform-origin: left center;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dn-fill 900ms var(--ease-out) both;
+      animation-delay: calc(var(--i, 0) * var(--stagger) + 250ms);
+    }
+  }
+  .motion-pop {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dn-pop var(--dur-fast) var(--ease-out) both;
+    }
+  }
+  /* Scroll-driven entrance. Progressive enhancement: without support the section is simply shown. */
+  .motion-reveal {
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (animation-timeline: view()) {
+        animation: dn-rise linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 45%;
+      }
+    }
+  }
+  /* Interactive surfaces (links styled as cards) lift slightly; colour change carries the meaning. */
+  .lift {
+    transition: border-color var(--dur-fast) ease-out, background-color var(--dur-fast) ease-out, translate var(--dur-base) var(--ease-out);
+    @media (prefers-reduced-motion: no-preference) {
+      &:hover { translate: 0 -2px; }
+    }
+  }
+  /* A trailing arrow nudges toward where the link goes. */
+  .nudge-arrow > svg:last-child {
+    transition: translate var(--dur-fast) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nudge-arrow:hover > svg:last-child { translate: 3px 0; }
+  }
+}
+
+/*
+  App pages (member + admin shells). The toolbar and full-bleed lists span the panel; everything else
+  sits in a readable column. Pages stay plain fragments: no per-page wrappers needed.
+  The column is set by width, not padding, so a child with its own padding or border keeps the same edges.
+*/
+.app-page > :where(:not(.page-bar, .page-sub, .page-bleed)) {
+  width: min(64rem, 100% - 2rem);
+  margin-inline: auto;
+  @media (width >= 40rem) { width: min(64rem, 100% - 3rem); }
+}
+.app-page > :where(.page-bar, .page-sub) + :where(:not(.page-sub, .page-bleed)) { margin-top: 1.5rem; }
+
+/* Theme switch: the new theme spreads from the toggle (see ThemeToggle). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:focus-within { scroll-behavior: smooth; }
+}
+
+/* Display type: Archivo at expanded width, for headlines only. Tight, confident, like a market board. */
+.font-display { font-family: var(--font-display); font-stretch: 118%; letter-spacing: -0.02em; }
+
+/* Charts: candles print left to right, then the position zones and notes settle in. Opt-in motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes dn-candle { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes dn-zone { from { opacity: 0; } }
+  .chart-candle { animation: dn-candle 360ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i, 0) * 16ms + 150ms); }
+  .chart-zone { animation: dn-zone 500ms ease-out both; animation-delay: 1150ms; }
+}

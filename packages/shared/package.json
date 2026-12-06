@@ -1,0 +1,13 @@
+{
+  "name": "@drienova/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pure domain helpers shared by the web app (formatting, access windows, validation). No I/O.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

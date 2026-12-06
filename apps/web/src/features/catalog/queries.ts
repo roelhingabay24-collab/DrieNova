@@ -1,0 +1,91 @@
+import type { Chapter, Course, Lesson, Plan } from '@drienova/shared';
+import { useQuery } from '@tanstack/react-query';
+import { db, isConfigured } from '@/lib/supabase';
+
+export function useCourses() {
+  return useQuery({
+    queryKey: ['courses'],
+    enabled: isConfigured,
+    queryFn: async () => {
+      const { data, error } = await db()
+        .from('courses')
+        .select('id, slug, title, summary, description, price_minor, currency, status, thumbnail_path, published_at, chapters(id, lessons(id, duration_seconds, is_preview, status))')
+        .eq('status', 'published')
+        .order('published_at', { ascending: false });
+      if (error) throw error;
+      return data as unknown as CourseCard[];
+    },
+  });
+}
+
+export type CourseOutline = Course & { chapters: (Chapter & { lessons: Lesson[] })[] };
+export type CourseCard = Course & { chapters?: { id: string; lessons?: Pick<Lesson, 'id' | 'duration_seconds' | 'is_preview' | 'status'>[] }[] };
+
+/** Lesson count, total running time and free previews, from whatever lesson rows the query returned. */
+export function courseStats(chapters: CourseCard['chapters']) {
+  const lessons = (chapters ?? []).flatMap((c) => c.lessons ?? []).filter((l) => !l.status || l.status === 'published');
+  return {
+    chapters: chapters?.length ?? 0,
+    lessons: lessons.length,
+    seconds: lessons.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0),
+    previews: lessons.filter((l) => l.is_preview).length,
+  };
+}
+
+/** "1 h 24 min" / "38 min": total running time for a course or chapter. */
+export function formatRunTime(seconds: number): string | null {
+  if (!seconds) return null;
+  const m = Math.round(seconds / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+
+export function useCourse(slug: string | undefined) {
+  return useQuery({
+    queryKey: ['course', slug],
+    enabled: isConfigured && Boolean(slug),
+    queryFn: async () => {
+      const { data, error } = await db()
+        .from('courses')
+        .select('id, slug, title, summary, description, price_minor, currency, status, thumbnail_path, published_at, chapters(id, course_id, title, sort_order, lessons(id, chapter_id, title, summary, sort_order, is_preview, duration_seconds, status))')
+        .eq('slug', slug!)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const course = data as unknown as CourseOutline;
+      course.chapters.sort((a, b) => a.sort_order - b.sort_order);
+      course.chapters.forEach((c) => c.lessons.sort((a, b) => a.sort_order - b.sort_order));
+      return course;
+    },
+  });
+}
+
+export function useCourseAccess(courseId: string | undefined, userId: string | null) {
+  return useQuery({
+    queryKey: ['course-access', courseId, userId],
+    enabled: isConfigured && Boolean(courseId),
+    queryFn: async () => {
+      const { data, error } = await db().rpc('my_course_access', { p_course_id: courseId });
+      if (error) throw error;
+      return data as { has_access: boolean; via_entitlement: boolean };
+    },
+  });
+}
+
+export function usePlans() {
+  return useQuery({
+    queryKey: ['plans'],
+    enabled: isConfigured,
+    queryFn: async () => {
+      const { data, error } = await db().from('plans').select('*').eq('enabled', true).order('price_minor');
+      if (error) throw error;
+      return data as Plan[];
+    },
+  });
+}
+
+export function formatDuration(seconds: number | null): string | null {
+  if (!seconds) return null;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}

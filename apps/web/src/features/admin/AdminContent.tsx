@@ -1,0 +1,419 @@
+import {
+  formatDateTime, formatMinor, parsePesoToMinor, parsePrice, tradeWindow, validateBody, validateInstrument, validateSlug,
+  type Chapter, type Course, type Lesson, type TradePost, type TradeUpdate,
+} from '@drienova/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Upload } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
+import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { useAuth } from '@/lib/auth';
+import { db, friendlyError } from '@/lib/supabase';
+import { TradeTicket } from '@/features/trades/TradeTicket';
+import { Section, Table } from './shared';
+
+// ------------------------------------------------------------------ courses
+
+export function AdminCoursesPage() {
+  const navigate = useNavigate();
+  const courses = useQuery({
+    queryKey: ['admin-courses'],
+    queryFn: async () => {
+      const { data, error } = await db().from('courses').select('*').order('created_at', { ascending: false });
+      if (error) throw error;
+      return data as Course[];
+    },
+  });
+  const [form, setForm] = useState({ title: '', slug: '', price: '' });
+  const [error, setError] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: async () => {
+      const price = parsePesoToMinor(form.price);
+      const slugError = validateSlug(form.slug);
+      if (form.title.trim().length < 3) throw new Error('Title needs at least 3 characters.');
+      if (slugError) throw new Error(slugError);
+      if (price === null) throw new Error('Enter a price in pesos, e.g. 1,499.');
+      const { data, error: e } = await db().from('courses').insert({ title: form.title.trim(), slug: form.slug, price_minor: price }).select('id').single();
+      if (e) throw new Error(friendlyError(e));
+      return data.id as string;
+    },
+    onSuccess: (id) => navigate(`/admin/courses/${id}`),
+    onError: (e) => setError((e as Error).message),
+  });
+
+  return (
+    <>
+      <PageHeader eyebrow="Content" title="Courses" />
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <Section title="All courses">
+          {courses.isPending ? <LoadingBlock /> : courses.isError ? <ErrorNotice error={courses.error} /> : courses.data.length === 0 ? (
+            <EmptyState title="No courses yet">Create the first course on the right.</EmptyState>
+          ) : (
+            <Table caption="Courses" head={['Title', 'Price', 'Status', '']}>
+              {courses.data.map((c) => (
+                <tr key={c.id}>
+                  <td className="px-3 py-2.5"><span className="font-medium">{c.title}</span><span className="block font-mono text-xs text-muted">/{c.slug}</span></td>
+                  <td className="px-3 py-2.5 font-mono tabular">{formatMinor(c.price_minor)}</td>
+                  <td className="px-3 py-2.5"><Badge tone={c.status === 'published' ? 'long' : 'neutral'}>{c.status}</Badge></td>
+                  <td className="px-3 py-2.5 text-right"><ButtonLink to={`/admin/courses/${c.id}`} size="sm" variant="secondary">Edit</ButtonLink></td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Section>
+        <Section title="New course">
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate(); }}>
+            <TextField label="Title" value={form.title} required onChange={(e) => {
+              const title = e.target.value;
+              setForm((f) => ({ ...f, title, slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) }));
+            }} />
+            <TextField label="URL slug" value={form.slug} required onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+            <TextField label="Price (PHP)" value={form.price} inputMode="decimal" required onChange={(e) => setForm({ ...form, price: e.target.value })} hint="Saved as a draft. Existing orders keep their price." />
+            {error && <Notice kind="error">{error}</Notice>}
+            <Button type="submit" loading={create.isPending}><Plus aria-hidden className="size-4" /> Create draft</Button>
+          </form>
+        </Section>
+      </div>
+    </>
+  );
+}
+
+type FullCourse = Course & { chapters: (Chapter & { lessons: (Lesson & { lesson_assets: { object_path: string } | null })[] })[] };
+
+function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapters'][number]['lessons'][number]; courseId: string; onSaved: () => void }) {
+  const [form, setForm] = useState({ title: lesson.title, summary: lesson.summary, is_preview: lesson.is_preview, duration: String(lesson.duration_seconds ?? ''), status: lesson.status, sort_order: String(lesson.sort_order) });
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const { error } = await db().from('lessons').update({
+      title: form.title.trim(), summary: form.summary.trim(), is_preview: form.is_preview, status: form.status,
+      duration_seconds: form.duration ? Number(form.duration) : null, sort_order: Number(form.sort_order) || 0,
+    }).eq('id', lesson.id);
+    setMsg(error ? { kind: 'error', text: friendlyError(error) } : { kind: 'success', text: 'Lesson saved.' });
+    if (!error) onSaved();
+  }
+
+  async function upload(file: File) {
+    if (!['video/mp4', 'video/webm', 'application/pdf'].includes(file.type)) return setMsg({ kind: 'error', text: 'Upload an MP4, WebM or PDF file.' });
+    if (file.size > 200 * 1024 * 1024) return setMsg({ kind: 'error', text: 'Files must be under 200 MB. Compress the video first; storage is limited on the free tier.' });
+    setUploading(true);
+    const path = `courses/${courseId}/${lesson.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const { error } = await db().storage.from('course-media').upload(path, file, { contentType: file.type, upsert: false });
+    if (!error) {
+      const { error: assetError } = await db().from('lesson_assets').upsert(
+        { lesson_id: lesson.id, bucket: 'course-media', object_path: path, media_type: file.type, size_bytes: file.size },
+        { onConflict: 'lesson_id' });
+      setMsg(assetError ? { kind: 'error', text: friendlyError(assetError) } : { kind: 'success', text: 'Media uploaded.' });
+      onSaved();
+    } else setMsg({ kind: 'error', text: error.message });
+    setUploading(false);
+  }
+
+  return (
+    <details className="rounded-xl border border-line">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-sm">
+        <span>{lesson.title}</span>
+        <span className="flex gap-1.5">
+          {lesson.is_preview && <Badge tone="accent">Preview</Badge>}
+          <Badge tone={lesson.status === 'published' ? 'long' : 'neutral'}>{lesson.status}</Badge>
+          {!lesson.lesson_assets && <Badge tone="warn">No media</Badge>}
+        </span>
+      </summary>
+      <form onSubmit={save} className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
+        <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="Order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
+          <TextField label="Length (s)" type="number" min={0} value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} />
+        </div>
+        <TextArea label="Summary" value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="sm:col-span-2" rows={2} />
+        <SelectField label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Lesson['status'] })}>
+          <option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
+        </SelectField>
+        <div className="flex items-end pb-2"><Checkbox label="Free preview" hint="Anyone can watch, signed in or not." checked={form.is_preview} onChange={(e) => setForm({ ...form, is_preview: e.target.checked })} /></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <Button type="submit" size="sm">Save lesson</Button>
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-sm hover:bg-surface-2">
+            <Upload aria-hidden className="size-4" /> {uploading ? 'Uploading…' : lesson.lesson_assets ? 'Replace media' : 'Upload media'}
+            <input type="file" accept="video/mp4,video/webm,application/pdf" className="sr-only" disabled={uploading}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
+          </label>
+          {lesson.lesson_assets && <span className="truncate font-mono text-xs text-muted">{lesson.lesson_assets.object_path}</span>}
+        </div>
+        {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
+      </form>
+    </details>
+  );
+}
+
+export function AdminCourseEditorPage() {
+  const { id } = useParams();
+  const qc = useQueryClient();
+  const key = ['admin-course', id];
+  const course = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, error } = await db().from('courses')
+        .select('*, chapters(*, lessons(*, lesson_assets(object_path)))').eq('id', id!).single();
+      if (error) throw error;
+      const c = data as unknown as FullCourse;
+      c.chapters.sort((a, b) => a.sort_order - b.sort_order);
+      c.chapters.forEach((ch) => ch.lessons.sort((a, b) => a.sort_order - b.sort_order));
+      return c;
+    },
+  });
+  const [form, setForm] = useState({ title: '', summary: '', description: '', price: '', status: 'draft' as Course['status'] });
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [newChapter, setNewChapter] = useState('');
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+
+  useEffect(() => {
+    if (course.data) setForm({ title: course.data.title, summary: course.data.summary, description: course.data.description, price: (course.data.price_minor / 100).toFixed(2), status: course.data.status });
+  }, [course.data]);
+
+  if (course.isPending) return <LoadingBlock />;
+  if (course.isError) return <ErrorNotice error={course.error} />;
+  const c = course.data;
+
+  async function saveCourse(e: FormEvent) {
+    e.preventDefault();
+    const price = parsePesoToMinor(form.price);
+    if (price === null) return setMsg({ kind: 'error', text: 'Enter a valid peso price.' });
+    const { error } = await db().from('courses').update({ title: form.title.trim(), summary: form.summary.trim(), description: form.description.trim(), price_minor: price, status: form.status }).eq('id', c.id);
+    setMsg(error ? { kind: 'error', text: friendlyError(error) } : { kind: 'success', text: 'Course saved. Price changes apply to new orders only.' });
+    void refresh();
+  }
+
+  async function addChapter() {
+    if (!newChapter.trim()) return;
+    await db().from('chapters').insert({ course_id: c.id, title: newChapter.trim(), sort_order: c.chapters.length + 1 });
+    setNewChapter('');
+    void refresh();
+  }
+
+  async function addLesson(chapter: FullCourse['chapters'][number]) {
+    await db().from('lessons').insert({ chapter_id: chapter.id, title: `Lesson ${chapter.lessons.length + 1}`, sort_order: chapter.lessons.length + 1 });
+    void refresh();
+  }
+
+  return (
+    <>
+      <Link to="/admin/courses" className="mb-3 inline-block text-sm text-muted hover:text-ink">← All courses</Link>
+      <PageHeader eyebrow="Edit course" title={c.title} actions={c.status === 'published' && <ButtonLink to={`/courses/${c.slug}`} variant="secondary" size="sm">View public page</ButtonLink>} />
+      <div className="space-y-6">
+        <Section title="Details">
+          <form onSubmit={saveCourse} className="grid gap-3 sm:grid-cols-2">
+            <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+            <div className="grid grid-cols-2 gap-3">
+              <TextField label="Price (PHP)" value={form.price} inputMode="decimal" onChange={(e) => setForm({ ...form, price: e.target.value })} />
+              <SelectField label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Course['status'] })}>
+                <option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
+              </SelectField>
+            </div>
+            <TextArea label="Summary" value={form.summary} maxLength={300} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="sm:col-span-2" rows={2} />
+            <TextArea label="Description" value={form.description} maxLength={10000} onChange={(e) => setForm({ ...form, description: e.target.value })} className="sm:col-span-2" rows={6} />
+            {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
+            <div className="sm:col-span-2"><Button type="submit">Save course</Button></div>
+          </form>
+        </Section>
+
+        <Section title="Chapters and lessons">
+          <div className="space-y-5">
+            {c.chapters.map((ch) => (
+              <div key={ch.id}>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="font-sans text-sm font-semibold">{ch.sort_order}. {ch.title}</h3>
+                  <Button size="sm" variant="ghost" onClick={() => addLesson(ch)}><Plus aria-hidden className="size-4" /> Lesson</Button>
+                </div>
+                <div className="space-y-2">{ch.lessons.map((l) => <LessonEditor key={l.id} lesson={l} courseId={c.id} onSaved={() => void refresh()} />)}</div>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-end gap-2">
+              <TextField label="New chapter" value={newChapter} onChange={(e) => setNewChapter(e.target.value)} className="min-w-64" />
+              <Button variant="secondary" onClick={addChapter}><Plus aria-hidden className="size-4" /> Add chapter</Button>
+            </div>
+          </div>
+        </Section>
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ trades
+
+type AdminTrade = TradePost & { trade_updates: TradeUpdate[] };
+
+function TradeComposer({ onDone }: { onDone: () => void }) {
+  const { userId } = useAuth();
+  const [f, setF] = useState({ instrument: '', direction: 'long', timeframe: '', entry: '', targets: '', stop: '', rationale: '' });
+  const [chart, setChart] = useState<File | null>(null);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(publish: boolean) {
+    const targets = f.targets.split(',').map((t) => t.trim()).filter(Boolean);
+    const errs = {
+      instrument: validateInstrument(f.instrument),
+      entry: f.entry && !parsePrice(f.entry) ? 'Enter a positive number.' : null,
+      stop: f.stop && !parsePrice(f.stop) ? 'Enter a positive number.' : null,
+      targets: targets.some((t) => !parsePrice(t)) || targets.length > 5 ? 'Up to five positive numbers, comma separated.' : null,
+      rationale: validateBody(f.rationale, 5000) ?? (f.rationale.trim().length < 10 ? 'Explain the idea in at least 10 characters.' : null),
+    };
+    setErrors(errs);
+    if (Object.values(errs).some(Boolean)) return;
+    if (publish && !window.confirm('Publish now? Published entries cannot be edited; changes go in as corrections.')) return;
+    setBusy(true);
+    setServerError(null);
+    let chartPath: string | null = null;
+    if (chart) {
+      chartPath = `trades/${Date.now()}-${chart.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error } = await db().storage.from('trade-charts').upload(chartPath, chart, { contentType: chart.type });
+      if (error) { setBusy(false); return setServerError(error.message); }
+    }
+    const { error } = await db().from('trade_posts').insert({
+      instrument: f.instrument, direction: f.direction, timeframe: f.timeframe.trim() || null,
+      entry_price: f.entry ? parsePrice(f.entry) : null, target_prices: targets.map((t) => parsePrice(t)),
+      stop_price: f.stop ? parsePrice(f.stop) : null, rationale: f.rationale.trim(), chart_path: chartPath,
+      status: publish ? 'open' : 'draft', created_by: userId,
+    });
+    setBusy(false);
+    if (error) return setServerError(friendlyError(error));
+    setF({ instrument: '', direction: 'long', timeframe: '', entry: '', targets: '', stop: '', rationale: '' });
+    setChart(null);
+    onDone();
+  }
+
+  return (
+    <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => e.preventDefault()}>
+      <TextField label="Instrument" value={f.instrument} onChange={(e) => setF({ ...f, instrument: e.target.value.toUpperCase() })} error={errors.instrument} required />
+      <div className="grid grid-cols-2 gap-3">
+        <SelectField label="Direction" value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })}><option value="long">Long</option><option value="short">Short</option></SelectField>
+        <TextField label="Timeframe" value={f.timeframe} maxLength={12} onChange={(e) => setF({ ...f, timeframe: e.target.value })} placeholder="4H" />
+      </div>
+      <TextField label="Entry" value={f.entry} inputMode="decimal" onChange={(e) => setF({ ...f, entry: e.target.value })} error={errors.entry} />
+      <TextField label="Stop" value={f.stop} inputMode="decimal" onChange={(e) => setF({ ...f, stop: e.target.value })} error={errors.stop} />
+      <TextField label="Targets" value={f.targets} onChange={(e) => setF({ ...f, targets: e.target.value })} error={errors.targets} hint="Comma separated, nearest first." className="sm:col-span-2" />
+      <TextArea label="Rationale" value={f.rationale} onChange={(e) => setF({ ...f, rationale: e.target.value })} error={errors.rationale} required className="sm:col-span-2"
+        hint="What the setup is, and where the idea is wrong. No promises of profit." />
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+        <Upload aria-hidden className="size-4" /> {chart ? chart.name : 'Attach chart image (PNG, JPEG or WebP, max 5 MB)'}
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => setChart(e.target.files?.[0] ?? null)} />
+      </label>
+      {serverError && <Notice kind="error" className="sm:col-span-2">{serverError}</Notice>}
+      <div className="flex gap-2 sm:col-span-2">
+        <Button onClick={() => submit(true)} loading={busy}>Publish</Button>
+        <Button variant="secondary" onClick={() => submit(false)} disabled={busy}>Save draft</Button>
+      </div>
+    </form>
+  );
+}
+
+function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () => void }) {
+  const { userId } = useAuth();
+  const [kind, setKind] = useState<'note' | 'outcome' | 'correction'>('note');
+  const [outcome, setOutcome] = useState('target_hit');
+  const [notes, setNotes] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function addUpdate(e: FormEvent) {
+    e.preventDefault();
+    if (!notes.trim()) return setMsg('Write the update first.');
+    const { error } = await db().from('trade_updates').insert({ trade_id: trade.id, kind, outcome: kind === 'outcome' ? outcome : null, notes: notes.trim(), author_id: userId });
+    if (error) return setMsg(friendlyError(error));
+    if (kind === 'outcome' && trade.status === 'open') await db().from('trade_posts').update({ status: 'closed' }).eq('id', trade.id);
+    setNotes('');
+    setMsg(null);
+    onChange();
+  }
+
+  async function setStatus(status: TradePost['status']) {
+    const { error } = await db().from('trade_posts').update({ status }).eq('id', trade.id);
+    if (error) setMsg(friendlyError(error));
+    onChange();
+  }
+
+  return (
+    <div className="space-y-3">
+      <TradeTicket trade={trade} updates={trade.trade_updates} />
+      {trade.status === 'draft' ? (
+        <Button size="sm" onClick={() => setStatus('open')}>Publish draft</Button>
+      ) : (
+        <form onSubmit={addUpdate} className="space-y-2 rounded-xl border border-line p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <SelectField label="Update type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+              <option value="note">Note</option><option value="outcome">Outcome</option><option value="correction">Correction</option>
+            </SelectField>
+            {kind === 'outcome' && (
+              <SelectField label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+                <option value="target_hit">Target hit</option><option value="stopped_out">Stopped out</option><option value="breakeven">Breakeven</option>
+                <option value="closed_manually">Closed manually</option><option value="invalidated">Invalidated</option>
+              </SelectField>
+            )}
+          </div>
+          <TextArea label="Update" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={2000} />
+          {msg && <p role="alert" className="text-sm text-short">{msg}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit">Add update</Button>
+            {trade.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setStatus('cancelled')}>Cancel entry</Button>}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function AdminTradesPage() {
+  const qc = useQueryClient();
+  const [filter, setFilter] = useState<'visible' | 'archive' | 'drafts'>('visible');
+  const trades = useQuery({
+    queryKey: ['admin-trades', filter],
+    queryFn: async () => {
+      const now = new Date().toISOString();
+      let q = db().from('trade_posts').select('*, trade_updates(*)').order('created_at', { ascending: false }).limit(50);
+      if (filter === 'drafts') q = q.is('published_at', null);
+      else if (filter === 'visible') q = q.gt('expires_at', now);
+      else q = q.lte('expires_at', now);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as AdminTrade[];
+    },
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin-trades'] });
+
+  return (
+    <>
+      <PageHeader eyebrow="Trading journal" title="Journal entries">
+        Write entries as your own journal (“I entered…”, “I’m watching…”), not as instructions. Publishing stamps the entry with the current
+        visibility window (Settings → trade visibility days), fixed at publication.
+      </PageHeader>
+      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
+        <Section title="New entry"><TradeComposer onDone={() => { setFilter('visible'); void refresh(); }} /></Section>
+        <Section title="Entries" actions={
+          <div role="tablist" aria-label="Filter posts" className="flex gap-1 rounded-lg bg-surface-2 p-1 text-sm">
+            {(['visible', 'drafts', 'archive'] as const).map((k) => (
+              <button key={k} role="tab" type="button" aria-selected={filter === k} onClick={() => setFilter(k)}
+                className={`min-h-9 cursor-pointer rounded-md px-3 capitalize ${filter === k ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}`}>{k === 'visible' ? 'In feed' : k}</button>
+            ))}
+          </div>
+        }>
+          {trades.isPending ? <LoadingBlock /> : trades.isError ? <ErrorNotice error={trades.error} /> : trades.data.length === 0 ? (
+            <EmptyState title="Nothing here">{filter === 'archive' ? 'Expired posts appear here. Members can no longer see them.' : 'Posts you create appear here.'}</EmptyState>
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-2">
+              {trades.data.map((t) => (
+                <div key={t.id}>
+                  {filter === 'archive' && <p className="mb-2 text-xs text-muted">Expired {t.expires_at ? formatDateTime(t.expires_at) : ''} · {tradeWindow(t.published_at, t.expires_at).state}</p>}
+                  <TradeAdminCard trade={t} onChange={() => void refresh()} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+      </div>
+    </>
+  );
+}

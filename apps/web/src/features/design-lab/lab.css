@@ -1,0 +1,89 @@
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/source-serif-4';
+@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/instrument-sans';
+
+/*
+  Five concept token sets. Each concept owns its palette, type and radius, in light and dark.
+  Shared rule: one accent per concept for actions/focus; long/short colours only on price data,
+  always paired with a word.
+*/
+.lab { --focus: var(--c-accent); }
+.lab :focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+/* A · Ticket Desk: violet (the current spec direction), refined */
+[data-concept='desk'] {
+  --c-bg: #f6f6f9; --c-surface: #fff; --c-ink: #14121f; --c-muted: #565467; --c-line: #e3e1ec; --c-accent: #5b3fd9; --c-on-accent: #fff;
+  --c-soft: #eeeafd; --c-long: #0d7350; --c-short: #b42335; --c-radius: 14px;
+  font-family: 'Inter Variable', sans-serif;
+}
+.dark [data-concept='desk'] {
+  --c-bg: #0e0d16; --c-surface: #17151f; --c-ink: #eceaf4; --c-muted: #aaa7bb; --c-line: #2b2838; --c-accent: #9a86ff; --c-on-accent: #0e0d16;
+  --c-soft: #241f3d; --c-long: #4fd09b; --c-short: #ff8595;
+}
+
+/* B · Session Clock: graphite and brass, organised by the trading day */
+[data-concept='clock'] {
+  --c-bg: #f4f4f2; --c-surface: #fff; --c-ink: #1c1d1f; --c-muted: #5c5f63; --c-line: #dededa; --c-accent: #9a5b00; --c-on-accent: #fff;
+  --c-soft: #f6ecdb; --c-long: #1d6b46; --c-short: #a8322d; --c-radius: 6px;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+.dark [data-concept='clock'] {
+  --c-bg: #121314; --c-surface: #1b1c1e; --c-ink: #ececea; --c-muted: #a3a6a9; --c-line: #2c2e31; --c-accent: #e0a24a; --c-on-accent: #121314;
+  --c-soft: #2c2416; --c-long: #5fcf96; --c-short: #f0817a;
+}
+
+/* C · Ledger: monochrome, keyboard-first, list and detail */
+[data-concept='ledger'] {
+  --c-bg: #fbfbfb; --c-surface: #fff; --c-ink: #111; --c-muted: #5f5f5f; --c-line: #e7e7e7; --c-accent: #111; --c-on-accent: #fff;
+  --c-soft: #f1f1f1; --c-long: #137a4b; --c-short: #b3261e; --c-radius: 8px;
+  font-family: 'Geist Variable', sans-serif;
+}
+.dark [data-concept='ledger'] {
+  --c-bg: #0b0b0c; --c-surface: #131314; --c-ink: #ededed; --c-muted: #9c9c9c; --c-line: #242426; --c-accent: #ededed; --c-on-accent: #0b0b0c;
+  --c-soft: #1c1c1e; --c-long: #4cc38a; --c-short: #ff7b72;
+}
+
+/* D · Morning Brief: editorial, one reading column, forest ink */
+[data-concept='brief'] {
+  --c-bg: #fdfdfc; --c-surface: #fdfdfc; --c-ink: #1a1c1a; --c-muted: #545a55; --c-line: #e2e4e1; --c-accent: #1f5c3d; --c-on-accent: #fff;
+  --c-soft: #e8f0eb; --c-long: #1f6b45; --c-short: #a33a2c; --c-radius: 2px;
+  font-family: 'Public Sans Variable', sans-serif;
+}
+.dark [data-concept='brief'] {
+  --c-bg: #111312; --c-surface: #111312; --c-ink: #e7e9e6; --c-muted: #a2a8a3; --c-line: #262a27; --c-accent: #7fc49d; --c-on-accent: #111312;
+  --c-soft: #1a2a20; --c-long: #7fc49d; --c-short: #ef8d7d;
+}
+
+/* E · Community Floor: three-column, people and spaces first, deep teal */
+[data-concept='floor'] {
+  --c-bg: #f5f7f7; --c-surface: #fff; --c-ink: #142022; --c-muted: #526164; --c-line: #dfe5e6; --c-accent: #0e6b68; --c-on-accent: #fff;
+  --c-soft: #e2f1f0; --c-long: #17724a; --c-short: #b03a32; --c-radius: 10px;
+  font-family: 'Instrument Sans Variable', sans-serif;
+}
+.dark [data-concept='floor'] {
+  --c-bg: #0d1415; --c-surface: #142022; --c-ink: #e4eced; --c-muted: #9fb0b2; --c-line: #233335; --c-accent: #5cc8c2; --c-on-accent: #0d1415;
+  --c-soft: #16302f; --c-long: #5cd29a; --c-short: #f08a80;
+}
+
+.c-bg { background: var(--c-bg); color: var(--c-ink); }
+.c-surface { background: var(--c-surface); }
+.c-muted { color: var(--c-muted); }
+.c-line { border-color: var(--c-line); }
+.c-accent { color: var(--c-accent); }
+.c-btn { background: var(--c-accent); color: var(--c-on-accent); border-radius: var(--c-radius); }
+.c-soft { background: var(--c-soft); }
+.c-long { color: var(--c-long); }
+.c-short { color: var(--c-short); }
+.c-radius { border-radius: var(--c-radius); }
+.font-plexmono { font-family: 'IBM Plex Mono', monospace; }
+.font-geistmono { font-family: 'Geist Mono Variable', monospace; }
+.font-serif4 { font-family: 'Source Serif 4 Variable', Georgia, serif; }
+.font-bricolage { font-family: 'Bricolage Grotesque Variable', sans-serif; }
+.font-jb { font-family: 'JetBrains Mono Variable', monospace; }
