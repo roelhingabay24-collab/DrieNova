@@ -8,8 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, TextField } from '@/components/ui/field';
 import { Notice } from '@/components/ui/misc';
 import { isStaff, useAuth } from '@/lib/auth';
-import { DEMO_MFA_CODE } from '@/lib/demo/accounts';
-import { db, isConfigured, isDemo } from '@/lib/supabase';
+import { db, isConfigured } from '@/lib/supabase';
 
 /**
  * Decorative backdrop for the sign-in pages: soft accent light, a faint grid and a quiet rising line.
@@ -168,7 +167,6 @@ export function AdminLoginPage() {
   return (
     <AuthShell title="Admin sign in" subtitle="For DrieNova staff. Two-step verification is required after sign-in.">
       <SignInForm onSignedIn={checkStaff} />
-      {isDemo && <p className="mt-4 text-center text-xs text-muted">Demo mode: see the README for the demo owner account.</p>}
     </AuthShell>
   );
 }
@@ -358,7 +356,6 @@ export function MfaPage() {
         ) : (
           <p className="flex items-center gap-2 text-sm text-muted"><KeyRound aria-hidden className="size-4" /> Enter the code from your authenticator app.</p>
         )}
-        {isDemo && <Notice kind="info">Demo mode: the code is <code className="font-mono font-medium">{DEMO_MFA_CODE}</code>.</Notice>}
         <TextField label="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           name="one-time-code" inputMode="numeric" autoComplete="one-time-code" enterKeyHint="done" spellCheck={false} error={error} required />
         <Button type="submit" className="w-full" loading={busy} disabled={!factorId}>Verify</Button>

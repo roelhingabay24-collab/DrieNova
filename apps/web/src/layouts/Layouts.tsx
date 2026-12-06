@@ -10,14 +10,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { AppShellContext } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import { isDemo } from '@/lib/supabase';
 import { legalNav } from '@/features/legal/content';
-
-/** Marks sample data, so nobody mistakes the demo for a live account. */
-function DemoTag() {
-  if (!isDemo) return null;
-  return <span title="Demo mode: sample data, nothing is saved" className="rounded bg-warn-soft px-1.5 py-0.5 text-[11px] font-medium text-warn">Demo</span>;
-}
 
 function SkipLink() {
   return (
@@ -234,7 +227,6 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
             <div className="flex min-w-0 items-center gap-2">
               <Logo to={home} />
               {badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}
-              <DemoTag />
             </div>
             <Link to="/account" className="rounded-full" aria-label={`Account: ${name}`} title={name}><Avatar name={name} /></Link>
           </div>
@@ -262,7 +254,7 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
         </aside>
 
         <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-bg/90 px-3 backdrop-blur-md lg:hidden">
-          <div className="flex items-center gap-2"><Logo to={home} />{badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}<DemoTag /></div>
+          <div className="flex items-center gap-2"><Logo to={home} />{badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}</div>
           <div className="flex items-center">
             <button type="button" onClick={() => setPalette(true)} aria-label="Search or jump to"
               className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink"><Search aria-hidden className="size-4" /></button>

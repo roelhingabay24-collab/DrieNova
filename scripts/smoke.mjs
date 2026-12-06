@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // After a production deploy: `npm run smoke -- https://your-site.pages.dev`
-// Checks the live site, not the source: page served, security headers present, every referenced asset loads,
-// and the build is not running on the sample (demo) backend. Read-only; sends no credentials.
+// Checks the live site, not the source: page served, security headers present, every referenced asset loads.
+// Read-only; sends no credentials.
 const base = process.argv[2];
 if (!base || !/^https?:\/\//.test(base)) {
   console.error('Usage: npm run smoke -- <site URL>');
@@ -26,9 +26,6 @@ const assets = [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|svg))"/g)].m
 for (const url of assets) {
   const a = await fetch(url);
   check(a.ok, `${new URL(url).pathname} -> ${a.status}`);
-  if (url.endsWith('.js') && a.ok && (await a.text()).includes('demo.drienova.invalid')) {
-    problems.push(`${new URL(url).pathname} contains the demo backend; was VITE_DEMO_MODE set by mistake?`);
-  }
 }
 check(await fetch(new URL('/login', base)).then((r) => r.ok), 'SPA route /login served');
 

@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-06: Cloudflare Worker deploy config; demo mode removed
+
+- **Cloudflare:** the owner created a Worker (not a Pages project). Its build failed at `npx wrangler deploy` with "application detection logic has been run in the root of a workspace". Fix: root `wrangler.jsonc` serving `apps/web/dist` as static assets with SPA fallback. A local `wrangler@4.171.0 deploy --dry-run` read 48 asset files. The hosted build after the push was **not observed by Claude**.
+- **Env:** Vite now reads env files from the repository root (`envDir`). A local build with the owner's root `.env` contained the Supabase project URL.
+- **Demo mode removed** (owner decision): `lib/demo/`, `tests/e2e/demo.spec.ts` (7 tests × 2 projects), the "Demo" tag, demo notices, the demo Playwright server and the `VITE_DEMO_MODE` define. Standards 1.0.1 replaces the "mirror data paths in demo backend" rule.
+- **Checks run:** `npm run ci` exit 0 (standards OK, 123 Vitest tests, 144 contrast pairs min 4.64, build). Playwright full suite on port 5183: 79 passed, 1 skipped.
+- **Coverage lost:** the demo tests were the only browser tests of the video library, membership page, owner MFA sign-in and checkout steps. Those flows now have no browser test until they run against the hosted project.
+- **Sign-up from the Supabase dashboard fails** with "Database error creating new user". This is expected: the invitation trigger refuses accounts without a code. The first owner is created as in deployment.md §6.
+
 ## 2026-12-06: Migrations applied to the hosted project (ttjnhjytdtgvjigudwom)
 
 - **How:** the CLI could not log in (the browser sign-in failed), so all 11 migrations were applied through `supabase/bundle.sql` (`npm run db:bundle`) in Dashboard → SQL Editor, as one transaction that also records each version in `supabase_migrations.schema_migrations`.

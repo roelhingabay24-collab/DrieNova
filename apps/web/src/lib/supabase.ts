@@ -4,30 +4,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-const hasBackend = Boolean(url && anonKey);
+/** With no Supabase project configured, the app shows a setup notice instead of working. */
+export const isConfigured = Boolean(url && anonKey);
 
-/**
- * Demo mode: with no backend configured, the app runs against an in-browser sample backend so it can be
- * explored straight away. Allowed in development, or in a build made with VITE_DEMO_MODE=true. A production
- * build without that flag never falls back to sample data; it shows the setup notice instead.
- */
-const DEMO_ALLOWED = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true'; // fixed at build time
-export const isDemo = DEMO_ALLOWED && !hasBackend;
-
-export const isConfigured = hasBackend || isDemo;
-
-function createDemoClient() {
-  // The sample backend is loaded on first use, so it never weighs on a real deployment's bundle.
-  const demoFetch: typeof fetch = async (input, init) => (await import('./demo/backend')).demoFetch(input, init);
-  return createClient('https://demo.drienova.invalid', 'demo-anon-key', {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'drienova-demo-auth' },
-    global: { fetch: demoFetch },
-  });
-}
-
-export const supabase: SupabaseClient | null = hasBackend
+export const supabase: SupabaseClient | null = isConfigured
   ? createClient(url!, anonKey!, { auth: { persistSession: true, autoRefreshToken: true, flowType: 'pkce' } })
-  : DEMO_ALLOWED ? createDemoClient() : null;
+  : null;
 
 export class NotConfiguredError extends Error {
   constructor() {

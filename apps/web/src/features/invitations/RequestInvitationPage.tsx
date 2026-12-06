@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { TextArea, TextField } from '@/components/ui/field';
 import { Notice } from '@/components/ui/misc';
 import { Container } from '@/layouts/Layouts';
-import { db, isConfigured, isDemo } from '@/lib/supabase';
+import { db, isConfigured } from '@/lib/supabase';
 
 const messages: Record<string, string> = {
   rate_limited: 'We are receiving a lot of requests right now. Please try again in an hour.',
@@ -74,7 +74,6 @@ export function RequestInvitationPage() {
               name="email" autoComplete="email" spellCheck={false} maxLength={254} enterKeyHint="next" required />
             <TextArea label="About you" value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} error={errors.about}
               name="about" maxLength={1000} rows={4} hint="Optional. Your trading experience, and what you want to learn." />
-            {isDemo && <Notice kind="info">Demo mode: requests stay in this browser tab.</Notice>}
             {serverError && <Notice kind="error">{serverError}</Notice>}
             <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!isConfigured}>Request invitation</Button>
             <p className="text-xs text-muted">

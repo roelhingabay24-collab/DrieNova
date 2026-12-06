@@ -1,6 +1,6 @@
 # DrieNova Engineering Standards
 
-Version: 1.0.0 (2026-12-06)
+Version: 1.0.1 (2026-12-06)
 
 This file is the single source of engineering rules for DrieNova. It applies to every change, by people or by AI agents. The gates in section 5 check it automatically.
 
@@ -91,7 +91,7 @@ This file is the single source of engineering rules for DrieNova. It applies to 
 - F: Fetch in parallel; avoid waterfalls
 - Q: Loading, empty and error states exist
 - V: Typecheck and Playwright pass
-- K: Mirror new data paths in demo backend
+- K: Fail visibly when backend is unset
 - E: Escalate any dependency over 50 kB
 
 ### 4.3 Backend Engineer
@@ -572,4 +572,5 @@ These standards draw on the following, checked as of the version date:
 
 | Version | Date | Change |
 |---|---|---|
+| 1.0.1 | 2026-12-06 | Frontend K rule: "mirror data paths in demo backend" replaced by "fail visibly when backend is unset"; demo mode was removed (owner decision) |
 | 1.0.0 | 2026-12-06 | First version. 28 disciplines, automated gates in Git, CI and Claude Code |

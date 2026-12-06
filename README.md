@@ -27,33 +27,18 @@ Requirements: Node 24+ and npm. Microsoft Edge is needed for the local UI tests,
 
 ```bash
 npm install
-npm run dev                           # http://localhost:5173, runs in demo mode with no setup
+npm run dev                           # http://localhost:5173
 ```
 
-### Demo mode (no Supabase needed)
+### Connect the backend
 
-With no Supabase values set, `npm run dev` runs against a sample backend built into the browser. Members sign in at `/login`; staff sign in at `/admin/login`, a separate page. Use these accounts:
-
-| Account | Email | Password | Notes |
-|---|---|---|---|
-| Member | `ana@demo.test` | `demo1234` | Active membership, one owned course, trade feed and community |
-| Owner | `owner@demo.test` | `demo1234` | Admin portal. Two-step verification is still required: the code is `123456` |
-
-- All data is sample data. Changes stay in the browser tab and reset when you reload.
-- Payments, video playback, uploads and new sign-ups are turned off.
-- A "Demo" tag shows in the app header.
-
-Demo mode is on in development only. For a shareable demo build, set `VITE_DEMO_MODE=true` at build time.
-
-A production build without that flag never falls back to sample data: with no backend configured it shows a setup notice, and the demo code is left out of the bundle.
-
-### Connect a real backend
+The app needs a Supabase project. Without one it shows a "Backend not connected" notice.
 
 ```bash
-cp .env.example apps/web/.env.local   # keep only the two VITE_ values; point them at a Supabase project
+cp .env.example .env   # at the repository root; keep the two VITE_ values and point them at the Supabase project
 ```
 
-When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set, demo mode switches off automatically.
+Vite reads env files from the repository root. Members sign in at `/login`; staff sign in at `/admin/login`. Sign-up is invitation-only; the first owner account is created as in `docs/deployment.md` §6.
 
 ## Check
 

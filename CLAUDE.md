@@ -27,7 +27,7 @@ When you fix a class of defect, follow section 6 of the standards: add the rule,
 Requires Node 22 or newer (README says 24+). Use npm workspaces, not pnpm.
 
 ```bash
-npm run dev                 # web app on :5173; with no Supabase env vars it runs in demo mode
+npm run dev                 # web app on :5173; needs VITE_SUPABASE_URL/ANON_KEY in the root .env
 npm run typecheck           # tsc for packages/shared and apps/web
 npm test                    # all Vitest projects: db, unit, web
 npm run test:db             # PGlite database tests only (supabase/tests)
@@ -40,7 +40,7 @@ npm run check:standards     # policy gate only (under a second)
 npm run test:e2e            # Playwright (Edge, desktop and mobile)
 npm run db:push             # DB tests, then npx supabase db push (production; needs approval)
 npm run predeploy           # ci plus edge-function typecheck
-npm run smoke -- <url>      # after deploy: headers, assets, no demo backend in the build
+npm run smoke -- <url>      # after deploy: headers and assets
 ```
 
 Run a single test:
@@ -48,11 +48,11 @@ Run a single test:
 ```bash
 npx vitest run supabase/tests/video-library.test.ts             # one file
 npx vitest run --project db -t "community"                       # by test name
-npx playwright test tests/e2e/demo.spec.ts --project=desktop -g "video"
+npx playwright test tests/e2e/app.spec.ts --project=desktop -g "community"
 ```
 
 How Playwright runs:
-- It starts its own dev servers. Move them with `PW_PORT` and `PW_DEMO_PORT` (for example `PW_PORT=5183 PW_DEMO_PORT=5184`) so they don't collide with a running dev server.
+- It starts its own dev server with fixture Supabase values. Move it with `PW_PORT` (for example `PW_PORT=5183`) so it doesn't collide with a running dev server.
 - It uses one worker.
 - `PW_CHANNEL=chromium` switches away from Edge, as CI does.
 - The `design-lab` screenshot test is skipped on purpose.
@@ -96,12 +96,10 @@ How Playwright runs:
 - `/design-lab` exists only in dev or with `VITE_DESIGN_LAB=true`.
 - The CSP blocks inline scripts (see `public/_headers`), so don't add inline `<script>` tags.
 
-**Demo mode:**
-- When neither `VITE_SUPABASE_URL` nor `VITE_SUPABASE_ANON_KEY` is set (in dev, or in a build with `VITE_DEMO_MODE=true`), supabase-js is pointed at a fake `fetch` in `lib/demo/backend.ts`.
-- That file is an in-memory imitation of PostgREST, RPCs and RLS rules, and it is lazy-loaded so production bundles never include it.
-- **When you add a table, RPC or access rule, also update the demo backend** (its `view()` read rules, write guards and RPC handlers) or demo mode breaks.
-- Demo data resets on page reload, but the session persists.
-- Demo accounts are `ana@demo.test` (member) and `owner@demo.test` (owner). Both use password `demo1234`, and the owner's MFA code is `123456`.
+**Environment:**
+- Vite reads env files from the repository root (`envDir` in `apps/web/vite.config.ts`).
+- There is no demo mode (removed 2026-12-06 by owner decision). Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app shows a "Backend not connected" notice.
+- Cloudflare deploys the web app as a Worker with static assets (`wrangler.jsonc`). Its build variables are set in the Cloudflare dashboard, not from `.env`.
 
 ## Testing notes
 
@@ -111,9 +109,7 @@ How Playwright runs:
   - `failure(promise)` returns the error message of an operation that must be rejected.
   - Test new access rules from both sides: who is allowed and who is refused.
   - A row hidden by RLS returns nothing; it does not raise an error.
-- **E2E tests** come in two kinds:
-  - `app.spec.ts` intercepts Supabase HTTP with the fixtures in `tests/e2e/fixtures.ts`. Fixtures return the same rows regardless of query filters.
-  - `demo.spec.ts` drives the real demo backend. Navigate inside the app rather than reloading, because a reload resets demo data.
+- **E2E tests** (`app.spec.ts`, `motion.spec.ts`) intercept Supabase HTTP with the fixtures in `tests/e2e/fixtures.ts`. Fixtures return the same rows regardless of query filters.
 - Required form labels end in `*`, so match them with `getByRole('textbox', { name: /^Post/ })` or `input[name=...]` rather than an exact `getByLabel`.
 
 ## Before claiming something works on the real backend

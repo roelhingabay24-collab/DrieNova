@@ -13,8 +13,7 @@ export function ConfigNotice() {
   return (
     <div className="mx-auto max-w-3xl p-4">
       <Notice kind="warn" title="Backend not connected">
-        This build has no Supabase project and demo mode is off. To explore with sample data, build with{' '}
-        <code>VITE_DEMO_MODE=true</code>, or run <code>npm run dev</code>, which includes demo accounts. To go live, set{' '}
+        This build has no Supabase project. Set{' '}
         <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (see <code>.env.example</code>).
       </Notice>
     </div>
