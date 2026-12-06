@@ -1,0 +1,14 @@
+// Cloudflare Workers (static assets only) deploy config for the web app.
+// Workers Builds runs `npm run build` and then `npx wrangler deploy` from the repo root.
+// `name` must match the Worker's name in the Cloudflare dashboard.
+// There is no Worker script: Cloudflare serves the built SPA and applies public/_headers.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "drienova",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // Unknown paths (client-side routes such as /dashboard) return index.html.
+    "not_found_handling": "single-page-application"
+  }
+}
