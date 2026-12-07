@@ -48,7 +48,9 @@ test('the last audit detail is reachable at normal zoom with the keyboard', asyn
   await page.screenshot({ path: `${screenshots}/after-detail-${project.name}.png` });
   if (project.name === 'desktop') {
     await page.setViewportSize({ width: 1900, height: 902 });
-    const region = (await page.getByRole('main').boundingBox())!;
+    const main = page.getByRole('main');
+    await expect(main).toHaveCSS('overscroll-behavior-y', 'none');
+    const region = (await main.boundingBox())!;
     expect(region.y + region.height).toBeLessThanOrEqual(902);
     await page.mouse.move(region.x + region.width / 2, region.y + region.height / 2);
     await page.mouse.wheel(0, 5000);
