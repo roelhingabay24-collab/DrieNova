@@ -54,6 +54,8 @@ npx supabase functions deploy activate-account --use-api
 
 Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Apply migration `20261206001500` before using **Invitations → Set up account**. Staff must verify the recipient’s address before issuing the setup link. Account setup uses that verified email, and regular sign-up follows the configured Auth email-confirmation policy. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
+If Invitations shows **Account setup needs a database update**, existing signup links still work. Apply the pending migrations in order, deploy `activate-account`, then use **Check again** in Invitations.
+
 Redeploy a function whenever its implementation changes. Smoke-test Video Library playback and activate an account with a disposable test email before using either flow with members.
 
 ## 5. Receiving accounts and the checkout minimum

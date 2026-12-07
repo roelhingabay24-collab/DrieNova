@@ -15,12 +15,20 @@ interface RequestRow {
   review_note: string | null; reviewed_at: string | null; created_at: string;
 }
 interface InvitationRow {
-  id: string; code?: string; email: string | null; note: string; expires_at: string; created_at: string;
+  id: string; code?: string; email: string | null; note: string; expires_at: string;
   used_at: string | null; revoked_at: string | null; role: 'admin' | null; requires_password_setup?: boolean;
 }
 type Issued = { code: string; email: string | null; expires_at: string; role?: string };
 
 type AccountSetup = { setup_id: string; email: string; display_name: string; role: string; expires_at: string; temporary_password: string };
+const setupUpdate = 'Account setup needs a database update';
+const invitationColumns = 'id,email,note,expires_at,used_at,revoked_at,role';
+
+function invitationLoadError(error: { code: string }) {
+  return new Error(error.code === '42501' || error.code === 'PGRST301'
+    ? 'Sign in again with your staff account to load invitations.'
+    : 'Check your connection and try loading invitations again.');
+}
 
 function AccountSetupDialog({ isOwner, replacement, onDismiss, onPrepared }: { isOwner: boolean; replacement: InvitationRow | null; onDismiss: () => void; onPrepared: () => void }) {
   const [email, setEmail] = useState('');
@@ -41,8 +49,10 @@ function AccountSetupDialog({ isOwner, replacement, onDismiss, onPrepared }: { i
           <dt className="text-muted">Role</dt><dd className="capitalize">{prepared.role}</dd>
           <dt className="text-muted">Temporary password</dt><dd className="font-mono wrap-anywhere">{prepared.temporary_password}</dd>
         </dl>
-        <CopyButton value={`Activate your DrieNova account: ${window.location.origin}/activate-account?setup=${prepared.setup_id}\nEmail: ${prepared.email}\nTemporary password: ${prepared.temporary_password}`} label="Copy setup details" />
-        <Button variant="secondary" onClick={onDismiss}>Done</Button>
+        <div className="flex flex-wrap gap-2">
+          <CopyButton value={`Activate your DrieNova account: ${window.location.origin}/activate-account?setup=${prepared.setup_id}\nEmail: ${prepared.email}\nTemporary password: ${prepared.temporary_password}`} label="Copy setup details" text="Copy setup details" />
+          <Button size="sm" variant="ghost" onClick={onDismiss}>Done</Button>
+        </div>
       </div> : (
         <form className="space-y-4" onSubmit={async (event) => {
           event.preventDefault();
@@ -54,6 +64,10 @@ function AccountSetupDialog({ isOwner, replacement, onDismiss, onPrepared }: { i
             const result = replacement
               ? await db().rpc('admin_replace_account_setup', { p_setup_id: replacement.id })
               : await db().rpc('admin_prepare_account', { p_email: email.trim(), p_display_name: name.trim(), p_email_verified: verified, p_role: role });
+            if (result.error?.code === 'PGRST202' || result.error?.code === '42883') {
+              setError(`${setupUpdate}. Use New invite to send a signup link.`);
+              return;
+            }
             if (result.error) throw new Error(result.error.message);
             setPrepared(result.data as AccountSetup);
             onPrepared();
@@ -108,14 +122,25 @@ function inviteMail(i: Issued) {
   return `mailto:${encodeURIComponent(i.email ?? '')}?subject=${encodeURIComponent('Your DrieNova invitation')}&body=${encodeURIComponent(body)}`;
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [done, setDone] = useState(false);
+function CopyButton({ value, label, text }: { value: string; label: string; text?: string }) {
+  const [feedback, setFeedback] = useState('');
+  const done = feedback === 'Copied';
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback('Copied');
+    } catch {
+      setFeedback('Could not copy. Try again.');
+    }
+  }
   return (
-    <Button size="sm" variant="ghost" aria-label={label}
-      onClick={() => void navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}>
-      {done ? <Check aria-hidden className="size-4 text-long" /> : <Copy aria-hidden className="size-4" />}
-      <span className="sr-only" role="status">{done ? 'Copied' : ''}</span>
-    </Button>
+    <>
+      <Button size="sm" variant={text ? 'secondary' : 'ghost'} aria-label={label} title={label} onClick={() => void copy()}>
+        {done ? <Check aria-hidden className="size-4 text-long" /> : <Copy aria-hidden className="size-4" />}
+        {text && (done ? 'Copied' : text)}
+      </Button>
+      <span className={feedback && !done ? 'block text-xs text-short' : 'sr-only'} role="status">{feedback}</span>
+    </>
   );
 }
 
@@ -171,35 +196,44 @@ export function AdminInvitationsPage() {
   }
   const [f, setF] = useState({ email: '', note: '', days: '14', role: 'member' });
   // Shown to the owner only; the database refuses admin invitations from anyone else.
-  const isOwner = useAuth().roles.includes('owner');
+  const { roles, userId } = useAuth();
+  const isOwner = roles.includes('owner');
 
   const requests = useQuery({
-    queryKey: ['admin-invitation-requests', view, page],
+    queryKey: ['admin-invitation-requests', userId, view, page],
     enabled: requestView,
     queryFn: async () => {
       const query = db().from('invitation_requests').select('id,full_name,email,about,status,review_note,reviewed_at,created_at')
         .order('created_at', { ascending: view === 'requests' }).order('id').range(first, first + ADMIN_PAGE_SIZE);
       const { data, error } = await (view === 'requests' ? query.eq('status', 'pending') : query.neq('status', 'pending'));
-      if (error) throw error;
+      if (error) throw invitationLoadError(error);
       return data as RequestRow[];
     },
   });
   const invitations = useQuery({
-    queryKey: ['admin-invitations', view, page],
+    queryKey: ['admin-invitations', userId, view, page],
     enabled: !requestView,
     queryFn: async () => {
-      const projection = 'id,email,note,expires_at,created_at,used_at,revoked_at,role,requires_password_setup';
-      let query = db().from('invitations').select(view === 'expiring' ? projection : 'id,email,note,expires_at,created_at,used_at,revoked_at,role,requires_password_setup,code')
-        .order(view === 'expiring' ? 'expires_at' : 'created_at', { ascending: view === 'expiring' }).order('id')
+      const expiring = view === 'expiring';
+      const projection = `${invitationColumns},requires_password_setup`;
+      let query = db().from('invitations').select(expiring ? projection : `${projection},code`)
+        .order(expiring ? 'expires_at' : 'created_at', { ascending: expiring }).order('id')
         .range(first, first + ADMIN_PAGE_SIZE);
-      if (view === 'expiring') {
+      if (expiring) {
         const now = Date.now();
         query = query.eq('requires_password_setup', true).is('used_at', null).is('revoked_at', null)
           .gt('expires_at', new Date(now).toISOString()).lte('expires_at', new Date(now + 86_400_000).toISOString());
       }
       const { data, error } = await query;
-      if (error) throw error;
-      return data as unknown as InvitationRow[];
+      if (!error) return { rows: data as unknown as InvitationRow[], accountSetup: true };
+      // The web release can reach a database before migration 20261206001500.
+      const missingSetupColumn = (error.code === '42703' || error.code === 'PGRST204') && /\brequires_password_setup\b/.test(error.message);
+      if (!missingSetupColumn) throw invitationLoadError(error);
+      if (expiring) return { rows: [], accountSetup: false };
+      const legacy = await db().from('invitations').select(`${invitationColumns},code`)
+        .order('created_at', { ascending: false }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+      if (legacy.error) throw invitationLoadError(legacy.error);
+      return { rows: legacy.data as InvitationRow[], accountSetup: false };
     },
   });
   const refresh = () => {
@@ -237,12 +271,20 @@ export function AdminInvitationsPage() {
   });
 
   const requestRows = requests.data?.slice(0, ADMIN_PAGE_SIZE) ?? [];
+  const invitationRows = invitations.data?.rows ?? [];
+  const setupUnavailable = invitations.data?.accountSetup === false;
+  function newInvite() {
+    create.reset();
+    setF({ email: '', note: '', days: '14', role: 'member' });
+    setEditor('invite');
+  }
 
   return (
     <>
       <PageHeader title="Invitations" actions={<>
-        <Button size="sm" variant="secondary" onClick={() => { create.reset(); setF({ email: '', note: '', days: '14', role: 'member' }); setEditor('invite'); }}>New invite</Button>
-        <Button size="sm" onClick={() => { setReplacement(null); setEditor('setup'); }}>Set up account</Button>
+        <Button size="sm" variant={setupUnavailable ? 'primary' : 'secondary'} onClick={newInvite}>New invite</Button>
+        <Button size="sm" variant={setupUnavailable ? 'secondary' : 'primary'} disabled={setupUnavailable}
+          onClick={() => { setReplacement(null); setEditor('setup'); }}>Set up account</Button>
       </>}>
         Review requests, send signup links, or prepare accounts with a temporary password.
       </PageHeader>
@@ -267,11 +309,23 @@ export function AdminInvitationsPage() {
             )}
           </Section>}
 
-          {!requestView && <Section title={view === 'expiring' ? 'Setups expiring in 24 hours' : 'Invitation codes'}>
+          {!requestView && <Section title={view === 'expiring' ? 'Setups expiring in 24 hours' : 'Issued invitations'}>
             {invitations.isPending ? <LoadingBlock /> : invitations.isError ? <ErrorNotice error={invitations.error} onRetry={() => invitations.refetch()} /> :
-             invitations.data.length === 0 ? <EmptyState title={view === 'expiring' ? 'No setups expiring in 24 hours' : 'No invitations on this page'} /> : (
-              <Table caption="Invitation codes" head={['Recipient', 'Status', '']}>
-                {invitations.data.slice(0, ADMIN_PAGE_SIZE).map((i) => {
+             <>
+              {setupUnavailable && <Notice kind="warn" title={setupUpdate} className="mb-4"
+                action={<Button size="sm" variant="secondary" loading={invitations.isFetching}
+                  onClick={() => void invitations.refetch()}>Check again</Button>}>
+                You can still issue and manage signup links. Temporary passwords and expiring setups become available after the update.
+              </Notice>}
+              {invitationRows.length === 0 ? (
+                view === 'expiring'
+                  ? !setupUnavailable && <EmptyState title="No setups expiring in 24 hours" />
+                  : <EmptyState title={page ? 'No invitations on this page' : 'No invitations yet'}
+                      action={!page && <Button size="sm" variant="secondary" onClick={newInvite}>Create an invitation</Button>}>
+                      {!page && 'Create a signup link to invite someone to DrieNova.'}
+                    </EmptyState>
+              ) : <Table caption="Invitations" head={['Recipient', 'Status', '']}>
+                {invitationRows.slice(0, ADMIN_PAGE_SIZE).map((i) => {
                   const st = invitationState(i);
                   return (
                     <tr key={i.id}>
@@ -281,12 +335,14 @@ export function AdminInvitationsPage() {
                         {i.note && st.label !== 'Replaced' && <p className="text-xs text-muted">{i.note}</p>}
                       </td>
                       <td className="px-1 py-3 sm:px-3"><Badge tone={st.tone}>{i.requires_password_setup && st.label === 'Open' ? 'Awaiting activation' : st.label}</Badge>
-                        <p className="mt-1 text-xs text-muted">{i.used_at ? formatDate(i.used_at) : formatDate(i.expires_at)}</p>
+                        <p className="mt-1 text-xs text-muted">{i.used_at ? `${st.label} ${formatDate(i.used_at)}`
+                          : i.revoked_at ? formatDate(i.revoked_at)
+                          : st.label === 'Open' ? `Expires ${formatDate(i.expires_at)}` : formatDate(i.expires_at)}</p>
                       </td>
                       <td className="px-1 py-3 text-right sm:px-3">
                         {st.label === 'Open' && (
                           <>
-                            {!i.requires_password_setup && i.code && <CopyButton value={inviteLink(i.code)} label={`Copy invitation link ${i.code}`} />}
+                            {!i.requires_password_setup && i.code && <CopyButton value={inviteLink(i.code)} label={`Copy invitation link for ${i.email ?? 'anyone with the link'}`} />}
                             <Button size="sm" variant="ghost" loading={revoke.isPending && revoke.variables === i.id}
                               onClick={() => { if (window.confirm('Revoke this invitation? The link stops working.')) revoke.mutate(i.id); }}>Revoke</Button>
                           </>
@@ -297,9 +353,10 @@ export function AdminInvitationsPage() {
                     </tr>
                   );
                 })}
-              </Table>
-            )}
-            {invitations.data && <ListPages page={page} hasNext={invitations.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
+              </Table>}
+            </>}
+            {invitations.data && !(setupUnavailable && view === 'expiring') &&
+              <ListPages page={page} hasNext={invitationRows.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
           </Section>}
 
           {view === 'history' && (
