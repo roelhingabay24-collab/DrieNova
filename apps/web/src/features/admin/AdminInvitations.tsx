@@ -16,13 +16,14 @@ interface RequestRow {
 }
 interface InvitationRow {
   id: string; code?: string; email: string | null; note: string; expires_at: string;
-  used_at: string | null; revoked_at: string | null; role: 'admin' | null; requires_password_setup?: boolean;
+  used_at: string | null; revoked_at: string | null; role?: 'admin' | null; requires_password_setup?: boolean;
 }
 type Issued = { code: string; email: string | null; expires_at: string; role?: string };
 
 type AccountSetup = { setup_id: string; email: string; display_name: string; role: string; expires_at: string; temporary_password: string };
 const setupUpdate = 'Account setup needs a database update';
-const invitationColumns = 'id,email,note,expires_at,used_at,revoked_at,role';
+const roleUpdate = 'Admin invitations need a database update. You can create a member invitation.';
+const invitationColumns = 'id,email,note,expires_at,used_at,revoked_at';
 
 function invitationLoadError(error: { code: string }) {
   return new Error(error.code === '42501' || error.code === 'PGRST301'
@@ -215,7 +216,7 @@ export function AdminInvitationsPage() {
     enabled: !requestView,
     queryFn: async () => {
       const expiring = view === 'expiring';
-      const projection = `${invitationColumns},requires_password_setup`;
+      const projection = `${invitationColumns},role,requires_password_setup`;
       let query = db().from('invitations').select(expiring ? projection : `${projection},code`)
         .order(expiring ? 'expires_at' : 'created_at', { ascending: expiring }).order('id')
         .range(first, first + ADMIN_PAGE_SIZE);
@@ -225,15 +226,24 @@ export function AdminInvitationsPage() {
           .gt('expires_at', new Date(now).toISOString()).lte('expires_at', new Date(now + 86_400_000).toISOString());
       }
       const { data, error } = await query;
-      if (!error) return { rows: data as unknown as InvitationRow[], accountSetup: true };
-      // The web release can reach a database before migration 20261206001500.
-      const missingSetupColumn = (error.code === '42703' || error.code === 'PGRST204') && /\brequires_password_setup\b/.test(error.message);
-      if (!missingSetupColumn) throw invitationLoadError(error);
-      if (expiring) return { rows: [], accountSetup: false };
-      const legacy = await db().from('invitations').select(`${invitationColumns},code`)
+      if (!error) return { rows: data as unknown as InvitationRow[], accountSetup: true, roleInvitations: true };
+      const missingColumn = error.code === '42703' || error.code === 'PGRST204';
+      const missingRole = missingColumn && /\brole\b/.test(error.message);
+      const missingSetup = missingColumn && /\brequires_password_setup\b/.test(error.message);
+      if (!missingRole && !missingSetup) throw invitationLoadError(error);
+      // PostgREST can report the setup filter before the missing role in its projection.
+      if (expiring) return { rows: [], accountSetup: false, roleInvitations: missingRole ? false : undefined };
+      let roleInvitations = !missingRole;
+      const legacyList = (withRole: boolean) => db().from('invitations')
+        .select(withRole ? `${invitationColumns},role,code` : `${invitationColumns},code`)
         .order('created_at', { ascending: false }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+      let legacy = await legacyList(roleInvitations);
+      if (roleInvitations && legacy.error && (legacy.error.code === '42703' || legacy.error.code === 'PGRST204') && /\brole\b/.test(legacy.error.message)) {
+        roleInvitations = false;
+        legacy = await legacyList(false);
+      }
       if (legacy.error) throw invitationLoadError(legacy.error);
-      return { rows: legacy.data as InvitationRow[], accountSetup: false };
+      return { rows: legacy.data as unknown as InvitationRow[], accountSetup: false, roleInvitations };
     },
   });
   const refresh = () => {
@@ -253,11 +263,17 @@ export function AdminInvitationsPage() {
   });
   const create = useMutation({
     mutationFn: async () => {
-      const { data, error } = await db().rpc('admin_create_invitation', {
-        p_email: f.email.trim() || null, p_note: f.note.trim(), p_days: Number(f.days), p_role: isOwner ? f.role : 'member',
-      });
-      if (error) throw new Error(friendly(error.message));
-      return data as { code: string; expires_at: string; role?: string };
+      const args = { p_email: f.email.trim() || null, p_note: f.note.trim(), p_days: Number(f.days) };
+      const role = isOwner ? f.role : 'member';
+      const legacy = invitations.data?.roleInvitations === false;
+      if (legacy && role === 'admin') throw new Error(roleUpdate);
+      let result = await db().rpc('admin_create_invitation', legacy ? args : { ...args, p_role: role });
+      if (!legacy && result.error?.code === 'PGRST202') {
+        if (role === 'admin') throw new Error(roleUpdate);
+        result = await db().rpc('admin_create_invitation', args);
+      }
+      if (result.error) throw new Error(friendly(result.error.message));
+      return result.data as { code: string; expires_at: string; role?: string };
     },
     onSuccess: (r) => { setEditor(null); setMsg(null); setIssued({ code: r.code, email: f.email.trim() || null, expires_at: r.expires_at, role: r.role }); navigate('invitations'); refresh(); },
   });
@@ -315,7 +331,8 @@ export function AdminInvitationsPage() {
               {setupUnavailable && <Notice kind="warn" title={setupUpdate} className="mb-4"
                 action={<Button size="sm" variant="secondary" loading={invitations.isFetching}
                   onClick={() => void invitations.refetch()}>Check again</Button>}>
-                You can still issue and manage signup links. Temporary passwords and expiring setups become available after the update.
+                {invitations.data?.roleInvitations === false ? 'Member signup links still work. The update enables admin invitations and temporary passwords.'
+                  : 'You can still issue and manage signup links. Temporary passwords and expiring setups become available after the update.'}
               </Notice>}
               {invitationRows.length === 0 ? (
                 view === 'expiring'
@@ -396,7 +413,7 @@ export function AdminInvitationsPage() {
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} spellCheck={false}
               autoComplete="off" hint="Optional. If set, only this email can use the code." />
-            {isOwner && (
+            {isOwner && invitations.data?.roleInvitations !== false && (
               <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}
                 hint={f.role === 'admin' ? 'The new account gets the admin portal. Lock it to an email for safety.' : 'A regular member account.'}>
                 <option value="member">Member</option>

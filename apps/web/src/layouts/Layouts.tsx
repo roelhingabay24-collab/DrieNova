@@ -251,7 +251,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
   return (
     <AppShellContext.Provider value>
-      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:overflow-hidden">
+      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -313,9 +313,10 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
           </details>
         )}
 
-        <div className="lg:py-2 lg:pr-2">
+        <div className="min-w-0 lg:flex lg:min-h-0 lg:py-2 lg:pr-2">
           <main id="main" ref={mainRef} tabIndex={-1}
-            className="min-h-[calc(100dvh-3rem)] bg-surface pb-28 outline-none lg:h-full lg:min-h-0 lg:overflow-y-auto lg:rounded-lg lg:border lg:border-line lg:pb-12">
+            className={cn('min-h-[calc(100dvh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-lg lg:border lg:border-line lg:pb-12',
+              mobileStrip ? 'pb-8' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
             <RoutedPage app />
           </main>
         </div>

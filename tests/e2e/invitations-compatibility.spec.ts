@@ -41,7 +41,10 @@ test('the Invitations table remains usable before the account setup migration', 
   expect(legacyReads).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
   await page.screenshot({ path: `output/invitations-recovery/after-${project.name}.png` });
+  const expiringRead = page.waitForResponse((response) => response.url().includes('/invitations?') &&
+    new URL(response.url()).searchParams.get('requires_password_setup') === 'eq.true');
   await page.getByRole('button', { name: 'Expiring setups' }).click();
+  await expiringRead;
   await expect(page.getByText('Account setup needs a database update', { exact: true })).toBeVisible();
   await expect(page.getByText('No setups expiring in 24 hours', { exact: true })).toHaveCount(0);
   expect(legacyReads).toBe(1);
@@ -72,4 +75,45 @@ test('permission errors stay visible and retry keeps the modern invitation workf
   await expect(page.getByRole('button', { name: 'Set up account' })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
   await page.screenshot({ path: `output/invitations-recovery/modern-${project.name}.png` });
+});
+
+test('the oldest invitation schema can issue member signup links', async ({ page }) => {
+  await mockSupabase(page, staff);
+  const { role: _role, ...memberInvite } = existing;
+  await page.route('**/rest/v1/invitations?**', (route) => {
+    const { searchParams } = new URL(route.request().url());
+    if (searchParams.get('select')?.split(',').includes('role')) {
+      return route.fulfill({ status: 400, json: { code: '42703', message: 'column invitations.role does not exist' } });
+    }
+    return route.fulfill({ json: [memberInvite] });
+  });
+  await page.route('**/rest/v1/rpc/admin_create_invitation', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ p_email: null, p_note: '', p_days: 14 });
+    return route.fulfill({ json: memberInvite });
+  });
+  await page.goto('/admin/invitations?view=invitations');
+  await expect(page.getByRole('table', { name: 'Invitations' }).getByText('Signup link', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New invite', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Issue an invitation' });
+  await expect(dialog.getByRole('combobox', { name: 'Role' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Issue invitation' }).click();
+  await expect(page.getByText('Invitation ready', { exact: true })).toBeVisible();
+});
+
+test('an admin invitation never falls back to a member invitation', async ({ page }) => {
+  await mockSupabase(page, staff);
+  let creates = 0;
+  await page.route('**/rest/v1/rpc/admin_create_invitation', (route) => {
+    creates++;
+    expect(route.request().postDataJSON()).toMatchObject({ p_role: 'admin' });
+    return route.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } });
+  });
+  await page.goto('/admin/invitations');
+  await page.getByRole('button', { name: 'New invite', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Issue an invitation' });
+  await dialog.getByLabel('Email', { exact: true }).fill('fixture-staff@example.test');
+  await dialog.getByRole('combobox', { name: 'Role' }).selectOption('admin');
+  await dialog.getByRole('button', { name: 'Issue invitation' }).click();
+  await expect(dialog.getByText('Admin invitations need a database update. You can create a member invitation.')).toBeVisible();
+  expect(creates).toBe(1);
 });
