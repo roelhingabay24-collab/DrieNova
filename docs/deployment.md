@@ -29,7 +29,7 @@ npx supabase db push --linked   # applies supabase/migrations/* in order; --link
 
 Do **not** run `supabase/seed.sql` against production. It is synthetic demo content.
 
-Check the result in Dashboard → Table Editor: 26 public tables, with RLS enabled on all of them. Dashboard → Advisors → Security should show no "RLS disabled" findings.
+In the Table Editor, confirm RLS is enabled on every public table, including `notification_preferences` and `lesson_practice`. Check the Security Advisor for RLS findings.
 
 ## 3. Auth settings (Dashboard → Authentication)
 
@@ -40,7 +40,7 @@ Check the result in Dashboard → Table Editor: 26 public tables, with RLS enabl
 
 ## 4. Function secrets and deploy
 
-Only one edge function exists, `get-signed-media`. Create `supabase/functions/.env` (it is git-ignored):
+Create `supabase/functions/.env` for the browser origins allowed to use media signing and account activation. The file is git-ignored.
 
 ```
 ALLOWED_ORIGINS=https://YOUR-SITE.pages.dev
@@ -49,15 +49,18 @@ ALLOWED_ORIGINS=https://YOUR-SITE.pages.dev
 ```bash
 npx supabase secrets set --env-file supabase/functions/.env
 npx supabase functions deploy get-signed-media --use-api
+npx supabase functions deploy activate-account --use-api
 ```
 
-Confirm in the dashboard that the function requires a JWT (`verify_jwt = true` in `config.toml`).
+Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Apply migration `20261206001500` before using **Invitations → Set up account**. Staff must verify the recipient’s address before issuing the setup link. Account setup uses that verified email, and regular sign-up follows the configured Auth email-confirmation policy. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
-Redeploy it whenever it changes. It changed on 2026-12-06 to sign Video Library files (`kind: 'video'`); until it is redeployed, library videos do not play.
+If Invitations shows **Account setup needs a database update**, existing signup links still work. Apply the pending migrations in order, deploy `activate-account`, then use **Check again** in Invitations.
+
+Redeploy a function whenever its implementation changes. Smoke-test Video Library playback and activate an account with a disposable test email before using either flow with members.
 
 ## 5. Receiving accounts and the checkout minimum
 
-1. After step 6, sign in as the owner and open **Admin → Payments**. Add each bank or e-wallet account members should pay into, and mark it "Shown to buyers". Buyers cannot pay until at least one account is shown.
+1. After step 6, sign in as the owner and open **Admin → Payments → Payment setup**. Add each bank or e-wallet account members should pay into, and mark it "Shown to buyers". Buyers cannot pay until at least one account is shown.
 2. Check `settings.checkout_min_total_minor` in Admin → Settings. The default is 2000 centavos (₱20.00), an owner decision.
 3. **Release gate:** buy one item with a real small transfer, submit the proof, approve it in Admin → Payments, and confirm that the order is `paid` and access opened.
 
@@ -80,7 +83,7 @@ select id, 'owner' from auth.users where email = 'OWNER-EMAIL' -- replace
 on conflict do nothing;
 ```
 
-4. Sign out, then sign in at **`/admin/login`** (the staff sign-in page; the member area has no link to the portal) and complete MFA, so the JWT carries `aal2`. Every later role change goes through **Admin → Members**, which uses `owner_set_role` and is audited.
+4. Sign out and sign in again at **`/login`**. Staff open the Admin console by default. Complete two-step verification when the site's policy requires it. Manage existing account roles through **Admin → Members**. Those changes use `owner_set_role` and are audited.
 5. **More admins:** the owner issues an invitation with Role = Admin in **Admin → Invitations**; the account created with it gets the admin role at sign-up (audited). Existing accounts: **Admin → Members → Make admin**.
 
 **Admin MFA switch (pre-release).** Migration `20261206001200` adds `private.security_config`. It ships with the admin MFA requirement **off** (owner decision, 2026-12-06, before release). **Release gate:** turn it on before real members join:
@@ -120,7 +123,19 @@ This runs inside the database, so it needs no edge function, secret or edge-func
    - Sign up, sign in, open a preview lesson, and make a test checkout.
    - Run `curl -I https://YOUR-SITE.pages.dev`, and confirm the security headers are present.
 
-## 9. Rollback
+## 9. Verify account setup, checkout and playback
+
+Use a staging project with disposable staff and member accounts. Apply the migrations and deploy both functions before deploying the web build. Record the deployment version and result in the evidence ledger, without storing temporary passwords, signed URLs, or receipt files.
+
+| Workflow | Pass condition |
+|---|---|
+| Invitation and activation | A member can sign up with a regular invitation. A prepared account uses the setup link, temporary password and new password fields. A replaced setup stops working, and the new credential activates only once. |
+| Staff routes | An owner reaches Overview and the queues. A member is routed to their dashboard and cannot call staff operations. Verify the configured MFA policy with the test staff account. |
+| Payment review | Submit an authorized test transfer and open its receipt from the review dialog. Check that rejecting it shows the reason to the member and that approving the resubmitted proof opens the purchased item. |
+| Refund | After a full test refund is sent, record it once. Review the order status and audit entry. Confirm that access from that order ends and another order still works. |
+| Course and video playback | A signed-out visitor can open a preview. A member can play and resume an included lesson or library video. A member without access cannot obtain a signed URL for the paid asset. |
+
+## 10. Rollback
 
 - **Web:** in Cloudflare Pages → Deployments, use "Rollback" on the previous deployment. Rollbacks are instant.
 - **Functions:** check out the previous commit and run `functions deploy get-signed-media --use-api` again.

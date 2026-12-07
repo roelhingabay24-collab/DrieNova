@@ -76,9 +76,14 @@ export function usePlans() {
     queryKey: ['plans'],
     enabled: isConfigured,
     queryFn: async () => {
-      const { data, error } = await db().from('plans').select('*').eq('enabled', true).order('price_minor');
+      const { data, error } = await db().from('plans')
+        .select('id,slug,name,description,price_minor,currency,duration_days,includes_trade_feed,includes_community,enabled,plan_courses(courses(id,title,status))')
+        .eq('enabled', true).order('price_minor').order('id');
       if (error) throw error;
-      return data as Plan[];
+      return (data as unknown as (Plan & { plan_courses?: { courses: { id: string; title: string; status: string } | null }[] })[]).map(({ plan_courses, ...plan }) => ({
+        ...plan,
+        courseTitles: (plan_courses ?? []).flatMap(({ courses }) => courses?.status === 'published' ? [courses.title] : []).sort(),
+      }));
     },
   });
 }

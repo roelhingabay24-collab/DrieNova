@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
   Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ import { CommandPalette, useCommandShortcut, type Command } from '@/components/C
 import { Logo, RiskNote, setThemePreference, ThemeToggle, useAreaTheme } from '@/components/brand';
 import { ButtonLink } from '@/components/ui/button';
 import { AppShellContext } from '@/components/ui/misc';
-import { useAuth } from '@/lib/auth';
+import { isStaff, useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { legalNav } from '@/features/legal/content';
 
@@ -60,11 +60,11 @@ function SignOutButton({ compact = false }: { compact?: boolean }) {
 }
 
 /** Sign-in pages fill the viewport; their card carries the policy links instead of the site footer. */
-const AUTH_PATHS = new Set(['/login', '/admin/login', '/signup', '/forgot-password', '/reset-password', '/mfa']);
+const AUTH_PATHS = new Set(['/login', '/admin/login', '/activate-account', '/signup', '/forgot-password', '/reset-password', '/mfa']);
 
 export function PublicLayout() {
   const mainRef = useRouteFocus();
-  const { userId } = useAuth();
+  const { userId, roles } = useAuth();
   const { pathname } = useLocation();
   const authPage = AUTH_PATHS.has(pathname);
   useAreaTheme('public');
@@ -84,7 +84,7 @@ export function PublicLayout() {
           <div className="flex items-center gap-1.5">
             <ThemeToggle />
             {userId ? (
-              <ButtonLink to="/dashboard" size="sm">Open app</ButtonLink>
+              <ButtonLink to={isStaff(roles) ? '/admin' : '/dashboard'} size="sm">{isStaff(roles) ? 'Open Admin console' : 'Open app'}</ButtonLink>
             ) : (
               <>
                 <Link to="/login" className="hidden min-h-8 items-center rounded-md px-3 text-[13px] text-muted transition-colors hover:text-ink sm:inline-flex">Sign in</Link>
@@ -120,7 +120,7 @@ export function PublicLayout() {
   );
 }
 
-type NavItem = { to: string; label: string; short?: string; icon: ComponentType<{ className?: string }>; end?: boolean };
+type NavItem = { to: string; label: string; short?: string; group?: string; icon: ComponentType<{ className?: string }>; end?: boolean };
 
 const memberNav: NavItem[] = [
   { to: '/dashboard', label: 'Home', icon: LayoutDashboard, end: true },
@@ -137,31 +137,33 @@ const personalNav: NavItem[] = [
 
 const adminNav: NavItem[] = [
   { to: '/admin', label: 'Overview', icon: Gauge, end: true },
-  { to: '/admin/courses', label: 'Courses', icon: BookOpen },
+  { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
+  { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
   { to: '/admin/trades', label: 'Journal', icon: CandlestickChart },
-  { to: '/admin/payments', label: 'Payments', icon: Landmark },
+  { to: '/admin/community', label: 'Community', icon: MessagesSquare },
+  { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
   { to: '/admin/plans', label: 'Plans', icon: CalendarClock },
   { to: '/admin/promotions', label: 'Promotions', icon: Tag },
-  { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
-  { to: '/admin/community', label: 'Community', icon: MessagesSquare },
-  { to: '/admin/invitations', label: 'Invitations', icon: MailPlus },
+  { to: '/admin/revenue', label: 'Revenue', icon: BarChart3 },
+  { to: '/admin/invitations', label: 'Invitations', icon: MailPlus, group: 'People' },
   { to: '/admin/members', label: 'Members', icon: Users },
   { to: '/admin/moderation', label: 'Moderation', icon: Flag },
-  { to: '/admin/revenue', label: 'Revenue', icon: BarChart3 },
-  { to: '/admin/audit', label: 'Audit log', icon: ClipboardList },
+  { to: '/admin/audit', label: 'Audit log', icon: ClipboardList, group: 'System' },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
 ];
 
 function SideNav({ items, label }: { items: NavItem[]; label: string }) {
   return (
     <nav aria-label={label} className="flex flex-col gap-px">
-      {items.map(({ to, label: text, icon: Icon, end }) => (
-        <NavLink key={to} to={to} end={end}
-          className={({ isActive }) => cn('flex min-h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors pointer-coarse:min-h-11',
-            isActive ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/60 hover:text-ink')}>
-          <Icon aria-hidden className="size-4" />
-          {text}
-        </NavLink>
+      {items.map(({ to, label: text, icon: Icon, end, group }) => (
+        <div key={to}>
+          {group && <p className="mt-3 mb-1 px-2 text-xs font-medium text-muted">{group}</p>}
+          <NavLink to={to} end={end}
+            className={({ isActive }) => cn('flex min-h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors pointer-coarse:min-h-11',
+              isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2/60 hover:text-ink')}>
+            <Icon aria-hidden className="size-4" />{text}
+          </NavLink>
+        </div>
       ))}
     </nav>
   );
@@ -192,18 +194,47 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
+function AccountMenu({ name, staff, inAdmin }: { name: string; staff: boolean; inAdmin: boolean }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const linkStyle = 'flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-surface-2';
+  return (
+    <div className="relative z-40"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}>
+      <button ref={trigger} type="button" aria-label={`Account menu: ${name}`} aria-expanded={open} onClick={() => setOpen((value) => !value)}
+        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-1.5 hover:bg-surface-2">
+        <Avatar name={name} /><ChevronDown aria-hidden className="size-3 text-muted" />
+      </button>
+      {open && <div
+        className="absolute right-0 top-full mt-1 w-52 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+        {staff && (inAdmin
+          ? <Link className={linkStyle} to="/dashboard" onClick={() => setOpen(false)}><LayoutDashboard aria-hidden className="size-4 text-muted" />Open member app</Link>
+          : <Link className={linkStyle} to="/admin" onClick={() => setOpen(false)}><Gauge aria-hidden className="size-4 text-muted" />Open Admin console</Link>)}
+        <Link className={linkStyle} to="/account" onClick={() => setOpen(false)}><UserRound aria-hidden className="size-4 text-muted" />Account settings</Link>
+      </div>}
+    </div>
+  );
+}
+
 /**
  * The product shell, shared by the member app and the admin portal (each with its own nav, label and
  * routes). Sidebar on the canvas colour, content in an inset panel, ⌘K palette everywhere.
  */
-function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, secondary }: {
-  nav: NavItem[]; navLabel: string; home: string; badge?: string; sideExtra?: ReactNode; mobileStrip?: boolean;
+function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }: {
+  nav: NavItem[]; navLabel: string; home: string; badge?: string; mobileStrip?: boolean;
   /** A second, titled group of links under the main nav (the member app's "Personal"). */
   secondary?: { title: string; items: NavItem[] };
 }) {
   const mainRef = useRouteFocus();
-  const { displayName, email } = useAuth();
+  const { displayName, email, roles } = useAuth();
   const name = displayName ?? email ?? 'Member';
+  const staff = isStaff(roles);
   const [palette, setPalette] = useState(false);
   useAreaTheme('app');
   const toggle = useCallback((v: boolean | ((o: boolean) => boolean)) => setPalette(v), []);
@@ -220,15 +251,15 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
 
   return (
     <AppShellContext.Provider value>
-      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[236px_minmax(0,1fr)] lg:overflow-hidden">
+      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex shrink-0 items-center justify-between gap-2 px-1">
             <div className="flex min-w-0 items-center gap-2">
               <Logo to={home} />
               {badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}
             </div>
-            <Link to="/account" className="rounded-full" aria-label={`Account: ${name}`} title={name}><Avatar name={name} /></Link>
+            <AccountMenu name={name} staff={staff} inAdmin={Boolean(badge)} />
           </div>
           <button type="button" onClick={() => setPalette(true)}
             className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-2/60 px-2.5 text-[13px] text-muted transition-colors hover:border-muted/40 hover:text-ink">
@@ -236,18 +267,19 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
             <span className="flex-1 text-left">Search or jump to…</span>
             <kbd className="rounded border border-line px-1 font-sans text-[11px]">Ctrl K</kbd>
           </button>
-          <SideNav items={nav} label={navLabel} />
-          {secondary && (
-            <div className="border-t border-line pt-3">
-              <p className="mb-1 px-2 text-[11px] font-medium uppercase tracking-wide text-muted">{secondary.title}</p>
-              <SideNav items={secondary.items} label={secondary.title} />
-            </div>
-          )}
-          {sideExtra}
-          <SideGroup title="Help">
-            {legalNav.map((n) => <SideLink key={n.doc} to={`/legal/${n.doc}`}>{n.label}</SideLink>)}
-          </SideGroup>
-          <div className="mt-auto flex items-center justify-between border-t border-line pt-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+            <SideNav items={nav} label={navLabel} />
+            {secondary && (
+              <div className="border-t border-line pt-3">
+                <p className="mb-1 px-2 text-xs font-medium text-muted">{secondary.title}</p>
+                <SideNav items={secondary.items} label={secondary.title} />
+              </div>
+            )}
+            <SideGroup title="Help">
+              {legalNav.map((n) => <SideLink key={n.doc} to={`/legal/${n.doc}`}>{n.label}</SideLink>)}
+            </SideGroup>
+          </div>
+          <div className="flex shrink-0 items-center justify-between border-t border-line pt-3">
             <SignOutButton />
             <ThemeToggle />
           </div>
@@ -260,23 +292,31 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
               className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink"><Search aria-hidden className="size-4" /></button>
             <ThemeToggle />
             <SignOutButton compact />
+            <AccountMenu name={name} staff={staff} inAdmin={Boolean(badge)} />
           </div>
         </header>
 
         {mobileStrip && (
-          <nav aria-label={`${navLabel} (mobile)`} className="flex gap-1 overflow-x-auto border-b border-line bg-bg px-3 py-1.5 lg:hidden">
+          <details className="group border-b border-line bg-bg px-3 lg:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              Admin pages <ChevronDown aria-hidden className="size-4 text-muted group-open:rotate-180" />
+            </summary>
+          <nav aria-label={`${navLabel} (mobile)`} className="grid grid-cols-2 gap-1 pb-2">
             {nav.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end}
-                className={({ isActive }) => cn('flex min-h-10 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px]', isActive ? 'bg-surface-2 font-medium text-ink' : 'text-muted')}>
+                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+                className={({ isActive }) => cn('flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted')}>
                 <Icon aria-hidden className="size-4" />{label}
               </NavLink>
             ))}
           </nav>
+          </details>
         )}
 
-        <div className="lg:py-2 lg:pr-2">
+        <div className="min-w-0 lg:flex lg:min-h-0 lg:py-2 lg:pr-2">
           <main id="main" ref={mainRef} tabIndex={-1}
-            className="min-h-[calc(100dvh-3rem)] bg-surface pb-28 outline-none lg:h-full lg:min-h-0 lg:overflow-y-auto lg:rounded-lg lg:border lg:border-line lg:pb-12">
+            className={cn('min-h-[calc(100dvh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
+              mobileStrip ? 'pb-8' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
             <RoutedPage app />
           </main>
         </div>
@@ -287,7 +327,6 @@ function AppShell({ nav, navLabel, home, badge, sideExtra, mobileStrip = false, 
   );
 }
 
-/** The member app. It never links to the admin portal: admins sign in at /admin/login. */
 export function MemberLayout() {
   return (
     <>
@@ -310,12 +349,7 @@ export function MemberLayout() {
 export function AdminLayout() {
   const { roles } = useAuth();
   return (
-    <AppShell nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} mobileStrip
-      sideExtra={
-        <Link to="/dashboard" className="flex min-h-8 items-center gap-2.5 rounded-md px-2 text-[13px] text-muted hover:bg-surface-2/60 hover:text-ink">
-          <LayoutDashboard aria-hidden className="size-4" /> Exit to member app
-        </Link>
-      } />
+    <AppShell nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} mobileStrip />
   );
 }
 

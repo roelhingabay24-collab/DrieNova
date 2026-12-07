@@ -220,7 +220,8 @@ export function PricingPage() {
               <ul className="mt-5 flex-1 space-y-2 text-sm">
                 {p.includes_trade_feed && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> The mentor’s trading journal (each entry visible for 30 days)</li>}
                 {p.includes_community && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Member community</li>}
-                <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Courses included in the plan, while active</li>
+                <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> Membership videos</li>
+                {p.courseTitles.length > 0 && <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> <span>Courses while active<span className="mt-0.5 block text-muted">{p.courseTitles.join(', ')}</span></span></li>}
               </ul>
               <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'plan', productId: p.id, promoCode: promo || undefined }); }}>
                 <PromoField value={promo} onChange={setPromo} />

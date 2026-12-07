@@ -266,9 +266,10 @@ export function CommentThread({ post, staffIds, moderate = false }: { post: Comm
 }
 
 /** Ids of staff accounts, to label mentor comments. Readable to members through the public staff view. */
-export function useStaffIds() {
+export function useStaffIds(enabled = true) {
   return useQuery({
     queryKey: ['community-staff'],
+    enabled,
     staleTime: 10 * 60_000,
     queryFn: async () => {
       const { data } = await db().rpc('community_staff_ids');

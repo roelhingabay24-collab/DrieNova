@@ -11,19 +11,24 @@ import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/fiel
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
+import { LessonPracticeEditor } from './LessonPracticeEditor';
+import { failedUploadMessage } from './uploadCleanup';
 import { TradeTicket } from '@/features/trades/TradeTicket';
-import { Section, Table } from './shared';
+import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
 // ------------------------------------------------------------------ courses
 
 export function AdminCoursesPage() {
   const navigate = useNavigate();
+  const [page, setPage] = useState(0);
+  const [creating, setCreating] = useState(false);
   const courses = useQuery({
-    queryKey: ['admin-courses'],
+    queryKey: ['admin-courses', page],
     queryFn: async () => {
-      const { data, error } = await db().from('courses').select('*').order('created_at', { ascending: false });
+      const { data, error } = await db().from('courses').select('id,title,slug,price_minor,status').order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
       if (error) throw error;
-      return data as Course[];
+      return data as Pick<Course, 'id' | 'title' | 'slug' | 'price_minor' | 'status'>[];
     },
   });
   const [form, setForm] = useState({ title: '', slug: '', price: '' });
@@ -45,14 +50,13 @@ export function AdminCoursesPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Content" title="Courses" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <PageHeader eyebrow="Content" title="Courses" actions={<Button size="sm" onClick={() => { setForm({ title: '', slug: '', price: '' }); setError(null); setCreating(true); }}><Plus aria-hidden className="size-4" />New course</Button>} />
         <Section title="All courses">
           {courses.isPending ? <LoadingBlock /> : courses.isError ? <ErrorNotice error={courses.error} /> : courses.data.length === 0 ? (
-            <EmptyState title="No courses yet">Create the first course on the right.</EmptyState>
+            <EmptyState title={page ? 'No courses on this page' : 'No courses yet'} />
           ) : (
             <Table caption="Courses" head={['Title', 'Price', 'Status', '']}>
-              {courses.data.map((c) => (
+              {courses.data.slice(0, ADMIN_PAGE_SIZE).map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5"><span className="font-medium">{c.title}</span><span className="block font-mono text-xs text-muted">/{c.slug}</span></td>
                   <td className="px-3 py-2.5 font-mono tabular">{formatMinor(c.price_minor)}</td>
@@ -62,8 +66,9 @@ export function AdminCoursesPage() {
               ))}
             </Table>
           )}
+          {courses.data && <ListPages page={page} hasNext={courses.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
         </Section>
-        <Section title="New course">
+        {creating && <EditorDialog title="New course" onDismiss={() => setCreating(false)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate(); }}>
             <TextField label="Title" value={form.title} required onChange={(e) => {
               const title = e.target.value;
@@ -74,8 +79,7 @@ export function AdminCoursesPage() {
             {error && <Notice kind="error">{error}</Notice>}
             <Button type="submit" loading={create.isPending}><Plus aria-hidden className="size-4" /> Create draft</Button>
           </form>
-        </Section>
-      </div>
+        </EditorDialog>}
     </>
   );
 }
@@ -86,6 +90,7 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
   const [form, setForm] = useState({ title: lesson.title, summary: lesson.summary, is_preview: lesson.is_preview, duration: String(lesson.duration_seconds ?? ''), status: lesson.status, sort_order: String(lesson.sort_order) });
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [editingPractice, setEditingPractice] = useState(false);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -101,13 +106,15 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
     if (!['video/mp4', 'video/webm', 'application/pdf'].includes(file.type)) return setMsg({ kind: 'error', text: 'Upload an MP4, WebM or PDF file.' });
     if (file.size > 200 * 1024 * 1024) return setMsg({ kind: 'error', text: 'Files must be under 200 MB. Compress the video first; storage is limited on the free tier.' });
     setUploading(true);
-    const path = `courses/${courseId}/${lesson.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const path = `courses/${courseId}/${lesson.id}/${crypto.randomUUID()}${file.type === 'application/pdf' ? '.pdf' : file.type === 'video/webm' ? '.webm' : '.mp4'}`;
     const { error } = await db().storage.from('course-media').upload(path, file, { contentType: file.type, upsert: false });
     if (!error) {
       const { error: assetError } = await db().from('lesson_assets').upsert(
         { lesson_id: lesson.id, bucket: 'course-media', object_path: path, media_type: file.type, size_bytes: file.size },
         { onConflict: 'lesson_id' });
-      setMsg(assetError ? { kind: 'error', text: friendlyError(assetError) } : { kind: 'success', text: 'Media uploaded.' });
+      setMsg(assetError
+        ? { kind: 'error', text: await failedUploadMessage(friendlyError(assetError), [{ bucket: 'course-media', path }], assetError.code) }
+        : { kind: 'success', text: 'Media uploaded.' });
       onSaved();
     } else setMsg({ kind: 'error', text: error.message });
     setUploading(false);
@@ -136,6 +143,7 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
         <div className="flex items-end pb-2"><Checkbox label="Free preview" hint="Anyone can watch, signed in or not." checked={form.is_preview} onChange={(e) => setForm({ ...form, is_preview: e.target.checked })} /></div>
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
           <Button type="submit" size="sm">Save lesson</Button>
+          <Button size="sm" variant="secondary" onClick={() => setEditingPractice(true)}>Knowledge check</Button>
           <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-sm hover:bg-surface-2">
             <Upload aria-hidden className="size-4" /> {uploading ? 'Uploading…' : lesson.lesson_assets ? 'Replace media' : 'Upload media'}
             <input type="file" accept="video/mp4,video/webm,application/pdf" className="sr-only" disabled={uploading}
@@ -145,6 +153,7 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
         </div>
         {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
       </form>
+      {editingPractice && <LessonPracticeEditor lessonId={lesson.id} onDismiss={() => setEditingPractice(false)} />}
     </details>
   );
 }
@@ -189,13 +198,15 @@ export function AdminCourseEditorPage() {
 
   async function addChapter() {
     if (!newChapter.trim()) return;
-    await db().from('chapters').insert({ course_id: c.id, title: newChapter.trim(), sort_order: c.chapters.length + 1 });
+    const { error } = await db().from('chapters').insert({ course_id: c.id, title: newChapter.trim(), sort_order: c.chapters.length + 1 });
+    if (error) return setMsg({ kind: 'error', text: friendlyError(error) });
     setNewChapter('');
     void refresh();
   }
 
   async function addLesson(chapter: FullCourse['chapters'][number]) {
-    await db().from('lessons').insert({ chapter_id: chapter.id, title: `Lesson ${chapter.lessons.length + 1}`, sort_order: chapter.lessons.length + 1 });
+    const { error } = await db().from('lessons').insert({ chapter_id: chapter.id, title: `Lesson ${chapter.lessons.length + 1}`, sort_order: chapter.lessons.length + 1 });
+    if (error) return setMsg({ kind: 'error', text: friendlyError(error) });
     void refresh();
   }
 
@@ -245,8 +256,9 @@ export function AdminCourseEditorPage() {
 // ------------------------------------------------------------------ trades
 
 type AdminTrade = TradePost & { trade_updates: TradeUpdate[] };
+type TradeSummary = Pick<TradePost, 'id' | 'instrument' | 'direction' | 'timeframe' | 'status' | 'published_at' | 'expires_at'>;
 
-function TradeComposer({ onDone }: { onDone: () => void }) {
+function TradeComposer({ onDone, onDismiss }: { onDone: (published: boolean) => void; onDismiss: () => void }) {
   const { userId } = useAuth();
   const [f, setF] = useState({ instrument: '', direction: 'long', timeframe: '', entry: '', targets: '', stop: '', rationale: '' });
   const [chart, setChart] = useState<File | null>(null);
@@ -284,10 +296,11 @@ function TradeComposer({ onDone }: { onDone: () => void }) {
     if (error) return setServerError(friendlyError(error));
     setF({ instrument: '', direction: 'long', timeframe: '', entry: '', targets: '', stop: '', rationale: '' });
     setChart(null);
-    onDone();
+    onDone(publish);
   }
 
   return (
+    <EditorDialog title="New entry" onDismiss={onDismiss} busy={busy}>
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => e.preventDefault()}>
       <TextField label="Instrument" value={f.instrument} onChange={(e) => setF({ ...f, instrument: e.target.value.toUpperCase() })} error={errors.instrument} required />
       <div className="grid grid-cols-2 gap-3">
@@ -309,6 +322,7 @@ function TradeComposer({ onDone }: { onDone: () => void }) {
         <Button variant="secondary" onClick={() => submit(false)} disabled={busy}>Save draft</Button>
       </div>
     </form>
+    </EditorDialog>
   );
 }
 
@@ -318,16 +332,28 @@ function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () =
   const [outcome, setOutcome] = useState('target_hit');
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   async function addUpdate(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     if (!notes.trim()) return setMsg('Write the update first.');
-    const { error } = await db().from('trade_updates').insert({ trade_id: trade.id, kind, outcome: kind === 'outcome' ? outcome : null, notes: notes.trim(), author_id: userId });
-    if (error) return setMsg(friendlyError(error));
-    if (kind === 'outcome' && trade.status === 'open') await db().from('trade_posts').update({ status: 'closed' }).eq('id', trade.id);
-    setNotes('');
-    setMsg(null);
-    onChange();
+    setSaving(true);
+    try {
+      const { error } = kind === 'outcome'
+        ? await db().rpc('admin_record_trade_outcome', { p_trade_id: trade.id, p_outcome: outcome, p_notes: notes.trim() })
+        : await db().from('trade_updates').insert({ trade_id: trade.id, kind, outcome: null, notes: notes.trim(), author_id: userId });
+      if (error) {
+        setMsg(error.message.includes('trade_outcome_requires_open_trade') ? 'This entry is closed. Use a correction to update an existing outcome.' : friendlyError(new Error(error.message)));
+        return;
+      }
+      if (kind === 'outcome') setKind('note');
+      setNotes('');
+      setMsg(null);
+      onChange();
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function setStatus(status: TradePost['status']) {
@@ -357,8 +383,8 @@ function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () =
           <TextArea label="Update" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={2000} />
           {msg && <p role="alert" className="text-sm text-short">{msg}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" type="submit">Add update</Button>
-            {trade.status === 'open' && <Button size="sm" variant="ghost" onClick={() => setStatus('cancelled')}>Cancel entry</Button>}
+            <Button size="sm" type="submit" loading={saving}>Add update</Button>
+            {trade.status === 'open' && <Button size="sm" variant="ghost" disabled={saving} onClick={() => setStatus('cancelled')}>Cancel entry</Button>}
           </div>
         </form>
       )}
@@ -369,33 +395,50 @@ function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () =
 export function AdminTradesPage() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<'visible' | 'archive' | 'drafts'>('visible');
+  const [page, setPage] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<TradeSummary | null>(null);
   const trades = useQuery({
-    queryKey: ['admin-trades', filter],
+    queryKey: ['admin-trades', filter, page],
     queryFn: async () => {
       const now = new Date().toISOString();
-      let q = db().from('trade_posts').select('*, trade_updates(*)').order('created_at', { ascending: false }).limit(50);
+      let q = db().from('trade_posts').select('id,instrument,direction,timeframe,status,published_at,expires_at')
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
       if (filter === 'drafts') q = q.is('published_at', null);
       else if (filter === 'visible') q = q.gt('expires_at', now);
       else q = q.lte('expires_at', now);
       const { data, error } = await q;
       if (error) throw error;
-      return data as AdminTrade[];
+      return data as TradeSummary[];
     },
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin-trades'] });
+  const detail = useQuery({
+    queryKey: ['admin-trade', selected?.id],
+    enabled: Boolean(selected),
+    queryFn: async () => {
+      const { data, error } = await db().from('trade_posts').select('*, trade_updates(*)').eq('id', selected!.id).single();
+      if (error) throw error;
+      return data as AdminTrade;
+    },
+  });
 
   return (
     <>
-      <PageHeader eyebrow="Trading journal" title="Journal entries">
+      <PageHeader eyebrow="Trading journal" title="Journal entries" actions={<Button size="sm" onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" />New entry</Button>}>
         Write entries as your own journal (“I entered…”, “I’m watching…”), not as instructions. Publishing stamps the entry with the current
         visibility window (Settings → trade visibility days), fixed at publication.
       </PageHeader>
-      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-        <Section title="New entry"><TradeComposer onDone={() => { setFilter('visible'); void refresh(); }} /></Section>
+      {creating && <TradeComposer onDismiss={() => setCreating(false)} onDone={(published) => { setCreating(false); setFilter(published ? 'visible' : 'drafts'); setPage(0); void refresh(); }} />}
+      {selected && <EditorDialog title={`${selected.instrument} journal entry`} onDismiss={() => setSelected(null)}>
+        {detail.isPending ? <LoadingBlock /> : detail.isError ? <ErrorNotice error={detail.error} onRetry={() => void detail.refetch()} /> : (
+          <TradeAdminCard trade={detail.data} onChange={() => { void detail.refetch(); void refresh(); }} />
+        )}
+      </EditorDialog>}
         <Section title="Entries" actions={
           <div role="tablist" aria-label="Filter posts" className="flex gap-1 rounded-lg bg-surface-2 p-1 text-sm">
             {(['visible', 'drafts', 'archive'] as const).map((k) => (
-              <button key={k} role="tab" type="button" aria-selected={filter === k} onClick={() => setFilter(k)}
+              <button key={k} role="tab" type="button" aria-selected={filter === k} onClick={() => { setFilter(k); setPage(0); }}
                 className={`min-h-9 cursor-pointer rounded-md px-3 capitalize ${filter === k ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}`}>{k === 'visible' ? 'In feed' : k}</button>
             ))}
           </div>
@@ -403,17 +446,18 @@ export function AdminTradesPage() {
           {trades.isPending ? <LoadingBlock /> : trades.isError ? <ErrorNotice error={trades.error} /> : trades.data.length === 0 ? (
             <EmptyState title="Nothing here">{filter === 'archive' ? 'Expired posts appear here. Members can no longer see them.' : 'Posts you create appear here.'}</EmptyState>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
-              {trades.data.map((t) => (
-                <div key={t.id}>
-                  {filter === 'archive' && <p className="mb-2 text-xs text-muted">Expired {t.expires_at ? formatDateTime(t.expires_at) : ''} · {tradeWindow(t.published_at, t.expires_at).state}</p>}
-                  <TradeAdminCard trade={t} onChange={() => void refresh()} />
-                </div>
+            <Table caption="Journal entries" head={['Entry', 'Status', '']}>
+              {trades.data.slice(0, ADMIN_PAGE_SIZE).map((t) => (
+                <tr key={t.id}>
+                  <td className="px-3 py-3"><span className="block font-semibold">{t.instrument}</span><span className="text-xs text-muted capitalize">{t.direction}{t.timeframe && ` · ${t.timeframe}`}</span></td>
+                  <td className="px-3 py-3"><Badge className="capitalize">{filter === 'archive' ? tradeWindow(t.published_at, t.expires_at).state : t.status}</Badge>{filter === 'archive' && t.expires_at && <span className="mt-1 block text-xs text-muted">{formatDateTime(t.expires_at)}</span>}</td>
+                  <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Open ${t.instrument}`} onClick={() => setSelected(t)}>Open</Button></td>
+                </tr>
               ))}
-            </div>
+            </Table>
           )}
+          {trades.data && <ListPages page={page} hasNext={trades.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
         </Section>
-      </div>
     </>
   );
 }

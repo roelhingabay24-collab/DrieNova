@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Card } from '@/components/ui/misc';
@@ -17,15 +18,64 @@ export function Section({ title, children, actions }: { title: string; children:
 
 export function Table({ caption, head, children }: { caption: string; head: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="min-w-0 max-w-full overflow-x-auto">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="border-b border-line text-xs text-muted">
-          <tr>{head.map((h) => <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">{h}</th>)}</tr>
+          <tr>{head.map((h, index) => <th key={index} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>
     </div>
+  );
+}
+
+export function EditorDialog({ title, onDismiss, children, busy = false, dirty = false, wide = false, footer }: {
+  title: string; onDismiss: () => void; children: ReactNode; busy?: boolean; dirty?: boolean; wide?: boolean; footer?: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+  }, []);
+
+  function dismiss() {
+    if (busy) return;
+    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    dialog.current?.close();
+    onDismiss();
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      className={`m-auto max-h-none w-[calc(100%-1rem)] ${wide ? 'max-w-[64rem]' : 'max-w-[42rem]'} overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/55 sm:w-[calc(100%-2rem)]`}>
+      <div className="flex max-h-[calc(100dvh-1rem-2px)] flex-col sm:max-h-[calc(100dvh-2rem-2px)]">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-4 py-2 sm:px-6">
+          <h2 id={titleId} className="text-lg font-semibold tracking-tight wrap-anywhere sm:text-xl">{title}</h2>
+          <button type="button" aria-label="Close dialog" disabled={busy} onClick={dismiss}
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink disabled:opacity-40">
+            <X aria-hidden className="size-5" />
+          </button>
+        </header>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
+        {footer && <footer className="flex shrink-0 flex-wrap gap-2 border-t border-line px-4 py-3 sm:px-6">{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+export const ADMIN_PAGE_SIZE = 20;
+
+export function ListPages({ page, hasNext, onPage }: { page: number; hasNext: boolean; onPage: (page: number) => void }) {
+  if (!page && !hasNext) return null;
+  return (
+    <nav aria-label="List pages" className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm text-muted">
+      <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft aria-hidden className="size-4" />Previous</Button>
+      <span aria-live="polite">Page {page + 1}</span>
+      <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => onPage(page + 1)}>Next<ChevronRight aria-hidden className="size-4" /></Button>
+    </nav>
   );
 }
 
@@ -35,9 +85,9 @@ export function ReasonAction({ label, onConfirm, variant = 'secondary', busy }: 
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
-  if (!open) return <Button size="sm" variant={variant} onClick={() => setOpen(true)}>{label}</Button>;
+  if (!open) return <Button size="sm" variant={variant} disabled={busy} onClick={() => setOpen(true)}>{label}</Button>;
   return (
-    <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) { onConfirm(reason.trim()); setOpen(false); setReason(''); } }}>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (!busy && reason.trim().length >= 5) { onConfirm(reason.trim()); setOpen(false); setReason(''); } }}>
       <TextField label={`Reason for “${label.toLowerCase()}”`} value={reason} onChange={(e) => setReason(e.target.value)} hint="Saved in the audit log. 5+ characters." autoFocus className="min-w-56" />
       <Button size="sm" type="submit" variant={variant} loading={busy} disabled={reason.trim().length < 5}>Confirm</Button>
       <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

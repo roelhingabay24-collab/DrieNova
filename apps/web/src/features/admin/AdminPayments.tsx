@@ -1,131 +1,17 @@
-import { formatDate, formatDateTime, formatMinor, parsePesoToMinor } from '@drienova/shared';
+import { formatDateTime, formatMinor, parsePesoToMinor, validateSlug, type Plan } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CalendarClock, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
-import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { db, friendlyError } from '@/lib/supabase';
-import { paymentCode, paymentError } from '@/features/payments/provider';
-import { logoUrl, MethodLogo, methodSubtitle, qrUrl, TransferDetails, type AccountSnapshot, type PaymentAccount } from '@/features/payments/parts';
-import { ReasonAction, Section, Table } from './shared';
-
-// ------------------------------------------------------------------ payment review
-
-type Status = 'submitted' | 'approved' | 'rejected';
-
-interface ReviewRow {
-  id: string; status: Status; reference_number: string; amount_minor: number; paid_on: string; receipt_path: string;
-  review_note: string | null; reviewed_at: string | null; created_at: string; user_id: string; remarks: string | null;
-  /** The account exactly as the buyer saw it when paying. */
-  account_snapshot: AccountSnapshot | null;
-  payment_accounts: { label: string; account_number: string } | null;
-  orders: { id: string; status: string; total_minor: number; order_items: { title_snapshot: string; product_kind: string }[] } | null;
-  buyer?: string;
-}
-
-const statusTone = { submitted: 'warn', approved: 'long', rejected: 'short' } as const;
-const statusLabel = { submitted: 'To review', approved: 'Approved', rejected: 'Rejected' } as const;
-
-async function openReceipt(path: string) {
-  const { data, error } = await db().storage.from('payment-receipts').createSignedUrl(path, 120);
-  if (error || !data) throw new Error('The receipt could not be opened.');
-  window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-}
-
-function SubmissionCard({ s, onDone }: { s: ReviewRow; onDone: () => void }) {
-  const [msg, setMsg] = useState<string | null>(null);
-  const review = useMutation({
-    mutationFn: async ({ approve, note }: { approve: boolean; note: string }) => {
-      const { error } = await db().rpc('admin_review_payment', { p_submission_id: s.id, p_approve: approve, p_note: note });
-      if (error) throw new Error(paymentError(error.message));
-    },
-    onSuccess: () => { setMsg(null); onDone(); },
-    onError: (e) => setMsg((e as Error).message),
-  });
-  const item = s.orders?.order_items[0];
-  const mismatch = s.orders && s.amount_minor !== s.orders.total_minor;
-  const paidTo = s.account_snapshot ?? s.payment_accounts;
-  return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="font-semibold">{item?.title_snapshot ?? 'Order'} <span className="text-sm font-normal text-muted">· {item?.product_kind}</span></p>
-          <p className="text-sm text-muted">{s.buyer ?? 'Member'} · sent {formatDateTime(s.created_at)}</p>
-        </div>
-        <Badge tone={statusTone[s.status]}>{statusLabel[s.status]}</Badge>
-      </div>
-      <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-        <div><dt className="text-xs text-muted">Paid to</dt><dd>{paidTo?.label} <span className="font-mono text-xs text-muted">{paidTo?.account_number}</span></dd></div>
-        <div><dt className="text-xs text-muted">Reference no.</dt><dd className="font-mono">{s.reference_number}</dd></div>
-        <div><dt className="text-xs text-muted">Payment code</dt><dd className="font-mono">{s.orders ? paymentCode(s.orders.id) : '—'}</dd></div>
-        <div><dt className="text-xs text-muted">Amount</dt><dd className="font-mono tabular">{formatMinor(s.amount_minor)}{mismatch && <span className="text-short"> (order {formatMinor(s.orders!.total_minor)})</span>}</dd></div>
-        <div><dt className="text-xs text-muted">Paid on</dt><dd>{formatDate(s.paid_on)}</dd></div>
-        <div><dt className="text-xs text-muted">Receipt</dt><dd>
-          <button type="button" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
-            onClick={() => openReceipt(s.receipt_path).catch((e: Error) => setMsg(e.message))}>
-            Open receipt <ExternalLink aria-hidden className="size-3.5" />
-          </button>
-        </dd></div>
-      </dl>
-      {s.remarks && <p className="mt-3 text-sm"><span className="text-muted">Buyer's remarks:</span> {s.remarks}</p>}
-      {s.review_note && <p className="mt-3 text-sm"><span className="text-muted">Note:</span> {s.review_note}{s.reviewed_at && <span className="text-muted"> · {formatDateTime(s.reviewed_at)}</span>}</p>}
-      {msg && <Notice kind="error" className="mt-3">{msg}</Notice>}
-      {s.status === 'submitted' && (
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-          <ReasonAction label="Approve" variant="primary" busy={review.isPending} onConfirm={(note) => review.mutate({ approve: true, note })} />
-          <ReasonAction label="Reject" variant="danger" busy={review.isPending} onConfirm={(note) => review.mutate({ approve: false, note })} />
-          <p className="basis-full text-xs text-muted">Check the amount and reference number against your bank or e-wallet statement first. Approving opens access immediately. The rejection note is shown to the member.</p>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function ReviewQueue() {
-  const qc = useQueryClient();
-  const [tab, setTab] = useState<Status>('submitted');
-  const rows = useQuery({
-    queryKey: ['admin-payments', tab],
-    queryFn: async () => {
-      const { data, error } = await db().from('payment_submissions')
-        .select('id, status, reference_number, amount_minor, paid_on, receipt_path, review_note, reviewed_at, created_at, user_id, remarks, account_snapshot, payment_accounts(label, account_number), orders(id, status, total_minor, order_items(title_snapshot, product_kind))')
-        .eq('status', tab).order('created_at', { ascending: tab === 'submitted' }).limit(50);
-      if (error) throw error;
-      const list = data as unknown as ReviewRow[];
-      const ids = [...new Set(list.map((r) => r.user_id))];
-      if (ids.length) {
-        const { data: people } = await db().from('profiles').select('id, display_name').in('id', ids);
-        const names = new Map((people ?? []).map((p) => [p.id as string, p.display_name as string]));
-        list.forEach((r) => { r.buyer = names.get(r.user_id); });
-      }
-      return list;
-    },
-  });
-  return (
-    <div className="space-y-4">
-      <div role="tablist" aria-label="Payment status" className="flex gap-1 border-b border-line">
-        {(['submitted', 'approved', 'rejected'] as const).map((t) => (
-          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === t ? 'border-accent font-medium text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
-            {statusLabel[t]}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
-        {rows.isPending ? <LoadingBlock /> : rows.isError ? <ErrorNotice error={rows.error} /> : rows.data.length === 0 ? (
-          <EmptyState title={tab === 'submitted' ? 'Nothing to review' : `No ${statusLabel[tab].toLowerCase()} payments`}>
-            {tab === 'submitted' ? 'Payment proofs sent by members appear here, oldest first.' : null}
-          </EmptyState>
-        ) : (
-          <div className="space-y-3">
-            {rows.data.map((s) => <SubmissionCard key={s.id} s={s} onDone={() => void qc.invalidateQueries({ queryKey: ['admin-payments'] })} />)}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
+import { ReviewQueue } from './PaymentReviewQueue';
+import { PlanCoursesDialog } from './PlanCoursesDialog';
+import { failedUploadMessage } from './uploadCleanup';
+import { logoUrl, MethodLogo, methodSubtitle, qrUrl, TransferDetails, type PaymentAccount } from '@/features/payments/parts';
+import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
 // ------------------------------------------------------------------ payment methods
 
@@ -194,6 +80,7 @@ function MethodPreview({ f, qrSrc, logoSrc }: { f: typeof blankAccount; qrSrc: s
 
 function AccountsManager() {
   const qc = useQueryClient();
+  const formId = useId();
   const accounts = useQuery({
     queryKey: ['admin-payment-accounts'],
     queryFn: async () => {
@@ -203,27 +90,39 @@ function AccountsManager() {
     },
   });
   const [f, setF] = useState(blankAccount);
+  const [editing, setEditing] = useState(false);
+  const [initial, setInitial] = useState(blankAccount);
   const [qr, setQr] = useState<File | null>(null);
   const [logo, setLogo] = useState<File | null>(null);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const qrLocal = useObjectUrl(qr);
   const logoLocal = useObjectUrl(logo);
-  const reset = () => { setF(blankAccount); setQr(null); setLogo(null); };
+  const dismiss = () => { setEditing(false); setF(blankAccount); setQr(null); setLogo(null); };
 
   const save = useMutation({
     mutationFn: async () => {
       const qr_path = qr ? await uploadImage(qr, 'payment-qr', 'QR image') : f.qr_path;
-      const logo_path = logo ? await uploadImage(logo, 'payment-logos', 'logo') : f.logo_path;
+      const uploaded = qr && qr_path ? [{ bucket: 'public-assets', path: qr_path }] : [];
+      let logo_path = f.logo_path;
+      if (logo) {
+        try {
+          logo_path = await uploadImage(logo, 'payment-logos', 'logo');
+          uploaded.push({ bucket: 'public-assets', path: logo_path });
+        } catch (error) {
+          throw new Error(await failedUploadMessage(friendlyError(error), uploaded));
+        }
+      }
       const row = {
         kind: f.kind, label: f.label.trim(), account_name: f.account_name.trim(), account_number: f.account_number.trim(),
         instructions: f.instructions.trim(), sort_order: Number(f.sort_order) || 0, enabled: f.enabled, qr_path, logo_path,
       };
-      const { error } = f.id ? await db().from('payment_accounts').update(row).eq('id', f.id) : await db().from('payment_accounts').insert(row);
-      if (error) throw new Error(friendlyError(error));
+      const write = f.id ? db().from('payment_accounts').update(row).eq('id', f.id) : db().from('payment_accounts').insert(row);
+      const { error } = await write.select('id').single();
+      if (error) throw new Error(await failedUploadMessage(friendlyError(error), uploaded, error.code));
     },
     onSuccess: () => {
       setMsg({ kind: 'success', text: f.id ? 'Payment method updated. Orders already paid keep the details they were paid with.' : 'Payment method added.' });
-      reset();
+      dismiss();
       void qc.invalidateQueries({ queryKey: ['admin-payment-accounts'] });
       void qc.invalidateQueries({ queryKey: ['admin-payment-history'] });
     },
@@ -239,11 +138,13 @@ function AccountsManager() {
 
   const qrSrc = qr ? qrLocal : qrUrl(f.qr_path);
   const logoSrc = logo ? logoLocal : logoUrl(f.logo_path);
+  const dirty = Boolean(qr || logo || JSON.stringify(f) !== JSON.stringify(initial));
 
   return (
     <div className="space-y-6">
-      <Section title="Payment methods">
-        {accounts.isPending ? <LoadingBlock /> : accounts.isError ? <ErrorNotice error={accounts.error} /> : accounts.data.length === 0 ? (
+      {msg && !editing && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Section title="Payment methods" actions={<Button size="sm" onClick={() => { setInitial(blankAccount); setMsg(null); setEditing(true); }}><Plus aria-hidden className="size-4" />Add method</Button>}>
+        {accounts.isPending ? <LoadingBlock /> : accounts.isError ? <ErrorNotice error={accounts.error} onRetry={() => void accounts.refetch()} /> : accounts.data.length === 0 ? (
           <EmptyState title="No payment methods yet">Add the bank or e-wallet account members should pay into. Buyers cannot pay until one is shown.</EmptyState>
         ) : (
           <Table caption="Payment methods" head={['Method', 'Number', 'QR', 'Status', '']}>
@@ -256,12 +157,12 @@ function AccountsManager() {
                   </div>
                 </td>
                 <td className="px-3 py-2.5 font-mono text-sm">{a.account_number}</td>
-                <td className="px-3 py-2.5">{a.qr_path ? <img src={qrUrl(a.qr_path)!} alt={`QR code for ${a.label}`} width={40} height={40} className="size-10 rounded border border-line bg-white object-contain" /> : <span className="text-xs text-muted">None</span>}</td>
+                <td className="px-3 py-2.5">{a.qr_path ? <img src={qrUrl(a.qr_path)!} alt={`QR code for ${a.label}`} width={40} height={40} loading="lazy" className="size-10 rounded border border-line bg-white object-contain" /> : <span className="text-xs text-muted">None</span>}</td>
                 <td className="px-3 py-2.5"><Button size="sm" variant={a.enabled ? 'secondary' : 'ghost'} aria-pressed={a.enabled} onClick={() => toggle(a)}>{a.enabled ? 'Shown to buyers' : 'Hidden'}</Button></td>
                 <td className="px-3 py-2.5 text-right">
                   <Button size="sm" variant="ghost" aria-label={`Edit ${a.label}`} onClick={() => {
-                    setF({ id: a.id, kind: a.kind, label: a.label, account_name: a.account_name, account_number: a.account_number, instructions: a.instructions, sort_order: String(a.sort_order), enabled: a.enabled, qr_path: a.qr_path, logo_path: a.logo_path ?? null });
-                    setQr(null); setLogo(null); setMsg(null);
+                    const values = { id: a.id, kind: a.kind, label: a.label, account_name: a.account_name, account_number: a.account_number, instructions: a.instructions, sort_order: String(a.sort_order), enabled: a.enabled, qr_path: a.qr_path, logo_path: a.logo_path ?? null };
+                    setF(values); setInitial(values); setMsg(null); setEditing(true);
                   }}>Edit</Button>
                 </td>
               </tr>
@@ -271,9 +172,13 @@ function AccountsManager() {
         <p className="mt-4 text-xs text-muted">Methods are never deleted, and replaced QR codes and logos are kept, so every past order still shows the exact details the buyer paid to. Hide a method to stop offering it.</p>
       </Section>
 
-      <Section title={f.id ? `Edit ${f.label || 'payment method'}` : 'Add payment method'}>
+      {editing && <EditorDialog title={f.id ? 'Edit payment method' : 'Add payment method'} onDismiss={dismiss} busy={save.isPending} wide
+        dirty={dirty} footer={<>
+          <Button form={formId} type="submit" loading={save.isPending}>{f.id ? 'Save method' : 'Add method'}</Button>
+          <Button variant="ghost" disabled={save.isPending} onClick={() => { if (!dirty || window.confirm('Discard unsaved changes?')) dismiss(); }}>Cancel</Button>
+        </>}>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <form id={formId} className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
             <div className="grid grid-cols-2 gap-3">
               <SelectField label="Type" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="bank">Bank</option><option value="ewallet">E-wallet</option></SelectField>
               <TextField label="Order" type="number" value={f.sort_order} onChange={(e) => setF({ ...f, sort_order: e.target.value })} hint="Lower shows first." />
@@ -288,14 +193,10 @@ function AccountsManager() {
               hint="Optional. The static QR from your bank or e-wallet app. PNG, JPG or WebP, up to 2 MB." />
             <Checkbox label="Show to buyers" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
             {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-            <div className="flex gap-2">
-              <Button type="submit" loading={save.isPending}>{f.id ? 'Save method' : 'Add method'}</Button>
-              {f.id && <Button variant="ghost" onClick={reset}>Cancel</Button>}
-            </div>
           </form>
           <MethodPreview f={f} qrSrc={qrSrc} logoSrc={logoSrc} />
         </div>
-      </Section>
+      </EditorDialog>}
     </div>
   );
 }
@@ -434,94 +335,155 @@ function ConfigHistory() {
 }
 
 export function AdminPaymentsPage() {
+  const [params, setParams] = useSearchParams();
+  const settings = params.get('view') === 'settings';
   return (
     <>
       <PageHeader eyebrow="Commerce" title="Payments">
-        Members pay by bank transfer or e-wallet and send a receipt. Approve a payment only after it shows on your statement; approval opens the course or membership at once.
+        Review transfers and manage the payment methods members see at checkout.
       </PageHeader>
-      <div className="space-y-10">
-        <ReviewQueue />
+      <nav aria-label="Payments workspace" className="mb-5 flex flex-wrap gap-2">
+        <Button size="sm" variant={settings ? 'ghost' : 'secondary'} aria-current={!settings ? 'page' : undefined} onClick={() => setParams({})}>Payment review</Button>
+        <Button size="sm" variant={settings ? 'secondary' : 'ghost'} aria-current={settings ? 'page' : undefined} onClick={() => setParams({ view: 'settings' })}>Payment setup</Button>
+      </nav>
+      {settings ? <div className="space-y-6">
         <AccountsManager />
         <div className="grid gap-6 xl:grid-cols-2">
           <CheckoutSettings />
           <ConfigHistory />
         </div>
-      </div>
+      </div> : <ReviewQueue />}
     </>
   );
 }
 
 // ------------------------------------------------------------------ plans
 
-interface Plan {
-  id: string; slug: string; name: string; description: string; price_minor: number; duration_days: number;
-  includes_trade_feed: boolean; includes_community: boolean; enabled: boolean;
-}
-
-function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
-  const [f, setF] = useState({
-    name: plan.name, description: plan.description, price: (plan.price_minor / 100).toFixed(2), days: String(plan.duration_days),
-    feed: plan.includes_trade_feed, community: plan.includes_community, enabled: plan.enabled,
-  });
-  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSaved: () => void; onCancel: () => void; onCourses: () => void }) {
+  const initial = {
+    name: plan?.name ?? '', description: plan?.description ?? '', price: plan ? (plan.price_minor / 100).toFixed(2) : '',
+    days: String(plan?.duration_days ?? 30), slug: null as string | null,
+    feed: plan?.includes_trade_feed ?? false, community: plan?.includes_community ?? false, enabled: plan?.enabled ?? false,
+  };
+  const [f, setF] = useState(initial);
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  function leave(next: () => void) {
+    if (!dirty || window.confirm('Discard unsaved changes?')) next();
+  }
+  const slug = f.slug ?? f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: async () => {
       const price_minor = parsePesoToMinor(f.price);
       const days = Number(f.days);
-      if (price_minor === null) throw new Error('Enter a peso amount.');
+      const name = f.name.trim();
+      if (name.length < 2 || name.length > 80) throw new Error('Enter a plan name between 2 and 80 characters.');
+      if (price_minor === null || price_minor > 2_147_483_647) throw new Error('Enter a price from ₱0 to ₱21,474,836.47 with up to two decimal places.');
       if (!Number.isInteger(days) || days < 1 || days > 366) throw new Error('Duration must be a whole number of days from 1 to 366.');
-      const { error } = await db().from('plans').update({
-        name: f.name.trim(), description: f.description.trim(), price_minor, duration_days: days,
+      if (!plan) {
+        const slugError = validateSlug(slug);
+        if (slugError) throw new Error(slugError);
+      }
+      const values = {
+        name, description: f.description.trim(), price_minor, duration_days: days,
         includes_trade_feed: f.feed, includes_community: f.community, enabled: f.enabled,
-      }).eq('id', plan.id);
-      if (error) throw new Error(friendlyError(error));
+      };
+      const write = plan ? db().from('plans').update(values).eq('id', plan.id) : db().from('plans').insert({ ...values, slug });
+      const { error } = await write.select('id').single();
+      if (error?.code === '23505') throw new Error('That plan identifier is already in use. Enter a different one.');
+      if (error) throw new Error(friendlyError(new Error(error.message)));
     },
-    onSuccess: () => { setMsg({ kind: 'success', text: 'Plan saved. New prices apply to new orders only.' }); onSaved(); },
-    onError: (e) => setMsg({ kind: 'error', text: (e as Error).message }),
+    onSuccess: onSaved,
+    onError: (e) => setErrorMessage(e.message),
   });
   return (
-    <Section title={plan.name} actions={<Badge tone={plan.enabled ? 'long' : 'neutral'}>{plan.enabled ? 'On sale' : 'Hidden'}</Badge>}>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <TextField label="Name" value={f.name} required minLength={2} maxLength={80} onChange={(e) => setF({ ...f, name: e.target.value })} />
+    <EditorDialog title={plan ? `Edit ${plan.name}` : 'New membership plan'} onDismiss={onCancel} busy={save.isPending} dirty={dirty}>
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
+        <TextField autoFocus={!plan} label="Plan name" value={f.name} required minLength={2} maxLength={80} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Price (PHP)" value={f.price} inputMode="decimal" required onChange={(e) => setF({ ...f, price: e.target.value })} />
           <TextField label="Duration (days)" type="number" min={1} max={366} value={f.days} required onChange={(e) => setF({ ...f, days: e.target.value })} />
         </div>
+        {!plan && <TextField label="Plan identifier" value={slug} required maxLength={80} hint="Lowercase letters, numbers and hyphens. Generated from the name unless you edit it." onChange={(e) => setF({ ...f, slug: e.target.value })} />}
         <TextArea label="Description" className="sm:col-span-2" value={f.description} maxLength={2000} rows={3} onChange={(e) => setF({ ...f, description: e.target.value })} />
         <div className="flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2">
           <Checkbox label="Includes the trading journal" checked={f.feed} onChange={(e) => setF({ ...f, feed: e.target.checked })} />
           <Checkbox label="Includes community" checked={f.community} onChange={(e) => setF({ ...f, community: e.target.checked })} />
-          <Checkbox label="On sale" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
+          <Checkbox label="On sale" hint={plan ? undefined : 'Enable when you want members to be able to buy this plan.'} checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
         </div>
-        {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
-        <div className="sm:col-span-2"><Button type="submit" loading={save.isPending}>Save plan</Button></div>
+        {errorMessage && <Notice kind="error" className="sm:col-span-2">{errorMessage}</Notice>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" loading={save.isPending}>{plan ? 'Save plan' : 'Create plan'}</Button>
+          {plan && <Button type="button" variant="secondary" onClick={() => leave(onCourses)} disabled={save.isPending}>Manage included courses</Button>}
+          <Button type="button" variant="ghost" onClick={() => leave(onCancel)} disabled={save.isPending}>Cancel</Button>
+        </div>
       </form>
-    </Section>
+    </EditorDialog>
   );
 }
 
 export function AdminPlansPage() {
   const qc = useQueryClient();
+  const [editor, setEditor] = useState<Plan | 'new' | null>(null);
+  const [coursePlan, setCoursePlan] = useState<Plan | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const plans = useQuery({
-    queryKey: ['admin-plans'],
+    queryKey: ['admin-plans', page],
     queryFn: async () => {
-      const { data, error } = await db().from('plans').select('*').order('price_minor');
+      const { data, error } = await db().from('plans').select('id,name,price_minor,duration_days,enabled').order('price_minor').order('id')
+        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
       if (error) throw error;
-      return data as Plan[];
+      return data as Pick<Plan, 'id' | 'name' | 'price_minor' | 'duration_days' | 'enabled'>[];
     },
   });
+  const edit = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await db().from('plans').select('*').eq('id', id).single();
+      if (error) throw new Error(friendlyError(new Error(error.message)));
+      return data as Plan;
+    },
+    onSuccess: (plan) => { setNotice(null); setEditor(plan); },
+  });
+  const refreshPlans = () => {
+    void qc.invalidateQueries({ queryKey: ['admin-plans'] });
+    void qc.invalidateQueries({ queryKey: ['plans'] });
+  };
+  const createButton = <Button size="sm" disabled={edit.isPending} onClick={() => { edit.reset(); setNotice(null); setEditor('new'); }}><Plus aria-hidden className="size-4" />Create plan</Button>;
   return (
     <>
-      <PageHeader eyebrow="Commerce" title="Membership plans">
-        Set each plan's price and how many days it lasts. Renewing adds the days to the end of the current membership. Discounts are set under Promotions.
+      <PageHeader eyebrow="Commerce" title="Membership plans" actions={Boolean(plans.data?.length) && createButton}>
+        Manage pricing, duration and benefits. Renewals add days to a member’s current term. Manage discounts under Promotions.
       </PageHeader>
-      {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} /> : plans.data.length === 0 ? (
-        <EmptyState title="No plans">Plans are created in the database seed.</EmptyState>
-      ) : (
-        <div className="space-y-4">
-          {plans.data.map((p) => <PlanEditor key={`${p.id}-${p.price_minor}-${p.duration_days}-${p.enabled}`} plan={p} onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-plans'] })} />)}
-        </div>
-      )}
+      <div className="space-y-4">
+        {notice && <Notice kind="success">{notice}</Notice>}
+        {edit.isError && <ErrorNotice error={edit.error} />}
+        {editor && <PlanEditor plan={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
+          onCourses={() => { if (editor !== 'new') { setCoursePlan(editor); setEditor(null); } }}
+          onSaved={() => {
+          setNotice(editor === 'new' ? 'Membership plan created. Use Edit to add included courses.' : 'Plan saved. New prices apply to new orders only.');
+          setEditor(null);
+          refreshPlans();
+        }} />}
+        {coursePlan && <PlanCoursesDialog plan={coursePlan} onDismiss={() => { setEditor(coursePlan); setCoursePlan(null); }}
+          onSaved={() => { setCoursePlan(null); setNotice('Included courses saved.'); }} />}
+        {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} onRetry={() => void plans.refetch()} /> : plans.data.length === 0 && page === 0 ? (
+          <EmptyState icon={<CalendarClock />} title="No membership plans yet" action={createButton}>Create a plan to set what members can buy and what their membership includes.</EmptyState>
+        ) : (
+          <Section title="Plans">
+            <Table caption="Membership plans" head={['Plan', 'Price', '']}>
+              {plans.data.slice(0, ADMIN_PAGE_SIZE).map((plan) => (
+                <tr key={plan.id}>
+                  <td className="px-3 py-3"><span className="block font-semibold wrap-anywhere">{plan.name}</span><Badge className="mt-1" tone={plan.enabled ? 'long' : 'neutral'}>{plan.enabled ? 'On sale' : 'Hidden'}</Badge></td>
+                  <td className="px-3 py-3 tabular-nums">{formatMinor(plan.price_minor)}<span className="block text-xs text-muted">{plan.duration_days} {plan.duration_days === 1 ? 'day' : 'days'}</span></td>
+                  <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Edit ${plan.name}`} disabled={edit.isPending} loading={edit.isPending && edit.variables === plan.id} onClick={() => edit.mutate(plan.id)}>Edit</Button></td>
+                </tr>
+              ))}
+            </Table>
+            <ListPages page={page} hasNext={plans.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />
+          </Section>
+        )}
+      </div>
     </>
   );
 }

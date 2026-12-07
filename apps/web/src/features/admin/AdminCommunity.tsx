@@ -1,14 +1,16 @@
-import { limits, validateBody, type CommunityMedia, type CommunityPost } from '@drienova/shared';
+import { formatDate, limits, validateBody, type CommunityMedia, type CommunityPost } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { MessageCircle, Plus } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { CommentThread, KIND_LABEL, POST_COLUMNS, PostContent, useStaffIds, withAuthors } from '../community/parts';
-import { Section } from './shared';
+import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Table } from './shared';
+import { failedUploadMessage } from './uploadCleanup';
 
 const MAX_MEDIA = 6;
 const MAX_IMAGE = 10 * 1024 * 1024;
@@ -18,7 +20,9 @@ const ACCEPT = 'image/png,image/jpeg,image/webp,video/mp4,video/webm';
 type Draft = { id: string | null; title: string; body: string; kind: CommunityPost['kind']; comments: boolean; media: CommunityMedia[] };
 const empty: Draft = { id: null, title: '', body: '', kind: 'discussion', comments: true, media: [] };
 
-function status(p: CommunityPost) {
+type Summary = Pick<CommunityPost, 'id' | 'title' | 'published_at' | 'pinned_at' | 'moderation_status' | 'kind' | 'created_at' | 'comments_enabled'>;
+
+function status(p: Summary) {
   if (p.moderation_status !== 'visible') return { label: 'Hidden', tone: 'warn' as const };
   if (!p.published_at) return { label: 'Draft', tone: 'neutral' as const };
   return { label: 'Published', tone: 'long' as const };
@@ -27,30 +31,50 @@ function status(p: CommunityPost) {
 export function AdminCommunityPage() {
   const { userId } = useAuth();
   const qc = useQueryClient();
-  const staff = useStaffIds();
   const [d, setD] = useState<Draft>(empty);
+  const [initialDraft, setInitialDraft] = useState<Draft>(empty);
   const [files, setFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<{ body?: string | null; files?: string | null }>({});
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [openComments, setOpenComments] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const staff = useStaffIds(Boolean(openComments));
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const drafts = params.get('view') === 'drafts';
+  const rawPage = Number(params.get('page') || 0);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 0;
+  function navigate(showDrafts: boolean, nextPage = 0) {
+    setParams({ ...(showDrafts ? { view: 'drafts' } : {}), ...(nextPage ? { page: String(nextPage) } : {}) });
+  }
+  const closeEditor = () => { setEditorOpen(false); setD(empty); setFiles([]); setErrors({}); setEditorError(null); };
 
   const posts = useQuery({
-    queryKey: ['admin-community'],
+    queryKey: ['admin-community', drafts, page],
     queryFn: async () => {
-      const { data, error } = await db().from('community_posts').select(POST_COLUMNS)
-        .order('created_at', { ascending: false }).limit(100);
+      const query = db().from('community_posts').select('id,title,published_at,pinned_at,moderation_status,kind,created_at,comments_enabled')
+        .order('pinned_at', { ascending: false, nullsFirst: false })
+        .order(drafts ? 'created_at' : 'published_at', { ascending: false }).order('id')
+        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      const { data, error } = await (drafts ? query.is('published_at', null) : query.not('published_at', 'is', null));
       if (error) throw error;
-      const rows = await withAuthors(data as unknown as CommunityPost[]);
-      // Same order members see: pinned first, then published newest first; drafts at the top for the admin.
-      const rank = (p: CommunityPost) => (!p.published_at ? 0 : p.pinned_at ? 1 : 2);
-      return [...rows].sort((a, b) => rank(a) - rank(b)
-        || String(b.pinned_at ?? '').localeCompare(String(a.pinned_at ?? ''))
-        || String(b.published_at ?? b.created_at).localeCompare(String(a.published_at ?? a.created_at)));
+      return data as Summary[];
     },
   });
+  const detail = useQuery({
+    queryKey: ['admin-community-post', selected],
+    enabled: Boolean(selected),
+    queryFn: async () => {
+      const { data, error } = await db().from('community_posts').select(POST_COLUMNS).eq('id', selected!).single();
+      if (error) throw error;
+      return (await withAuthors([data as unknown as CommunityPost]))[0]!;
+    },
+  });
+  function closeDetails() { setSelected(null); setOpenComments(null); }
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['admin-community'] });
+    void qc.invalidateQueries({ queryKey: ['admin-community-post'] });
     void qc.invalidateQueries({ queryKey: ['community'] });
   };
 
@@ -66,29 +90,28 @@ export function AdminCommunityPage() {
   const save = useMutation({
     mutationFn: async (publish: boolean) => {
       const uploaded: CommunityMedia[] = [];
+      const fresh = () => uploaded.map(({ path }) => ({ bucket: 'community-media', path }));
       for (const f of files) {
         const ext = f.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
         const path = `posts/${crypto.randomUUID()}.${ext}`;
         const { error } = await db().storage.from('community-media').upload(path, f, { contentType: f.type, upsert: false });
-        if (error) throw new Error(`Upload failed for ${f.name}: ${error.message}`);
+        if (error) throw new Error(await failedUploadMessage(`Upload failed for ${f.name}: ${error.message}`, fresh()));
         uploaded.push({ type: f.type.startsWith('video/') ? 'video' : 'image', path, alt: '' });
       }
       const row = { title: d.title.trim(), body: d.body.trim(), kind: d.kind, comments_enabled: d.comments, media: [...d.media, ...uploaded] };
-      if (d.id) {
-        const patch = publish ? { ...row, published_at: new Date().toISOString() } : row;
-        const { error } = await db().from('community_posts').update(patch).eq('id', d.id);
-        if (error) throw error;
-      } else {
-        const { error } = await db().from('community_posts').insert({ ...row, author_id: userId, published_at: publish ? new Date().toISOString() : null });
-        if (error) throw error;
-      }
+      const fields = publish ? { ...row, published_at: new Date().toISOString() } : row;
+      const write = d.id ? db().from('community_posts').update(fields).eq('id', d.id)
+        : db().from('community_posts').insert({ ...fields, author_id: userId });
+      const { error } = await write.select('id').single();
+      if (error) throw new Error(await failedUploadMessage(friendlyError(error), fresh(), error.code));
       return publish;
     },
     onSuccess: (published) => {
       setMsg({ kind: 'success', text: d.id ? 'Post updated.' : published ? 'Post published. It is now at the top of the community feed (below any pinned posts).' : 'Draft saved. Members cannot see it yet.' });
-      setD(empty); setFiles([]); refresh();
+      closeEditor(); refresh();
+      if (!d.id) navigate(!published);
     },
-    onError: (e) => setMsg({ kind: 'error', text: friendlyError(e) }),
+    onError: (e) => setEditorError(friendlyError(e)),
   });
 
   const patch = useMutation({
@@ -106,12 +129,14 @@ export function AdminCommunityPage() {
     if (error) return setMsg({ kind: 'error', text: friendlyError(error) });
     if (p.media.length) await db().storage.from('community-media').remove(p.media.map((m) => m.path));
     if (d.id === p.id) setD(empty);
+    closeDetails();
     refresh();
   }
 
   function submit(publish: boolean) {
     return (e?: FormEvent) => {
       e?.preventDefault();
+      if (save.isPending || errors.files) return;
       const v = validateBody(d.body, limits.postBody.max);
       setErrors((x) => ({ ...x, body: v }));
       if (!v) save.mutate(publish);
@@ -119,37 +144,56 @@ export function AdminCommunityPage() {
   }
 
   function startEdit(p: CommunityPost) {
-    setD({ id: p.id, title: p.title, body: p.body, kind: p.kind, comments: p.comments_enabled, media: p.media ?? [] });
+    const values = { id: p.id, title: p.title, body: p.body, kind: p.kind, comments: p.comments_enabled, media: p.media ?? [] };
+    setD(values); setInitialDraft(values);
     setFiles([]);
     setMsg(null);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    formRef.current?.querySelector('input')?.focus({ preventScroll: true });
+    closeDetails();
+    setEditorOpen(true);
   }
 
   const editingPublished = Boolean(d.id && posts.data?.find((p) => p.id === d.id)?.published_at);
 
   return (
     <>
-      <PageHeader title="Community">
-        Only you and other admins post here. Members read, comment and reply. Pinned posts stay on top; everything else is newest first. New comments never move a post.
+      <PageHeader title="Community" actions={<Button size="sm" onClick={() => { setMsg(null); setInitialDraft(empty); setEditorOpen(true); }}><Plus aria-hidden className="size-4" />New post</Button>}>
+        Publish posts, pin announcements, and manage member comments.
       </PageHeader>
       {msg && <Notice kind={msg.kind} className="mb-4">{msg.text}</Notice>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="order-2 space-y-4 xl:order-1">
+        <nav aria-label="Post views" className="mb-4 flex gap-2">
+          <Button size="sm" variant={drafts ? 'ghost' : 'secondary'} aria-current={!drafts ? 'page' : undefined} onClick={() => navigate(false)}>Published</Button>
+          <Button size="sm" variant={drafts ? 'secondary' : 'ghost'} aria-current={drafts ? 'page' : undefined} onClick={() => navigate(true)}>Drafts</Button>
+        </nav>
+        <div className="space-y-4">
           {posts.isPending ? <LoadingBlock label="Loading posts" /> : posts.isError ? <ErrorNotice error={posts.error} onRetry={() => posts.refetch()} /> :
-           posts.data.length === 0 ? <EmptyState icon={<MessageCircle className="size-7" />} title="No posts yet">Write the first post. Members see it as soon as you publish.</EmptyState> : (
-            <ul className="rounded-lg border border-line [&>*+*]:border-t [&>*+*]:border-line" aria-label="Community posts">
-              {posts.data.map((p) => {
+           posts.data.length === 0 ? <EmptyState icon={<MessageCircle className="size-7" />} title={drafts ? 'No drafts on this page' : 'No published posts on this page'} /> : (
+            <Table caption="Community posts" head={['Post', 'Status', '']}>
+              {posts.data.slice(0, ADMIN_PAGE_SIZE).map((post) => <tr key={post.id}>
+                <td className="px-3 py-3 wrap-anywhere">
+                  <p className="font-semibold">{post.title || 'Untitled post'}</p>
+                  <p className="text-xs text-muted">{KIND_LABEL[post.kind]} · {formatDate(post.published_at ?? post.created_at)}</p>
+                </td>
+                <td className="px-3 py-3"><Badge tone={status(post).tone}>{status(post).label}</Badge>{post.pinned_at && <p className="mt-1 text-xs text-muted">Pinned</p>}</td>
+                <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Open ${post.title || 'untitled post'}`} onClick={() => { setMsg(null); setSelected(post.id); }}>Open</Button></td>
+              </tr>)}
+            </Table>
+          )}
+          {posts.data && <ListPages page={page} hasNext={posts.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(drafts, next)} />}
+        </div>
+        {selected && <EditorDialog title="Community post" onDismiss={closeDetails} busy={patch.isPending}>
+          {detail.isPending ? <LoadingBlock /> : detail.isError ? <ErrorNotice error={detail.error} onRetry={() => void detail.refetch()} /> : (() => {
+                const p = detail.data;
                 const st = status(p);
                 const busy = patch.isPending && patch.variables?.id === p.id;
                 return (
-                  <li key={p.id} className="px-4 py-5 sm:px-6">
+                  <div>
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <Badge tone={st.tone}>{st.label}</Badge>
                       {!p.comments_enabled && <Badge>Comments off</Badge>}
                     </div>
                     <PostContent post={p} author={p.author} />
+                    {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
                     <div className="mt-4 flex flex-wrap gap-2">
                       {p.published_at ? (
                         <>
@@ -172,16 +216,13 @@ export function AdminCommunityPage() {
                       <Button size="sm" variant="danger" onClick={() => remove(p)}>Delete</Button>
                     </div>
                     {openComments === p.id && <CommentThread post={p} staffIds={staff.data ?? new Set()} moderate />}
-                  </li>
+                  </div>
                 );
-              })}
-            </ul>
-          )}
-        </div>
+              })()}
+        </EditorDialog>}
 
-        <div className="order-1 xl:order-2">
-          <Section title={d.id ? 'Edit post' : 'New post'}>
-            <form ref={formRef} className="space-y-3" onSubmit={submit(!d.id)}>
+          {editorOpen && <EditorDialog title={d.id ? 'Edit post' : 'New post'} busy={save.isPending} onDismiss={closeEditor} dirty={files.length > 0 || JSON.stringify(d) !== JSON.stringify(initialDraft)}>
+            <form className="space-y-3" onSubmit={submit(!d.id)}>
               <TextField label="Title" value={d.title} maxLength={160} onChange={(e) => setD({ ...d, title: e.target.value })} hint="Optional, up to 160 characters." />
               <SelectField label="Type" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as Draft['kind'] })}>
                 {Object.entries(KIND_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
@@ -201,24 +242,23 @@ export function AdminCommunityPage() {
               <TextField label="Images or videos" type="file" accept={ACCEPT} multiple onChange={(e) => pickFiles(e.target.files)} error={errors.files}
                 hint={`Chart screenshots, images (10 MB) or short videos (100 MB). Up to ${MAX_MEDIA} per post.`} />
               <Checkbox label="Allow comments" checked={d.comments} onChange={(e) => setD({ ...d, comments: e.target.checked })} />
+              {editorError && <Notice kind="error">{editorError}</Notice>}
               <div className="flex flex-wrap gap-2 pt-1">
                 {d.id ? (
                   <>
                     <Button type="submit" loading={save.isPending}>Save changes</Button>
-                    {!editingPublished && <Button type="button" variant="secondary" onClick={() => submit(true)()}>Save and publish</Button>}
-                    <Button type="button" variant="ghost" onClick={() => { setD(empty); setFiles([]); }}>Cancel</Button>
+                    {!editingPublished && <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => submit(true)()}>Save and publish</Button>}
                   </>
                 ) : (
                   <>
-                    <Button type="submit" loading={save.isPending && save.variables === true}>Publish</Button>
-                    <Button type="button" variant="secondary" loading={save.isPending && save.variables === false} onClick={() => submit(false)()}>Save draft</Button>
+                    <Button type="submit" disabled={save.isPending} loading={save.isPending && save.variables === true}>Publish</Button>
+                    <Button type="button" variant="secondary" disabled={save.isPending} loading={save.isPending && save.variables === false} onClick={() => submit(false)()}>Save draft</Button>
                   </>
                 )}
+                <Button type="button" variant="ghost" disabled={save.isPending} onClick={closeEditor}>Cancel</Button>
               </div>
             </form>
-          </Section>
-        </div>
-      </div>
+          </EditorDialog>}
     </>
   );
 }

@@ -26,7 +26,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
-  if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   return <>{children}</>;
 }
 
@@ -35,9 +35,10 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
-  if (!userId) return <Navigate to={`/admin/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  if (!userId) return <Navigate to={`/login?next=${next}`} replace />;
   if (!isStaff(roles)) return <Navigate to="/dashboard" replace />;
   // While the database switch requires MFA, admin capability needs an aal2 session; send admins to verify first.
-  if (adminMfaRequired && aal !== 'aal2') return <Navigate to={`/mfa?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (adminMfaRequired && aal !== 'aal2') return <Navigate to={`/mfa?next=${next}`} replace />;
   return <>{children}</>;
 }

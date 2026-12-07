@@ -154,7 +154,13 @@ export function BankTransferPage() {
       });
       if (error) throw new Error(paymentError(error.message));
     },
-    onSuccess: () => { setReference(''); setRemarks(''); setFile(null); void qc.invalidateQueries({ queryKey: key }); },
+    onSuccess: () => {
+      setReference(''); setRemarks(''); setFile(null);
+      void qc.invalidateQueries({ queryKey: key });
+      for (const name of ['member-purchase-status', 'plan-orders', 'admin-payments', 'admin-overview']) {
+        void qc.invalidateQueries({ queryKey: [name] });
+      }
+    },
   });
 
   if (data.isError) return <ErrorNotice error={data.error} onRetry={() => data.refetch()} />;
