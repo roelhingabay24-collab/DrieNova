@@ -1,23 +1,86 @@
-import { formatDate, formatDateTime } from '@drienova/shared';
+import { formatDate, formatDateTime, validateDisplayName, validateEmail } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Mail } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { SelectField, TextField } from '@/components/ui/field';
+import { Checkbox, SelectField, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
-import { ReasonAction, Section, Table } from './shared';
+import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
 
 interface RequestRow {
   id: string; full_name: string; email: string; about: string; status: 'pending' | 'invited' | 'declined';
   review_note: string | null; reviewed_at: string | null; created_at: string;
 }
 interface InvitationRow {
-  id: string; code: string; email: string | null; note: string; expires_at: string; created_at: string;
-  used_at: string | null; revoked_at: string | null; role: 'admin' | null;
+  id: string; code?: string; email: string | null; note: string; expires_at: string; created_at: string;
+  used_at: string | null; revoked_at: string | null; role: 'admin' | null; requires_password_setup?: boolean;
 }
 type Issued = { code: string; email: string | null; expires_at: string; role?: string };
+
+type AccountSetup = { setup_id: string; email: string; display_name: string; role: string; expires_at: string; temporary_password: string };
+
+function AccountSetupDialog({ isOwner, replacement, onDismiss, onPrepared }: { isOwner: boolean; replacement: InvitationRow | null; onDismiss: () => void; onPrepared: () => void }) {
+  const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [role, setRole] = useState('member');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [prepared, setPrepared] = useState<AccountSetup | null>(null);
+  const name = displayName ?? (email.includes('@') ? email.split('@')[0]!.replace(/[._+-]+/g, ' ').slice(0, 40) : '');
+
+  return (
+    <EditorDialog title={prepared ? 'Account setup ready' : replacement ? 'Replace account setup' : 'Set up an account'} onDismiss={onDismiss} busy={busy}>
+      {prepared ? <div className="space-y-4">
+        <p className="text-sm text-muted">Share these details directly with {prepared.display_name}. The temporary password is shown once and expires {formatDate(prepared.expires_at)}.</p>
+        <dl className="grid gap-2 rounded-lg border border-line bg-surface-2 p-4 text-sm">
+          <dt className="text-muted">Sign-in email</dt><dd className="wrap-anywhere font-medium">{prepared.email}</dd>
+          <dt className="text-muted">Role</dt><dd className="capitalize">{prepared.role}</dd>
+          <dt className="text-muted">Temporary password</dt><dd className="font-mono wrap-anywhere">{prepared.temporary_password}</dd>
+        </dl>
+        <CopyButton value={`Activate your DrieNova account: ${window.location.origin}/activate-account?setup=${prepared.setup_id}\nEmail: ${prepared.email}\nTemporary password: ${prepared.temporary_password}`} label="Copy setup details" />
+        <Button variant="secondary" onClick={onDismiss}>Done</Button>
+      </div> : (
+        <form className="space-y-4" onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const invalid = replacement ? null : validateEmail(email) ?? validateDisplayName(name) ?? (verified ? null : 'Verify the recipient’s email before setting up the account.');
+          if (invalid) { setError(invalid); return; }
+          setError(null); setBusy(true);
+          try {
+            const result = replacement
+              ? await db().rpc('admin_replace_account_setup', { p_setup_id: replacement.id })
+              : await db().rpc('admin_prepare_account', { p_email: email.trim(), p_display_name: name.trim(), p_email_verified: verified, p_role: role });
+            if (result.error) throw new Error(result.error.message);
+            setPrepared(result.data as AccountSetup);
+            onPrepared();
+          } catch (err) {
+            const message = err instanceof Error ? err.message : '';
+            setError(message.includes('account_setup_exists') ? 'There is already an active setup for this email. Revoke it before creating another.'
+              : message.includes('account_exists') ? 'An account already exists for this email.'
+              : message.includes('setup_not_replaceable') ? 'This setup cannot be replaced. Refresh the list to check its status.'
+              : 'Could not prepare the account. Check your access and try again.');
+          } finally { setBusy(false); }
+        }}>
+          {replacement ? <p className="text-sm text-muted wrap-anywhere">Generate a new setup link and temporary password for <strong>{replacement.email}</strong>. The existing role is carried over.</p> : <>
+          <TextField label="Sign-in email" type="email" maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setVerified(false); }} required />
+          <TextField label="Display name" maxLength={40} value={name} onChange={(event) => setDisplayName(event.target.value)} required />
+          {isOwner && <SelectField label="Role" value={role} onChange={(event) => setRole(event.target.value)}>
+            <option value="member">Member</option><option value="admin">Admin</option>
+          </SelectField>}
+          <Checkbox label="I’ve verified that this email belongs to the recipient" checked={verified} onChange={(event) => setVerified(event.target.checked)} required
+            hint="The recipient will use the setup link and temporary password to set their password." />
+          </>}
+          {error && <Notice kind="error">{error}</Notice>}
+          <Button type="submit" loading={busy}>Generate temporary password</Button>
+        </form>
+      )}
+    </EditorDialog>
+  );
+}
 
 const messages: Record<string, string> = {
   forbidden: 'You do not have permission for that. Only the owner can invite admins.',
@@ -79,39 +142,70 @@ function IssuedNotice({ issued, onClose }: { issued: Issued; onClose: () => void
 }
 
 function invitationState(i: InvitationRow) {
-  if (i.used_at) return { label: 'Used', tone: 'long' as const };
+  if (i.used_at) return { label: i.requires_password_setup ? 'Activated' : 'Used', tone: 'long' as const };
+  if (i.requires_password_setup && i.note === 'Setup replaced') return { label: 'Replaced', tone: 'neutral' as const };
   if (i.revoked_at) return { label: 'Revoked', tone: 'neutral' as const };
   if (new Date(i.expires_at).getTime() <= Date.now()) return { label: 'Expired', tone: 'neutral' as const };
   return { label: 'Open', tone: 'accent' as const };
 }
 
+const views = { requests: 'Requests', invitations: 'Invitations', expiring: 'Expiring setups', history: 'Reviewed requests' } as const;
+type View = keyof typeof views;
+
 export function AdminInvitationsPage() {
   const qc = useQueryClient();
   const [issued, setIssued] = useState<Issued | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [editor, setEditor] = useState<'invite' | 'setup' | null>(null);
+  const [replacement, setReplacement] = useState<InvitationRow | null>(null);
+  const [selected, setSelected] = useState<RequestRow | null>(null);
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('view');
+  const view: View = requested && Object.hasOwn(views, requested) ? requested as View : 'requests';
+  const offset = Number(params.get('page') ?? 0);
+  const page = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+  const requestView = view === 'requests' || view === 'history';
+  const first = page * ADMIN_PAGE_SIZE;
+  function navigate(next: View, nextPage = 0) {
+    setParams({ view: next, ...(nextPage ? { page: String(nextPage) } : {}) });
+  }
   const [f, setF] = useState({ email: '', note: '', days: '14', role: 'member' });
   // Shown to the owner only; the database refuses admin invitations from anyone else.
   const isOwner = useAuth().roles.includes('owner');
 
   const requests = useQuery({
-    queryKey: ['admin-invitation-requests'],
+    queryKey: ['admin-invitation-requests', view, page],
+    enabled: requestView,
     queryFn: async () => {
-      const { data, error } = await db().from('invitation_requests').select('*').order('created_at', { ascending: false }).limit(100);
+      const query = db().from('invitation_requests').select('id,full_name,email,about,status,review_note,reviewed_at,created_at')
+        .order('created_at', { ascending: view === 'requests' }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+      const { data, error } = await (view === 'requests' ? query.eq('status', 'pending') : query.neq('status', 'pending'));
       if (error) throw error;
       return data as RequestRow[];
     },
   });
   const invitations = useQuery({
-    queryKey: ['admin-invitations'],
+    queryKey: ['admin-invitations', view, page],
+    enabled: !requestView,
     queryFn: async () => {
-      const { data, error } = await db().from('invitations').select('id, code, email, note, expires_at, created_at, used_at, revoked_at, role').order('created_at', { ascending: false }).limit(100);
+      const projection = 'id,email,note,expires_at,created_at,used_at,revoked_at,role,requires_password_setup';
+      let query = db().from('invitations').select(view === 'expiring' ? projection : 'id,email,note,expires_at,created_at,used_at,revoked_at,role,requires_password_setup,code')
+        .order(view === 'expiring' ? 'expires_at' : 'created_at', { ascending: view === 'expiring' }).order('id')
+        .range(first, first + ADMIN_PAGE_SIZE);
+      if (view === 'expiring') {
+        const now = Date.now();
+        query = query.eq('requires_password_setup', true).is('used_at', null).is('revoked_at', null)
+          .gt('expires_at', new Date(now).toISOString()).lte('expires_at', new Date(now + 86_400_000).toISOString());
+      }
+      const { data, error } = await query;
       if (error) throw error;
-      return data as InvitationRow[];
+      return data as unknown as InvitationRow[];
     },
   });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['admin-invitation-requests'] });
     void qc.invalidateQueries({ queryKey: ['admin-invitations'] });
+    void qc.invalidateQueries({ queryKey: ['admin-overview'] });
   };
 
   const review = useMutation({
@@ -120,7 +214,7 @@ export function AdminInvitationsPage() {
       if (error) throw new Error(friendly(error.message));
       return data as { outcome: string } & Partial<Issued>;
     },
-    onSuccess: (r) => { setMsg(null); if (r.code) setIssued({ code: r.code, email: r.email ?? null, expires_at: r.expires_at! }); refresh(); },
+    onSuccess: (r) => { setSelected(null); setMsg(null); if (r.code) setIssued({ code: r.code, email: r.email ?? null, expires_at: r.expires_at! }); refresh(); },
     onError: (e) => setMsg((e as Error).message),
   });
   const create = useMutation({
@@ -131,8 +225,7 @@ export function AdminInvitationsPage() {
       if (error) throw new Error(friendly(error.message));
       return data as { code: string; expires_at: string; role?: string };
     },
-    onSuccess: (r) => { setMsg(null); setIssued({ code: r.code, email: f.email.trim() || null, expires_at: r.expires_at, role: r.role }); setF({ email: '', note: '', days: '14', role: 'member' }); refresh(); },
-    onError: (e) => setMsg((e as Error).message),
+    onSuccess: (r) => { setEditor(null); setMsg(null); setIssued({ code: r.code, email: f.email.trim() || null, expires_at: r.expires_at, role: r.role }); navigate('invitations'); refresh(); },
   });
   const revoke = useMutation({
     mutationFn: async (id: string) => {
@@ -143,74 +236,78 @@ export function AdminInvitationsPage() {
     onError: (e) => setMsg((e as Error).message),
   });
 
-  const pending = requests.data?.filter((r) => r.status === 'pending') ?? [];
-  const reviewed = requests.data?.filter((r) => r.status !== 'pending') ?? [];
+  const requestRows = requests.data?.slice(0, ADMIN_PAGE_SIZE) ?? [];
 
   return (
     <>
-      <PageHeader title="Invitations">
-        Membership is by invitation. Review requests, or issue a code yourself. Nothing is emailed automatically: send the link from your own email.
+      <PageHeader title="Invitations" actions={<>
+        <Button size="sm" variant="secondary" onClick={() => { create.reset(); setF({ email: '', note: '', days: '14', role: 'member' }); setEditor('invite'); }}>New invite</Button>
+        <Button size="sm" onClick={() => { setReplacement(null); setEditor('setup'); }}>Set up account</Button>
+      </>}>
+        Review requests, send signup links, or prepare accounts with a temporary password.
       </PageHeader>
       {issued && <IssuedNotice issued={issued} onClose={() => setIssued(null)} />}
-      {msg && <Notice kind="error" className="mb-4">{msg}</Notice>}
+      {msg && !selected && <Notice kind="error" className="mb-4">{msg}</Notice>}
+      <nav aria-label="Invitation views" className="mb-4 flex flex-wrap gap-1 border-b border-line">
+        {(Object.keys(views) as View[]).map((item) => <Button key={item} size="sm" variant={view === item ? 'secondary' : 'ghost'} aria-current={view === item ? 'page' : undefined}
+          onClick={() => navigate(item)}>{views[item]}</Button>)}
+      </nav>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
-          <Section title={`Requests to review${pending.length ? ` (${pending.length})` : ''}`}>
+          {view === 'requests' && <Section title="Requests to review">
             {requests.isPending ? <LoadingBlock /> : requests.isError ? <ErrorNotice error={requests.error} onRetry={() => requests.refetch()} /> :
-             pending.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : (
-              <ul className="divide-y divide-line">
-                {pending.map((r) => (
-                  <li key={r.id} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="font-medium">{r.full_name} <span className="font-normal text-muted">· {r.email}</span></p>
-                      <span className="text-xs text-muted">{formatDateTime(r.created_at)}</span>
-                    </div>
-                    {r.about ? <p className="mt-1.5 whitespace-pre-line text-sm text-muted">{r.about}</p> : <p className="mt-1.5 text-sm italic text-muted">No note.</p>}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button size="sm" loading={review.isPending && review.variables?.id === r.id && review.variables.approve}
-                        onClick={() => review.mutate({ id: r.id, approve: true })}>Approve and issue invitation</Button>
-                      <ReasonAction label="Decline" variant="secondary" busy={review.isPending}
-                        onConfirm={(note) => review.mutate({ id: r.id, approve: false, note })} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+             requestRows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : (
+              <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
+                {requestRows.map((r) => <tr key={r.id}>
+                  <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p></td>
+                  <td className="px-3 py-3 text-sm text-muted">{formatDate(r.created_at)}</td>
+                  <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} onClick={() => { setMsg(null); setSelected(r); }}>Review</Button></td>
+                </tr>)}
+              </Table>
             )}
-          </Section>
+          </Section>}
 
-          <Section title="Invitation codes">
+          {!requestView && <Section title={view === 'expiring' ? 'Setups expiring in 24 hours' : 'Invitation codes'}>
             {invitations.isPending ? <LoadingBlock /> : invitations.isError ? <ErrorNotice error={invitations.error} onRetry={() => invitations.refetch()} /> :
-             invitations.data.length === 0 ? <EmptyState title="No invitations yet">Codes you issue or approve appear here.</EmptyState> : (
-              <Table caption="Invitation codes" head={['Code', 'For', 'Status', 'Expires', '']}>
-                {invitations.data.map((i) => {
+             invitations.data.length === 0 ? <EmptyState title={view === 'expiring' ? 'No setups expiring in 24 hours' : 'No invitations on this page'} /> : (
+              <Table caption="Invitation codes" head={['Recipient', 'Status', '']}>
+                {invitations.data.slice(0, ADMIN_PAGE_SIZE).map((i) => {
                   const st = invitationState(i);
                   return (
                     <tr key={i.id}>
-                      <td className="px-3 py-2.5 font-mono text-xs">{i.code}</td>
-                      <td className="px-3 py-2.5"><span className="block">{i.email ?? 'Anyone with the code'}{i.role === 'admin' && <> <Badge tone="accent">Admin</Badge></>}</span>{i.note && <span className="block text-xs text-muted">{i.note}</span>}</td>
-                      <td className="px-3 py-2.5"><Badge tone={st.tone}>{st.label}</Badge></td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{i.used_at ? `Used ${formatDate(i.used_at)}` : formatDate(i.expires_at)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <td className="px-2 py-3 wrap-anywhere sm:px-3">
+                        <p className="font-medium">{i.email ?? 'Anyone with the link'}</p>
+                        <p className="text-xs text-muted">{i.requires_password_setup ? 'Account setup' : 'Signup link'}{i.role === 'admin' ? ' · Admin' : ''}</p>
+                        {i.note && st.label !== 'Replaced' && <p className="text-xs text-muted">{i.note}</p>}
+                      </td>
+                      <td className="px-1 py-3 sm:px-3"><Badge tone={st.tone}>{i.requires_password_setup && st.label === 'Open' ? 'Awaiting activation' : st.label}</Badge>
+                        <p className="mt-1 text-xs text-muted">{i.used_at ? formatDate(i.used_at) : formatDate(i.expires_at)}</p>
+                      </td>
+                      <td className="px-1 py-3 text-right sm:px-3">
                         {st.label === 'Open' && (
                           <>
-                            <CopyButton value={inviteLink(i.code)} label={`Copy invitation link ${i.code}`} />
+                            {!i.requires_password_setup && i.code && <CopyButton value={inviteLink(i.code)} label={`Copy invitation link ${i.code}`} />}
                             <Button size="sm" variant="ghost" loading={revoke.isPending && revoke.variables === i.id}
                               onClick={() => { if (window.confirm('Revoke this invitation? The link stops working.')) revoke.mutate(i.id); }}>Revoke</Button>
                           </>
                         )}
+                        {i.requires_password_setup && (st.label === 'Expired' || st.label === 'Revoked') && (!i.role || isOwner) &&
+                          <Button size="sm" variant="secondary" onClick={() => { setReplacement(i); setEditor('setup'); }}>Replace setup</Button>}
                       </td>
                     </tr>
                   );
                 })}
               </Table>
             )}
-          </Section>
+            {invitations.data && <ListPages page={page} hasNext={invitations.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
+          </Section>}
 
-          {reviewed.length > 0 && (
+          {view === 'history' && (
             <Section title="Reviewed requests">
+              {requests.isPending ? <LoadingBlock /> : requests.isError ? <ErrorNotice error={requests.error} onRetry={() => requests.refetch()} /> :
+              requestRows.length === 0 ? <EmptyState title="No reviewed requests on this page" /> :
               <Table caption="Reviewed requests" head={['Name', 'Email', 'Outcome', 'Reviewed']}>
-                {reviewed.map((r) => (
+                {requestRows.map((r) => (
                   <tr key={r.id}>
                     <td className="px-3 py-2.5">{r.full_name}</td>
                     <td className="px-3 py-2.5 text-muted">{r.email}</td>
@@ -218,12 +315,27 @@ export function AdminInvitationsPage() {
                     <td className="px-3 py-2.5 text-xs text-muted">{r.reviewed_at ? formatDate(r.reviewed_at) : ''}</td>
                   </tr>
                 ))}
-              </Table>
+              </Table>}
             </Section>
           )}
+          {requestView && requests.data && <ListPages page={page} hasNext={requests.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
         </div>
 
-        <Section title="Issue an invitation">
+        {selected && <EditorDialog title="Review invitation request" onDismiss={() => { setSelected(null); setMsg(null); }} busy={review.isPending}>
+          <div className="space-y-4">
+            <div className="wrap-anywhere"><p className="font-semibold">{selected.full_name}</p><p className="text-sm text-muted">{selected.email} · {formatDateTime(selected.created_at)}</p></div>
+            {selected.about && <p className="whitespace-pre-line wrap-anywhere text-sm">{selected.about}</p>}
+            {msg && <Notice kind="error">{msg}</Notice>}
+            <div className="flex flex-wrap gap-2">
+              <Button loading={review.isPending && review.variables?.approve} disabled={review.isPending} onClick={() => review.mutate({ id: selected.id, approve: true })}>Approve and issue invitation</Button>
+              <ReasonAction label="Decline" variant="secondary" busy={review.isPending}
+                onConfirm={(note) => review.mutate({ id: selected.id, approve: false, note })} />
+            </div>
+          </div>
+        </EditorDialog>}
+        {editor === 'setup' && <AccountSetupDialog isOwner={isOwner} replacement={replacement} onDismiss={() => setEditor(null)}
+          onPrepared={() => { navigate('invitations'); refresh(); }} />}
+        {editor === 'invite' && <EditorDialog title="Issue an invitation" onDismiss={() => setEditor(null)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} spellCheck={false}
               autoComplete="off" hint="Optional. If set, only this email can use the code." />
@@ -238,10 +350,10 @@ export function AdminInvitationsPage() {
             <SelectField label="Valid for" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })}>
               {['3', '7', '14', '30', '60'].map((d) => <option key={d} value={d}>{d} days</option>)}
             </SelectField>
+            {create.isError && <Notice kind="error">{create.error.message}</Notice>}
             <Button type="submit" loading={create.isPending}>Issue invitation</Button>
           </form>
-        </Section>
-      </div>
+        </EditorDialog>}
     </>
   );
 }

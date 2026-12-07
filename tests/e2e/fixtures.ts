@@ -38,18 +38,21 @@ export interface Scenario {
   admin?: boolean;
   aal?: 'aal1' | 'aal2';
   member?: boolean;
+  adminMfaRequired?: boolean;
 }
 
-/** Signs the browser in by seeding supabase-js's storage before the app loads. */
-export async function seedSession(page: Page, s: Scenario) {
-  if (!s.signedIn) return;
+export function fixtureSession(s: Scenario) {
   const token = fakeJwt(s.aal ?? 'aal1');
-  const session = {
+  return {
     access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'fixture-refresh',
     user: { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'ana@example.test', app_metadata: {}, user_metadata: {}, created_at: iso(-60),
       factors: s.aal === 'aal2' ? [{ id: 'f1', factor_type: 'totp', status: 'verified', created_at: iso(-30), updated_at: iso(-30) }] : [] },
   };
-  await page.addInitScript((value) => localStorage.setItem('sb-fixture-auth-token', value), JSON.stringify(session));
+}
+
+/** Signs the browser in by seeding supabase-js's storage before the app loads. */
+export async function seedSession(page: Page, s: Scenario) {
+  if (s.signedIn) await page.addInitScript((value) => localStorage.setItem('sb-fixture-auth-token', value), JSON.stringify(fixtureSession(s)));
 }
 
 export async function mockSupabase(page: Page, s: Scenario = {}) {
@@ -63,6 +66,11 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/3', ...headers }, body: JSON.stringify(body) });
 
     if (path.startsWith('/auth/v1/user')) return json({ id: USER_ID, email: 'ana@example.test', factors: [] });
+    if (path === '/auth/v1/factors' && req.method() === 'POST') return json({
+      id: 'fixture-totp', type: 'totp', totp: {
+        qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>', secret: 'SYNTHETICFACTOR',
+      },
+    });
     if (path.startsWith('/auth/v1/')) return json({});
     if (path.startsWith('/functions/v1/get-signed-media')) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Fixture mode: media is not served in UI tests.' }) });
 
@@ -87,6 +95,9 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       'rpc/my_course_access': { has_access: false, via_entitlement: false },
       'rpc/request_invitation': null,
       'rpc/check_invitation': false,
+      'rpc/admin_mfa_required': s.adminMfaRequired ?? true,
+      'rpc/admin_work_queue': { reviews: 0, requests: 0, expiring_setups: 0, reports: 0, pending_orders: 0, courses: 2, trades: trades.length, revenue: 334710, orders: 3 },
+      'rpc/admin_promotion_usage': [{ promotion_id: 'pr1', used: 1 }],
       'rpc/admin_revenue_summary': [
         { day: iso(-3).slice(0, 10), paid_orders: 2, gross_minor: 284810, discount_minor: 14990 },
         { day: iso(-1).slice(0, 10), paid_orders: 1, gross_minor: 49900, discount_minor: 0 },
@@ -97,6 +108,14 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       promotion_redemptions: [{ promotion_id: 'pr1' }],
     };
     let body = table in data ? data[table] : [];
+    if (table === 'trade_posts' && (s.member || s.admin)) {
+      const instrument = url.searchParams.get('instrument')?.slice(7, -1).toLowerCase();
+      const outcome = url.searchParams.get('matched_outcome.outcome')?.slice(3);
+      if (instrument || outcome) body = trades.filter((trade) => (
+        (!instrument || trade.instrument.toLowerCase().includes(instrument))
+        && (!outcome || trade.trade_updates.some((update) => update.outcome === outcome))
+      ));
+    }
     const idFilter = url.searchParams.get('id');
     if (Array.isArray(body) && idFilter?.startsWith('eq.')) body = body.filter((r) => (r as { id?: string }).id === idFilter.slice(3));
     return json(single && Array.isArray(body) ? body[0] ?? null : body);

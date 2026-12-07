@@ -47,6 +47,8 @@ const messages: Record<string, string> = {
   already_paid: 'This order is already paid.',
   order_terminal: 'This order was refunded or disputed and cannot be approved.',
   reason_required: 'Add a note of at least 5 characters.',
+  refund_reference_invalid: 'Enter the bank or wallet reference for this refund.',
+  refund_order_not_paid: 'This order must be paid before a refund can be recorded.',
   forbidden: 'Admin access with two-step verification is required.',
   duplicate_receipt: 'That receipt was already used for another payment. Upload the receipt for this transfer.',
   remarks_too_long: 'Remarks can be up to 500 characters.',

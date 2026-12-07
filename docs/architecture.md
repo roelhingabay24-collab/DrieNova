@@ -9,21 +9,22 @@ Browser (React SPA on Cloudflare Pages, CSP script-src 'self')
   │  supabase-js (PKCE auth, anon key, user JWT)
   ├──► Supabase PostgREST ──► Postgres: RLS deny-by-default + narrow grants + audited RPCs
   ├──► Supabase Auth (email/password, TOTP MFA; admin requires aal2)
-  └──► Edge Function (Deno)
+  └──► Edge Functions (Deno)
          get-signed-media    user/anon JWT → authorize_media RPC → short-lived signed URL
+         activate-account   setup link + temporary password → private verification → create the verified Auth account
 
 Payments: start_bank_transfer RPC → buyer transfers to an owner account → uploads proof
           (submit_payment_proof) → admin approves with MFA (review_payment) → grant.
           pg_cron runs expire_stale_orders every 15 minutes. No payment gateway.
 ```
 
-**Rule:** the browser never decides price, entitlement, visibility or role. Postgres decides each of these, through row-level security (RLS), SECURITY DEFINER helpers and RPCs. Only the edge function holds the service-role key.
+**Rule:** Postgres decides price, entitlement, visibility and role through row-level security (RLS), SECURITY DEFINER helpers and RPCs. Keep the service-role key in Edge Functions.
 
 ## 2. Domains
 
 | Domain | Tables | Enforced by |
 |---|---|---|
-| Identity | `profiles`, `user_roles` | Created by the `handle_new_user` trigger. Only the `owner_set_role` RPC assigns roles, and it is owner-only. |
+| Identity | `profiles`, `user_roles`, `invitations` | The `handle_new_user` trigger consumes signup invitations and grants an invited admin role. Owners can assign an admin role through `owner_set_role` or issue an admin invitation. Assisted account setup binds the temporary password to a staff-verified email before creating the Auth user. |
 | Catalog and learning | `courses`, `chapters`, `lessons`, `lesson_assets`, `lesson_progress`, `plans`, `plan_courses` | `can_access_course` and `can_access_lesson`. Previews are public. Progress is per user, and `completed_at` comes from the server clock. |
 | Commerce | `promotions`, `orders`, `order_items`, `promotion_redemptions`, `payment_events`, `memberships`, `entitlements` | Prices and discounts are calculated server-side. Discounts never stack. A promotion row is locked `FOR UPDATE` while its cap is checked. Webhooks are idempotent on `(provider, provider_event_id)`. |
 | Trades | `trade_posts`, `trade_updates` | A call is visible from `published_at` to `expires_at`, the 30-day window. That window is independent of membership: membership controls whether you can see the feed at all, not how long a call stays. Published levels cannot be changed; changes go into `trade_updates`. |
@@ -38,7 +39,7 @@ Payments: start_bank_transfer RPC → buyer transfers to an owner account → up
 
 ## 4. Frontend
 
-- **Routes:** public routes (landing, catalog, course, lesson preview, pricing, legal, auth), member routes behind `RequireAuth`, and admin routes behind `RequireAdmin`, which requires a staff role and `aal2`. Admin and member code are lazy-loaded chunks with **separate layouts**.
+- **Routes:** public routes include shared sign-in at `/login`. Member routes use `RequireAuth`. Admin routes use `RequireAdmin`, which checks the staff role and requests MFA when the database policy requires it. Admin and member code use lazy-loaded pages with separate layouts. The account menu lets signed-in staff switch between the two.
 - **Data:** TanStack Query handles reads. Writes go through RPCs or edge functions, and server error codes map to plain text in `friendlyError`.
 - **Security headers:** `public/_headers` sets the CSP, HSTS and frame denial. There are no inline scripts (`theme-init.js` is an external file).
 - **Design lab:** `/design-lab` is included only in dev, or when `VITE_DESIGN_LAB=true`. Production builds tree-shake it out.

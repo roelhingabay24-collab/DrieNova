@@ -76,6 +76,23 @@ describe('checking a code', () => {
   });
 });
 
+it('records invitation creation, code changes and deletion without storing the codes in the audit log', async () => {
+  const code = await createInvitation(db);
+  const changed = '012345ABCDEF';
+  const { rows } = await db.query<{ id: string }>(
+    'update public.invitations set code = $1 where code = $2 returning id', [changed, code],
+  );
+  await db.query('delete from public.invitations where id = $1', [rows[0]!.id]);
+  const log = await as(db, adminMfa(), (tx) => tx.query<{ action: string; changes: { code: string } }>(
+    "select action, changes from public.audit_logs where entity_type = 'invitations' and entity_id = $1 order by id", [rows[0]!.id],
+  ));
+  expect(log.rows.map(({ action, changes }) => [action, changes.code])).toEqual([
+    ['insert', '[redacted]'], ['update', '[redacted]'], ['delete', '[redacted]'],
+  ]);
+  expect(JSON.stringify(log.rows)).not.toContain(code);
+  expect(JSON.stringify(log.rows)).not.toContain(changed);
+});
+
 describe('requesting an invitation', () => {
   const request = (name: string, email: string) =>
     as(db, anon, (tx) => tx.query(`select public.request_invitation($1, $2, 'Two years on forex, want structure.')`, [name, email]));

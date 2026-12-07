@@ -1,4 +1,4 @@
-import { formatDate } from '@drienova/shared';
+import { formatDate, formatMinor } from '@drienova/shared';
 import { ArrowRight, BookOpen, CandlestickChart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -7,6 +7,7 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/comp
 import { useAuth } from '@/lib/auth';
 import { TradeRow, type TradeWithUpdates } from '@/features/trades/TradeList';
 import { useRecentTrades } from '@/features/trades/queries';
+import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { useLibrary, useMemberships, type LibraryCourse } from './queries';
 
 function Progress({ value, label }: { value: number; label: string }) {
@@ -82,6 +83,9 @@ export function DashboardPage() {
   const { displayName } = useAuth();
   const library = useLibrary();
   const trades = useRecentTrades(3);
+  const payments = useMemberOrders({ size: 1, pendingOnly: true });
+  const open = payments.data?.rows[0];
+  const payment = open && memberPaymentState(open);
   const today = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   return (
     <>
@@ -91,8 +95,8 @@ export function DashboardPage() {
         <p className="mt-1 text-sm text-muted">{today}</p>
       </div>
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-8">
-          <Panel id="continue" title="Continue learning">
+        <div className="contents min-w-0 lg:block lg:space-y-8">
+          <div className="order-1"><Panel id="continue" title="Continue learning">
             {library.isError ? <div className="p-4"><ErrorNotice error={library.error} onRetry={() => library.refetch()} /></div> :
              library.isPending ? <div className="p-4"><LoadingBlock label="Loading your courses" /></div> :
              library.data.length === 0 ? (
@@ -102,9 +106,9 @@ export function DashboardPage() {
                 </EmptyState>
               </div>
             ) : library.data.map((c, i) => <CourseRow key={c.id} c={c} index={i} />)}
-          </Panel>
+          </Panel></div>
 
-          <Panel id="recent" title="Latest journal entries"
+          <div className="order-3"><Panel id="recent" title="Latest journal entries"
             action={<Link to="/trades" className="nudge-arrow inline-flex min-h-8 items-center gap-1 text-[13px] text-muted hover:text-ink">Open journal <ArrowRight aria-hidden className="size-3.5" /></Link>}>
             {trades.isError ? <div className="p-4"><ErrorNotice error={trades.error} onRetry={() => trades.refetch()} /></div> :
              trades.isPending ? <div className="p-4"><LoadingBlock label="Loading journal entries" /></div> :
@@ -117,9 +121,20 @@ export function DashboardPage() {
                 <TradeRow trade={t} to={`/trades?post=${t.id}`} index={i} compact />
               </article>
             ))}
-          </Panel>
+          </Panel></div>
         </div>
-        <MembershipPanel />
+        <div className="order-2 space-y-6 lg:sticky lg:top-4 lg:self-start">
+          {(payments.isError || (open && payment)) && <Panel id="payment" title="Payment to follow up">
+            <div className="space-y-3 p-4">
+              {payments.isError ? <ErrorNotice error={payments.error} onRetry={() => void payments.refetch()} /> : open && payment && <>
+                <div className="flex flex-wrap items-center gap-2"><Badge tone={payment.tone}>{payment.label}</Badge><span className="text-sm tabular-nums">{formatMinor(open.total_minor)}</span></div>
+                <p className="text-sm">{open.order_items?.[0]?.title_snapshot ?? 'Order'}</p>
+                <ButtonLink size="sm" variant="secondary" to={`/checkout/${open.id}`}>{payment.action}</ButtonLink>
+              </>}
+            </div>
+          </Panel>}
+          <MembershipPanel />
+        </div>
       </div>
     </>
   );

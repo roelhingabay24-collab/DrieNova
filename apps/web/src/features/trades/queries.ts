@@ -1,4 +1,4 @@
-import type { TradePost, TradeUpdate } from '@drienova/shared';
+import type { TradeOutcome, TradePost, TradeUpdate } from '@drienova/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { callFunction, db, isConfigured } from '@/lib/supabase';
@@ -9,26 +9,30 @@ const PAGE = 10;
 const columns = 'id, instrument, direction, timeframe, entry_price, target_prices, stop_price, rationale, chart_path, status, published_at, expires_at, created_at, trade_updates(id, trade_id, kind, outcome, notes, created_at)';
 
 /** Member feed. RLS returns only posts inside their visibility window, and only to active members. */
-export function useTradeFeed() {
+export function useTradeFeed(filters: { instrument: string; since: string; outcome: TradeOutcome | '' }) {
   const { userId } = useAuth();
   return useInfiniteQuery({
-    queryKey: ['trade-feed', userId],
+    queryKey: ['trade-feed', userId, filters],
     enabled: isConfigured && Boolean(userId),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const { data, error } = await db()
+      let query = db()
         .from('trade_posts')
-        .select(columns)
+        .select(filters.outcome ? `${columns},matched_outcome:trade_updates!inner(id)` : columns)
         .not('published_at', 'is', null)
         .gt('expires_at', new Date().toISOString())
-        .order('published_at', { ascending: false })
-        .range(pageParam, pageParam + PAGE - 1);
+        .order('published_at', { ascending: false }).order('id')
+        .range(pageParam, pageParam + PAGE);
+      if (filters.instrument) query = query.ilike('instrument', `%${filters.instrument.replace(/[\\%_]/g, '\\$&')}%`);
+      if (filters.since) query = query.gte('published_at', `${filters.since}T00:00:00+08:00`);
+      if (filters.outcome) query = query.eq('matched_outcome.outcome', filters.outcome);
+      const { data, error } = await query;
       if (error) throw error;
       const rows = data as unknown as TradeWithUpdates[];
       rows.forEach((r) => r.trade_updates.sort((a, b) => a.created_at.localeCompare(b.created_at)));
-      return rows;
+      return { rows: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
     },
-    getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),
+    getNextPageParam: (last, all) => (last.hasMore ? all.length * PAGE : undefined),
   });
 }
 

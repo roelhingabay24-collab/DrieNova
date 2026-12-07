@@ -188,7 +188,10 @@ test.describe('member', () => {
   test('account lists orders with snapshot totals', async ({ page }, info) => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/account');
-    await expect(page.getByRole('cell', { name: '₱1,349.10' })).toBeVisible();
+    const order = page.getByRole('list', { name: 'Your orders' }).getByRole('listitem').filter({ hasText: 'Price Action 101' });
+    await expect(order.getByText('₱1,349.10', { exact: true })).toBeVisible();
+    await expect(order.getByText('Discount ₱149.90', { exact: true })).toBeVisible();
+    await expect(order.getByText('Paid', { exact: true })).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('account', info.project.name), fullPage: true });
   });
@@ -217,6 +220,7 @@ test.describe('admin', () => {
 
     await page.goto('/admin/trades');
     await expect(page.getByRole('heading', { name: 'Journal entries' })).toBeVisible();
+    await page.getByRole('button', { name: 'New entry' }).click();
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page.getByText(/ticker in capitals/)).toBeVisible();
     await still(page);

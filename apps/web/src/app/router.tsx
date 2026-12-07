@@ -2,14 +2,25 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { LoadingBlock } from '@/components/ui/misc';
 import { AdminLayout, MemberLayout, PublicLayout } from '@/layouts/Layouts';
-import { AdminLoginPage, ForgotPasswordPage, LoginPage, MfaPage, ResetPasswordPage, SignupPage } from '@/features/auth/AuthPages';
-import { CatalogPage, CourseDetailPage, NotFoundPage, PricingPage } from '@/features/catalog/CatalogPages';
-import { LegalPage } from '@/features/legal/LegalPage';
-import { RequestInvitationPage } from '@/features/invitations/RequestInvitationPage';
 import { LandingPage } from '@/features/catalog/LandingPage';
 import { RequireAdmin, RequireAuth } from './guards';
 
 // Route-level code splitting: visitors never download member or admin code.
+const auth = () => import('@/features/auth/AuthPages');
+const ActivateAccountPage = lazy(() => auth().then((m) => ({ default: m.ActivateAccountPage })));
+const LegacyAdminLogin = lazy(() => auth().then((m) => ({ default: m.LegacyAdminLogin })));
+const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
+const LoginPage = lazy(() => auth().then((m) => ({ default: m.LoginPage })));
+const MfaPage = lazy(() => auth().then((m) => ({ default: m.MfaPage })));
+const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
+const SignupPage = lazy(() => auth().then((m) => ({ default: m.SignupPage })));
+const catalog = () => import('@/features/catalog/CatalogPages');
+const CatalogPage = lazy(() => catalog().then((m) => ({ default: m.CatalogPage })));
+const CourseDetailPage = lazy(() => catalog().then((m) => ({ default: m.CourseDetailPage })));
+const NotFoundPage = lazy(() => catalog().then((m) => ({ default: m.NotFoundPage })));
+const PricingPage = lazy(() => catalog().then((m) => ({ default: m.PricingPage })));
+const LegalPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalPage })));
+const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
 const member = () => import('@/features/learning/MemberPages');
 const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
 const LearningPage = lazy(() => member().then((m) => ({ default: m.LearningPage })));
@@ -57,19 +68,20 @@ export const router = createBrowserRouter([
     element: <PublicLayout />,
     children: [
       { index: true, element: <LandingPage /> },
-      { path: 'courses', element: <CatalogPage /> },
-      { path: 'courses/:slug', element: <CourseDetailPage /> },
+      { path: 'courses', element: s(<CatalogPage />) },
+      { path: 'courses/:slug', element: s(<CourseDetailPage />) },
       { path: 'courses/:slug/lessons/:lessonId', element: s(<LessonPlayerPage />) },
-      { path: 'pricing', element: <PricingPage /> },
-      { path: 'legal/:doc', element: <LegalPage /> },
-      { path: 'apply', element: <RequestInvitationPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'admin/login', element: <AdminLoginPage /> },
-      { path: 'signup', element: <SignupPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <RequireAuth><ResetPasswordPage /></RequireAuth> },
-      { path: 'mfa', element: <RequireAuth><MfaPage /></RequireAuth> },
-      { path: '*', element: <NotFoundPage /> },
+      { path: 'pricing', element: s(<PricingPage />) },
+      { path: 'legal/:doc', element: s(<LegalPage />) },
+      { path: 'apply', element: s(<RequestInvitationPage />) },
+      { path: 'login', element: s(<LoginPage />) },
+      { path: 'admin/login', element: s(<LegacyAdminLogin />) },
+      { path: 'activate-account', element: s(<ActivateAccountPage />) },
+      { path: 'signup', element: s(<SignupPage />) },
+      { path: 'forgot-password', element: s(<ForgotPasswordPage />) },
+      { path: 'reset-password', element: <RequireAuth>{s(<ResetPasswordPage />)}</RequireAuth> },
+      { path: 'mfa', element: <RequireAuth>{s(<MfaPage />)}</RequireAuth> },
+      { path: '*', element: s(<NotFoundPage />) },
     ],
   },
   {

@@ -27,3 +27,7 @@ file_size_limit = "200MiB"
 # Anonymous visitors may request preview media; the anon key JWT satisfies verify_jwt.
 [functions.get-signed-media]
 verify_jwt = true
+
+# Recipients have a temporary credential, and Supabase validates their new account at activation.
+[functions.activate-account]
+verify_jwt = true

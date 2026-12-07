@@ -78,14 +78,14 @@ export function PageHeader({ eyebrow, title, children, actions }: { eyebrow?: st
   if (inApp) {
     return (
       <>
-        <header className="page-bar sticky top-0 z-20 flex min-h-12 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-sm sm:px-6">
+        <header className="page-bar sticky top-0 z-20 flex min-h-12 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 py-2 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-1.5 text-sm">
             {eyebrow && <><span className="hidden shrink-0 text-muted sm:inline">{eyebrow}</span><ChevronRight aria-hidden className="hidden size-3.5 shrink-0 text-muted sm:block" /></>}
-            <h1 className="truncate text-sm font-medium">{title}</h1>
+            <h1 className="text-base leading-tight font-semibold tracking-tight">{title}</h1>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
-        {children && <div className="page-sub border-b border-line px-4 py-2.5 text-sm text-muted sm:px-6">{children}</div>}
+        {children && <div className="page-sub border-b border-line px-4 py-2.5 text-sm leading-relaxed text-muted sm:px-6">{children}</div>}
       </>
     );
   }

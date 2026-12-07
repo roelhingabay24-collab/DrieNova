@@ -1,6 +1,6 @@
 import { formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoCategory } from '@drienova/shared';
 import { Bookmark, Check, Lock, PlayCircle, Search } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
@@ -59,11 +59,23 @@ export function VideoLibraryPage() {
   const progress = useVideoProgress();
   const { saved } = useBookmarks();
   const [params, setParams] = useSearchParams();
-  const filter = (params.get('filter') ?? 'all') as Filter;
-  const [q, setQ] = useState('');
+  const chosen = params.get('filter');
+  const filter = chosen === 'saved' || VIDEO_CATEGORIES.some((category) => category.value === chosen) ? chosen as Filter : 'all';
+  const q = params.get('q')?.slice(0, 100) ?? '';
   const query = useDeferredValue(q.trim().toLowerCase());
 
-  const setFilter = (f: Filter) => setParams(f === 'all' ? {} : { filter: f }, { replace: true });
+  function setFilter(next: Filter) {
+    const updated = new URLSearchParams(params);
+    if (next === 'all') updated.delete('filter');
+    else updated.set('filter', next);
+    setParams(updated);
+  }
+  function setQ(next: string) {
+    const updated = new URLSearchParams(params);
+    if (next) updated.set('q', next);
+    else updated.delete('q');
+    setParams(updated, { replace: true, preventScrollReset: true });
+  }
 
   const list = useMemo(() => (videos.data ?? []).filter((v) =>
     (filter === 'all' || (filter === 'saved' ? saved.has(v.id) : v.category === filter))
@@ -86,7 +98,7 @@ export function VideoLibraryPage() {
       </PageHeader>
 
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <nav aria-label="Video categories" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        <nav aria-label="Video categories" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:min-w-0 lg:flex-1 lg:flex-wrap lg:overflow-visible">
           {tabs.map((t) => (
             <button key={t.value} type="button" onClick={() => setFilter(t.value)} aria-pressed={filter === t.value}
               className={cn('min-h-8 shrink-0 cursor-pointer rounded-md px-2.5 text-[13px] transition-colors pointer-coarse:min-h-10',
@@ -95,10 +107,10 @@ export function VideoLibraryPage() {
             </button>
           ))}
         </nav>
-        <label className="relative block lg:w-64">
+        <label className="relative block lg:w-64 lg:shrink-0">
           <span className="sr-only">Search videos</span>
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" enterKeyHint="search"
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" maxLength={100} enterKeyHint="search"
             className="h-9 w-full rounded-md border border-line bg-surface pl-8 pr-3 text-sm outline-none placeholder:text-muted focus-visible:border-accent" />
         </label>
       </div>
@@ -116,6 +128,7 @@ export function VideoLibraryPage() {
           )}
           {list.length === 0 ? (
             <EmptyState icon={<PlayCircle className="size-7" />}
+              action={query ? <button type="button" onClick={() => setQ('')} className="min-h-10 text-sm font-semibold text-accent-text underline">Clear search</button> : undefined}
               title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : (videos.data?.length ?? 0) === 0 ? 'No videos yet' : 'No videos in this category yet'}>
               {query ? 'Try another word, or clear the search.' : filter === 'saved' ? 'Use Save on any video to keep it here.' : 'New videos appear here as soon as they are published.'}
             </EmptyState>
