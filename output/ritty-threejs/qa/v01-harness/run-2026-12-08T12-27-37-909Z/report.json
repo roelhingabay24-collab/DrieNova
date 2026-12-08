@@ -1,0 +1,698 @@
+{
+  "version": "v01-harness",
+  "created": "2026-12-08T12:27:37.916Z",
+  "project": "D:\\My projects\\AI Automation",
+  "checks": [
+    {
+      "name": "Timeline available",
+      "result": "passed",
+      "detail": "30 shots"
+    },
+    {
+      "name": "Finite still timestamps",
+      "result": "passed",
+      "detail": "[12.4,25.1,35.9]"
+    },
+    {
+      "name": "12p400-phone.png: size",
+      "result": "passed",
+      "detail": "390x694"
+    },
+    {
+      "name": "12p400-phone.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "12p400-phone.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"palm\",\"landmarks\":{\"head\":[0.6234217647096226,0.20414104715826414,0.9744839427330995],\"hand\":[0.2161720300391089,0.643082417552521,0.9731259275963462],\"pocket\":[0.4523674500729337,0.5834544819290011,0.9769075467958737],\"coin\":[0.17818664117579275,0.6761737290203311,0.9731436751730836]},\"draws\":197}"
+    },
+    {
+      "name": "12p400-phone.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":80.20401165569422,\"variance\":2445.1749121168086,\"hash\":1741967393}"
+    },
+    {
+      "name": "12p400-angle-left.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "12p400-angle-left.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "12p400-angle-left.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"palm\",\"landmarks\":{\"head\":[0.5822459855426987,0.20319693125760735,0.9748298158272181],\"hand\":[0.3054372321587819,0.6591538377904217,0.9722571131539335],\"pocket\":[0.3943249276763726,0.5879349623645818,0.9766708795053669],\"coin\":[0.27195671817941447,0.6958926640385114,0.9721432050041933]},\"draws\":166}"
+    },
+    {
+      "name": "12p400-angle-left.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":77.943709113002,\"variance\":2195.8842405396845,\"hash\":946980917}"
+    },
+    {
+      "name": "12p400-angle-right.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "12p400-angle-right.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "12p400-angle-right.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"palm\",\"landmarks\":{\"head\":[0.6509608952184706,0.20542101884833858,0.9740150302102595],\"hand\":[0.16931142867478088,0.6231784080283165,0.9742019302570047],\"pocket\":[0.5152001954924501,0.5825134930730498,0.976957251573327],\"coin\":[0.1327798389489223,0.6524669138884176,0.974346476506777]},\"draws\":232}"
+    },
+    {
+      "name": "12p400-angle-right.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":79.78934099635481,\"variance\":1956.9665973077117,\"hash\":3224840289}"
+    },
+    {
+      "name": "25p100-phone.png: size",
+      "result": "passed",
+      "detail": "390x694"
+    },
+    {
+      "name": "25p100-phone.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "25p100-phone.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"carry\",\"landmarks\":{\"shaft\":[-0.16454909267499873,0.6766723346364985,0.972878970787274],\"gear\":[0.05084681660762291,0.521819784290951,0.9718826626940609],\"counter\":[0.9079647524273771,0.29703712189140596,0.9679693463059652]},\"draws\":75}"
+    },
+    {
+      "name": "25p100-phone.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":79.89570065837675,\"variance\":3745.0706298654823,\"hash\":378642469}"
+    },
+    {
+      "name": "25p100-angle-left.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "25p100-angle-left.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "25p100-angle-left.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"carry\",\"landmarks\":{\"shaft\":[-0.18213798616986443,0.722872984250096,0.9704899742792517],\"gear\":[0.06250397371492478,0.5431983649719654,0.9702755532850891],\"counter\":[0.9625832874560893,0.28878705847620106,0.9696698637577728]},\"draws\":85}"
+    },
+    {
+      "name": "25p100-angle-left.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":72.31704884568586,\"variance\":3093.9988590269613,\"hash\":334988600}"
+    },
+    {
+      "name": "25p100-angle-right.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "25p100-angle-right.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "25p100-angle-right.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"carry\",\"landmarks\":{\"shaft\":[-0.07404334419597225,0.637496994005881,0.974904694510855],\"gear\":[0.09319606191049873,0.5022838449449017,0.9733512537293875],\"counter\":[0.7899659852768413,0.3039886259719764,0.966536490167728]},\"draws\":94}"
+    },
+    {
+      "name": "25p100-angle-right.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":89.71829730255263,\"variance\":3800.1794120191616,\"hash\":404111027}"
+    },
+    {
+      "name": "35p900-phone.png: size",
+      "result": "passed",
+      "detail": "390x694"
+    },
+    {
+      "name": "35p900-phone.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "35p900-phone.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"press\",\"landmarks\":{},\"draws\":332}"
+    },
+    {
+      "name": "35p900-phone.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":73.41896532553014,\"variance\":2728.263123208666,\"hash\":3218698922}"
+    },
+    {
+      "name": "35p900-angle-left.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "35p900-angle-left.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "35p900-angle-left.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"press\",\"landmarks\":{},\"draws\":307}"
+    },
+    {
+      "name": "35p900-angle-left.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":74.30864383961101,\"variance\":2620.856746600888,\"hash\":276343046}"
+    },
+    {
+      "name": "35p900-angle-right.png: size",
+      "result": "passed",
+      "detail": "540x960"
+    },
+    {
+      "name": "35p900-angle-right.png: viewport",
+      "result": "passed",
+      "detail": "No horizontal overflow"
+    },
+    {
+      "name": "35p900-angle-right.png: projected landmarks",
+      "result": "passed",
+      "detail": "{\"shot\":\"press\",\"landmarks\":{},\"draws\":366}"
+    },
+    {
+      "name": "35p900-angle-right.png: nonblank",
+      "result": "passed",
+      "detail": "{\"mean\":70.4717554313492,\"variance\":2286.502190157523,\"hash\":3270729105}"
+    },
+    {
+      "name": "Deterministic seek",
+      "result": "passed",
+      "detail": "1741967393 versus 1741967393"
+    },
+    {
+      "name": "Browser errors",
+      "result": "passed",
+      "detail": "None"
+    }
+  ],
+  "images": [
+    {
+      "name": "12p400-phone.png",
+      "time": 12.4,
+      "variant": "phone",
+      "width": 390,
+      "height": 694,
+      "angle": 0,
+      "captions": true,
+      "metrics": {
+        "mean": 80.20401165569422,
+        "variance": 2445.1749121168086,
+        "hash": 1741967393
+      },
+      "diagnostics": {
+        "shot": "palm",
+        "landmarks": {
+          "head": [
+            0.6234217647096226,
+            0.20414104715826414,
+            0.9744839427330995
+          ],
+          "hand": [
+            0.2161720300391089,
+            0.643082417552521,
+            0.9731259275963462
+          ],
+          "pocket": [
+            0.4523674500729337,
+            0.5834544819290011,
+            0.9769075467958737
+          ],
+          "coin": [
+            0.17818664117579275,
+            0.6761737290203311,
+            0.9731436751730836
+          ]
+        },
+        "draws": 197
+      }
+    },
+    {
+      "name": "12p400-angle-left.png",
+      "time": 12.4,
+      "variant": "angle-left",
+      "width": 540,
+      "height": 960,
+      "angle": -0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 77.943709113002,
+        "variance": 2195.8842405396845,
+        "hash": 946980917
+      },
+      "diagnostics": {
+        "shot": "palm",
+        "landmarks": {
+          "head": [
+            0.5822459855426987,
+            0.20319693125760735,
+            0.9748298158272181
+          ],
+          "hand": [
+            0.3054372321587819,
+            0.6591538377904217,
+            0.9722571131539335
+          ],
+          "pocket": [
+            0.3943249276763726,
+            0.5879349623645818,
+            0.9766708795053669
+          ],
+          "coin": [
+            0.27195671817941447,
+            0.6958926640385114,
+            0.9721432050041933
+          ]
+        },
+        "draws": 166
+      }
+    },
+    {
+      "name": "12p400-angle-right.png",
+      "time": 12.4,
+      "variant": "angle-right",
+      "width": 540,
+      "height": 960,
+      "angle": 0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 79.78934099635481,
+        "variance": 1956.9665973077117,
+        "hash": 3224840289
+      },
+      "diagnostics": {
+        "shot": "palm",
+        "landmarks": {
+          "head": [
+            0.6509608952184706,
+            0.20542101884833858,
+            0.9740150302102595
+          ],
+          "hand": [
+            0.16931142867478088,
+            0.6231784080283165,
+            0.9742019302570047
+          ],
+          "pocket": [
+            0.5152001954924501,
+            0.5825134930730498,
+            0.976957251573327
+          ],
+          "coin": [
+            0.1327798389489223,
+            0.6524669138884176,
+            0.974346476506777
+          ]
+        },
+        "draws": 232
+      }
+    },
+    {
+      "name": "25p100-phone.png",
+      "time": 25.1,
+      "variant": "phone",
+      "width": 390,
+      "height": 694,
+      "angle": 0,
+      "captions": true,
+      "metrics": {
+        "mean": 79.89570065837675,
+        "variance": 3745.0706298654823,
+        "hash": 378642469
+      },
+      "diagnostics": {
+        "shot": "carry",
+        "landmarks": {
+          "shaft": [
+            -0.16454909267499873,
+            0.6766723346364985,
+            0.972878970787274
+          ],
+          "gear": [
+            0.05084681660762291,
+            0.521819784290951,
+            0.9718826626940609
+          ],
+          "counter": [
+            0.9079647524273771,
+            0.29703712189140596,
+            0.9679693463059652
+          ]
+        },
+        "draws": 75
+      }
+    },
+    {
+      "name": "25p100-angle-left.png",
+      "time": 25.1,
+      "variant": "angle-left",
+      "width": 540,
+      "height": 960,
+      "angle": -0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 72.31704884568586,
+        "variance": 3093.9988590269613,
+        "hash": 334988600
+      },
+      "diagnostics": {
+        "shot": "carry",
+        "landmarks": {
+          "shaft": [
+            -0.18213798616986443,
+            0.722872984250096,
+            0.9704899742792517
+          ],
+          "gear": [
+            0.06250397371492478,
+            0.5431983649719654,
+            0.9702755532850891
+          ],
+          "counter": [
+            0.9625832874560893,
+            0.28878705847620106,
+            0.9696698637577728
+          ]
+        },
+        "draws": 85
+      }
+    },
+    {
+      "name": "25p100-angle-right.png",
+      "time": 25.1,
+      "variant": "angle-right",
+      "width": 540,
+      "height": 960,
+      "angle": 0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 89.71829730255263,
+        "variance": 3800.1794120191616,
+        "hash": 404111027
+      },
+      "diagnostics": {
+        "shot": "carry",
+        "landmarks": {
+          "shaft": [
+            -0.07404334419597225,
+            0.637496994005881,
+            0.974904694510855
+          ],
+          "gear": [
+            0.09319606191049873,
+            0.5022838449449017,
+            0.9733512537293875
+          ],
+          "counter": [
+            0.7899659852768413,
+            0.3039886259719764,
+            0.966536490167728
+          ]
+        },
+        "draws": 94
+      }
+    },
+    {
+      "name": "35p900-phone.png",
+      "time": 35.9,
+      "variant": "phone",
+      "width": 390,
+      "height": 694,
+      "angle": 0,
+      "captions": true,
+      "metrics": {
+        "mean": 73.41896532553014,
+        "variance": 2728.263123208666,
+        "hash": 3218698922
+      },
+      "diagnostics": {
+        "shot": "press",
+        "landmarks": {},
+        "draws": 332
+      }
+    },
+    {
+      "name": "35p900-angle-left.png",
+      "time": 35.9,
+      "variant": "angle-left",
+      "width": 540,
+      "height": 960,
+      "angle": -0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 74.30864383961101,
+        "variance": 2620.856746600888,
+        "hash": 276343046
+      },
+      "diagnostics": {
+        "shot": "press",
+        "landmarks": {},
+        "draws": 307
+      }
+    },
+    {
+      "name": "35p900-angle-right.png",
+      "time": 35.9,
+      "variant": "angle-right",
+      "width": 540,
+      "height": 960,
+      "angle": 0.35,
+      "captions": false,
+      "metrics": {
+        "mean": 70.4717554313492,
+        "variance": 2286.502190157523,
+        "hash": 3270729105
+      },
+      "diagnostics": {
+        "shot": "press",
+        "landmarks": {},
+        "draws": 366
+      }
+    }
+  ],
+  "clips": [],
+  "browserErrors": [],
+  "limitations": [
+    "Human inspection of screenshots and continuous motion is a separate approval gate."
+  ],
+  "sources": {
+    "art.mjs": "8412982475879ac8cc3ac21a19711c0b3235b12d610e9bb2a341edd23bbad642",
+    "characters.mjs": "b4e521a2a9f84dd66182eef4fb0f95f23fbd1a573317d9a68deebc7c5f4d1e44",
+    "film.mjs": "e945e92b28c3dee569bce04277d11daa57d013ef8a5c4e8e14127adcbde0b5b7",
+    "mechanisms.mjs": "406e89e182d80c2f67820dad61c5fdf6fcda0c167bfba0b352deba52052fd52a",
+    "motion.mjs": "a5340a4529649e1e6c5d70320998ded1313fa3914ebf13c79c153c63e9e33223",
+    "render.cjs": "9d2a212d004c5dab0f15388f7eac4309359d5f1316ebd29f4bc9fce62b9adaca",
+    "sets.mjs": "0b133fbddbe1893c132e1e47ee32add34fb40f887ff542bd10e7fafe400d71c2"
+  },
+  "meta": {
+    "shots": [
+      [
+        0,
+        1.2,
+        "crowd",
+        "A FULL SALOON.",
+        "DAYTON, OHIO"
+      ],
+      [
+        1.2,
+        2.1,
+        "coin",
+        "MISSING MONEY."
+      ],
+      [
+        2.1,
+        4.4,
+        "till",
+        "AN ALMOST EMPTY TILL."
+      ],
+      [
+        4.4,
+        5.3,
+        "dayton",
+        "DAYTON, OHIO"
+      ],
+      [
+        5.3,
+        8.7,
+        "boss",
+        "JAMES RITTY"
+      ],
+      [
+        8.7,
+        11.4,
+        "ledger",
+        "THE CASH CAME UP SHORT."
+      ],
+      [
+        11.4,
+        13.7,
+        "palm",
+        "STRAIGHT INTO HIS POCKET."
+      ],
+      [
+        13.7,
+        15.3,
+        "fired",
+        "RITTY FIRED THEM."
+      ],
+      [
+        15.3,
+        18.3,
+        "pocket",
+        "THE MONEY KEPT VANISHING."
+      ],
+      [
+        18.3,
+        21.6,
+        "deck",
+        "AN ATLANTIC VOYAGE",
+        "1878"
+      ],
+      [
+        21.6,
+        24.7,
+        "shaft",
+        "IT COUNTED EVERY TURN."
+      ],
+      [
+        24.7,
+        26.6,
+        "carry",
+        "NINE ROLLS OVER TO ZERO."
+      ],
+      [
+        26.6,
+        28.3,
+        "idea",
+        "WHAT IF IT COUNTED SALES?"
+      ],
+      [
+        28.3,
+        29.6,
+        "match",
+        "ONE SALE AT A TIME."
+      ],
+      [
+        29.6,
+        31.8,
+        "work",
+        "JAMES AND JOHN BUILT IT."
+      ],
+      [
+        31.8,
+        33.1,
+        "jam",
+        "THE FIRST ONE JAMMED."
+      ],
+      [
+        33.1,
+        34.3,
+        "smoke",
+        "SO DID THE SECOND."
+      ],
+      [
+        34.3,
+        35.4,
+        "cut",
+        "THE THIRD ONE WORKED."
+      ],
+      [
+        35.4,
+        37.3,
+        "press",
+        "PRESS A KEY."
+      ],
+      [
+        37.3,
+        39.1,
+        "cut",
+        "THE DIAL KEEPS THE TOTAL."
+      ],
+      [
+        39.1,
+        42.2,
+        "compare",
+        "CHECK THE DIAL AGAINST THE CASH."
+      ],
+      [
+        42.2,
+        44.8,
+        "short",
+        "THE NUMBERS WOULDN’T MATCH."
+      ],
+      [
+        44.8,
+        47,
+        "hero",
+        "THE INCORRUPTIBLE CASHIER"
+      ],
+      [
+        47,
+        49,
+        "workload",
+        "RUNNING BOTH WAS TOO MUCH."
+      ],
+      [
+        49,
+        49.6,
+        "paper",
+        "HE SOLD THE BUSINESS.",
+        "1881"
+      ],
+      [
+        49.6,
+        52.8,
+        "deal",
+        "HE SOLD THE BUSINESS."
+      ],
+      [
+        52.8,
+        55.5,
+        "bell",
+        "A BELL MADE IT AUDIBLE."
+      ],
+      [
+        55.5,
+        58.6,
+        "factory",
+        "NATIONAL CASH REGISTER",
+        "1884"
+      ],
+      [
+        58.6,
+        60.5,
+        "echo",
+        "THAT FAMILIAR DING."
+      ],
+      [
+        60.5,
+        63.2667,
+        "finale",
+        "IT STARTED IN A SALOON."
+      ]
+    ],
+    "seconds": 63.2667,
+    "fps": 30,
+    "revision": "172",
+    "renderer": "ANGLE (Intel, Intel(R) Graphics (0x0000A7AB) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "status": "passed"
+}

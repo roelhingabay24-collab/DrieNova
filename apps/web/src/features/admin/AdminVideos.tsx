@@ -1,15 +1,16 @@
 import { formatDate, formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoAccess, type VideoCategory } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlayCircle, Plus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { SelectField, TextArea, TextField } from '@/components/ui/field';
+import { FileUploadCard, ImageUploadCard } from '@/components/ui/image-upload';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { failedUploadMessage } from './uploadCleanup';
-import { VIDEO_COLUMNS } from '../videos/queries';
+import { thumbUrl, VIDEO_COLUMNS } from '../videos/queries';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
 const MAX_VIDEO = 200 * 1024 * 1024;
@@ -69,6 +70,7 @@ export function AdminVideosPage() {
   const [f, setF] = useState<Form>(empty);
   const [video, setVideo] = useState<{ file: File; duration: number } | null>(null);
   const [thumb, setThumb] = useState<File | null>(null);
+  const [thumbPreview, setThumbPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [fileErrors, setFileErrors] = useState<{ video?: string | null; thumb?: string | null }>({});
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -77,6 +79,16 @@ export function AdminVideosPage() {
   const [category, setCategory] = useState<VideoCategory | ''>('');
   const [durationPending, setDurationPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!thumb) {
+      setThumbPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(thumb);
+    setThumbPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [thumb]);
 
   const videos = useQuery({
     queryKey: ['admin-videos', category, page],
@@ -272,10 +284,41 @@ export function AdminVideosPage() {
                 </SelectField>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
-                <TextField label="Video file" type="file" accept="video/mp4,video/webm" disabled={durationPending || save.isPending} error={fileErrors.video ?? errors.video} onChange={(e) => void pickVideo(e.target.files?.[0])}
-                  hint={f.object_path ? 'A file is attached. Choose another to replace it.' : 'MP4 or WebM, up to 200 MB.'} />
-                <TextField label="Thumbnail" type="file" accept="image/png,image/jpeg,image/webp" error={fileErrors.thumb} onChange={(e) => pickThumb(e.target.files?.[0])}
-                  hint="Optional. 16:9 image up to 2 MB." />
+                <FileUploadCard
+                  label="Video file"
+                  emptyActionLabel="Upload video"
+                  accept="video/mp4,video/webm"
+                  file={video?.file ?? null}
+                  hasExisting={Boolean(f.object_path)}
+                  existingLabel="Current video file"
+                  meta={(video?.duration ?? f.duration) > 0 ? formatMinutes(video?.duration ?? f.duration) : null}
+                  busy={durationPending}
+                  busyLabel="Reading length…"
+                  disabled={save.isPending}
+                  error={fileErrors.video ?? errors.video}
+                  onFile={(file) => void pickVideo(file ?? undefined)}
+                  onRemove={() => {
+                    setVideo(null);
+                    setFileErrors((e) => ({ ...e, video: null }));
+                  }}
+                  hint={f.object_path && !video ? 'A file is attached. Choose another to replace it.' : 'MP4 or WebM, up to 200 MB.'}
+                />
+                <ImageUploadCard
+                  label="Thumbnail"
+                  emptyActionLabel="Upload thumbnail"
+                  accept="image/png,image/jpeg,image/webp"
+                  previewSrc={thumbPreview ?? thumbUrl(f.thumbnail_path)}
+                  file={thumb}
+                  disabled={save.isPending}
+                  error={fileErrors.thumb}
+                  onFile={(file) => pickThumb(file ?? undefined)}
+                  onRemove={() => {
+                    setThumb(null);
+                    setF((prev) => ({ ...prev, thumbnail_path: null }));
+                    setFileErrors((e) => ({ ...e, thumb: null }));
+                  }}
+                  hint="Optional. 16:9 image up to 2 MB."
+                />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectField label="Publish" value={f.publish} onChange={(e) => { setF({ ...f, publish: e.target.value as Form['publish'] }); setErrors((previous) => ({ ...previous, video: null })); }}>

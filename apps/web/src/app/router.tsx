@@ -54,6 +54,7 @@ const AdminInvitationsPage = lazy(() => import('@/features/admin/AdminInvitation
 const AdminAccountPage = lazy(() => import('@/features/admin/AdminAccountPage').then((m) => ({ default: m.AdminAccountPage })));
 const AdminPlansPage = lazy(() => payments().then((m) => ({ default: m.AdminPlansPage })));
 const BankTransferPage = lazy(() => import('@/features/payments/BankTransferPage').then((m) => ({ default: m.BankTransferPage })));
+const RiskCalculatorPage = lazy(() => import('@/features/tools/RiskCalculatorPage').then((m) => ({ default: m.RiskCalculatorPage })));
 
 const s = (node: ReactNode) => <Suspense fallback={<div className="p-6"><LoadingBlock /></div>}>{node}</Suspense>;
 
@@ -120,6 +121,7 @@ export const router = createBrowserRouter([
       { path: 'videos/:videoId', element: s(<VideoPlayerPage />) },
       { path: 'community', element: s(<CommunityPage />) },
       { path: 'membership', element: s(<MembershipPage />) },
+      { path: 'calculator', element: s(<RiskCalculatorPage />) },
       { path: 'account', element: s(<AccountPage />) },
       { path: 'checkout/:orderId', element: s(<BankTransferPage />) },
     ],

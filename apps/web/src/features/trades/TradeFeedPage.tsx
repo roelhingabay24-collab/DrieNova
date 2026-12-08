@@ -1,39 +1,154 @@
 import type { TradeOutcome } from '@drienova/shared';
-import { CandlestickChart, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { ChartLightbox } from '@/components/ui/chart-lightbox';
+import { useToast } from '@/components/ui/feedback';
 import { SelectField, TextField } from '@/components/ui/field';
-import { EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
 import { RiskNote } from '@/components/brand';
 import { useMemberships } from '@/features/learning/queries';
+import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/cn';
+import { summarizeJournal } from './analytics';
+import {
+  defaultPresetName, filtersMatch, filtersToSearchParams, loadJournalPresets,
+  MAX_JOURNAL_PRESETS, MAX_PRESET_NAME, phtDaysAgoIso, saveJournalPresets,
+  type JournalFilterPreset, type JournalFilterState,
+} from './presets';
 import { openSignedMedia, useTradeFeed } from './queries';
 import { TradeRow, useMediaQuery, type TradeWithUpdates } from './TradeList';
 import { TradeTicket } from './TradeTicket';
 
-function ChartDialog({ tradeId, onClose }: { tradeId: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
+function ChartDialog({ trade, onClose }: { trade: TradeWithUpdates; onClose: () => void }) {
+  const qc = useQueryClient();
+  const outcomeUpdate = [...trade.trade_updates].reverse().find((u) => Boolean(u.chart_path));
+  const cachedSetup = trade.chart_path
+    ? qc.getQueryData<{ url: string }>(['trade-chart-preview', trade.id])?.url ?? null
+    : null;
+  const [setupUrl, setSetupUrl] = useState<string | null>(cachedSetup);
+  const [afterUrl, setAfterUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(!cachedSetup && Boolean(trade.chart_path || outcomeUpdate));
   const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    ref.current?.showModal();
-    openSignedMedia('trade_chart', tradeId).then((r) => setUrl(r.url), (e: Error) => setError(e.message));
-  }, [tradeId]);
+    let cancelled = false;
+    const tasks: Promise<void>[] = [];
+    if (trade.chart_path && !cachedSetup) {
+      tasks.push(
+        openSignedMedia('trade_chart', trade.id).then(
+          (r) => { if (!cancelled) setSetupUrl(r.url); },
+          (e: Error) => { if (!cancelled) setError(e.message); },
+        ),
+      );
+    }
+    if (outcomeUpdate) {
+      tasks.push(
+        openSignedMedia('trade_update_chart', outcomeUpdate.id).then(
+          (r) => { if (!cancelled) setAfterUrl(r.url); },
+          (e: Error) => { if (!cancelled && !trade.chart_path) setError(e.message); },
+        ),
+      );
+    }
+    if (tasks.length) {
+      void Promise.all(tasks).finally(() => { if (!cancelled) setLoading(false); });
+    } else {
+      setLoading(false);
+    }
+    return () => { cancelled = true; };
+  }, [trade.id, trade.chart_path, outcomeUpdate?.id, cachedSetup]);
+
   return (
-    <dialog ref={ref} onClose={onClose} aria-label="Trade chart"
-      className="motion-pop m-auto w-[min(960px,94vw)] rounded-xl border border-line bg-surface p-0 text-ink backdrop:bg-black/60">
-      <div className="flex items-center justify-between border-b border-line px-4 py-2">
-        <p className="font-semibold">Chart</p>
-        <button type="button" onClick={() => ref.current?.close()} className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-surface-2" aria-label="Close chart">
-          <X aria-hidden className="size-5" />
-        </button>
+    <ChartLightbox
+      title={`${trade.instrument} chart`}
+      ariaLabel="Trade chart"
+      src={setupUrl}
+      alt={`Annotated setup chart for ${trade.instrument}`}
+      afterSrc={afterUrl}
+      afterAlt={`Outcome chart for ${trade.instrument}`}
+      loading={loading}
+      error={error}
+      onClose={onClose}
+    />
+  );
+}
+
+const OUTCOME_BAR: { key: TradeOutcome; label: string; bar: string; dot: string }[] = [
+  { key: 'target_hit', label: 'Target hit', bar: 'bg-long', dot: 'bg-long' },
+  { key: 'breakeven', label: 'Breakeven', bar: 'bg-accent', dot: 'bg-accent' },
+  { key: 'closed_manually', label: 'Closed manually', bar: 'bg-muted', dot: 'bg-muted' },
+  { key: 'invalidated', label: 'Invalidated', bar: 'bg-warn', dot: 'bg-warn' },
+  { key: 'stopped_out', label: 'Stopped out', bar: 'bg-short', dot: 'bg-short' },
+];
+
+function JournalStatsPanel({ trades }: { trades: TradeWithUpdates[] }) {
+  const stats = useMemo(() => summarizeJournal(trades), [trades]);
+  return (
+    <section aria-label="Journal educational review summary" className="page-bleed border-b border-line bg-surface-2/15 px-4 py-3.5 sm:px-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+          <p className="text-xs text-muted">Loaded entries</p>
+          <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
+            {stats.total} <span className="font-sans text-xs font-normal text-muted">({stats.open} open · {stats.closed} closed)</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+          <p className="text-xs text-muted">Avg planned R : R</p>
+          <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
+            {stats.avgPlannedRR !== null ? `${stats.avgPlannedRR.toFixed(1)} : 1` : '—'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+          <p className="text-xs text-muted">Recorded outcomes</p>
+          <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
+            {stats.outcomeTotal}
+            {stats.outcomeTotal > 0 && (
+              <span className="ml-1.5 font-sans text-xs font-normal text-long">
+                {stats.outcomes.target_hit} target hit
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+          <p className="text-xs text-muted">Most covered</p>
+          <p className="mt-0.5 truncate text-sm font-medium text-ink">
+            {stats.topInstruments.length > 0
+              ? stats.topInstruments.map((i) => `${i.instrument} (${i.count})`).join(' · ')
+              : '—'}
+          </p>
+        </div>
       </div>
-      <div className="p-4">
-        {error ? <Notice kind="error">{error}</Notice> : url ? <img src={url} alt="Annotated chart for this journal entry" decoding="async"
-          // Space is reserved before the signed image arrives, so the dialog does not jump.
-          className="aspect-[16/10] w-full rounded-lg bg-surface-2 object-contain" /> : <LoadingBlock label="Loading chart" />}
-      </div>
-    </dialog>
+
+      {stats.outcomeTotal > 0 && (
+        <div className="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2.5">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2" aria-label="Outcome distribution">
+            {OUTCOME_BAR.map(({ key, bar }) => {
+              const count = stats.outcomes[key];
+              if (!count) return null;
+              return <div key={key} className={bar} style={{ width: `${(count / stats.outcomeTotal) * 100}%` }} />;
+            })}
+          </div>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+            {OUTCOME_BAR.map(({ key, label, dot }) => {
+              const count = stats.outcomes[key];
+              if (!count) return null;
+              return (
+                <li key={key} className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className={cn('size-2 rounded-full', dot)} />
+                  <span>{label}</span>
+                  <span className="font-mono tabular text-ink">{count}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-muted">
+        Historical educational review of loaded entries. Past setups and outcomes say nothing about future results.
+      </p>
+    </section>
   );
 }
 
@@ -42,7 +157,15 @@ const outcomes: Record<TradeOutcome, string> = {
   closed_manually: 'Closed manually', invalidated: 'Invalidated',
 };
 
+const STATUS_CHIPS: { value: '' | 'open' | 'closed'; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'open', label: 'Open' },
+  { value: 'closed', label: 'Closed' },
+];
+
 export function TradeFeedPage() {
+  const { userId } = useAuth();
+  const toast = useToast();
   const membership = useMemberships();
   const [params, setParams] = useSearchParams();
   const instrument = params.get('instrument')?.slice(0, 30) ?? '';
@@ -50,16 +173,123 @@ export function TradeFeedPage() {
   const since = /^\d{4}-\d{2}-\d{2}$/.test(rawSince) && Number.isFinite(Date.parse(rawSince)) ? rawSince : '';
   const rawOutcome = params.get('outcome') ?? '';
   const outcome = Object.hasOwn(outcomes, rawOutcome) ? rawOutcome as TradeOutcome : '';
-  const filtered = Boolean(instrument || since || outcome);
+  const rawStatus = params.get('status') ?? '';
+  const statusFilter = rawStatus === 'open' || rawStatus === 'closed' ? rawStatus : '';
+  const filtered = Boolean(instrument || since || outcome || statusFilter);
   const feed = useTradeFeed({ instrument, since, outcome });
-  const [chartFor, setChartFor] = useState<string | null>(null);
+  const [chartFor, setChartFor] = useState<TradeWithUpdates | null>(null);
+  const [showStats, setShowStats] = useState(false);
+  const [presets, setPresets] = useState<JournalFilterPreset[]>(() => loadJournalPresets(userId));
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const sevenDaysAgo = useMemo(() => phtDaysAgoIso(7), []);
+  const currentFilters = useMemo<JournalFilterState>(
+    () => ({ instrument, outcome, since, status: statusFilter }),
+    [instrument, outcome, since, statusFilter],
+  );
+  const activePreset = useMemo(
+    () => presets.find((p) => filtersMatch(p.filters, currentFilters)) ?? null,
+    [presets, currentFilters],
+  );
+  const canSavePreset = filtered && !activePreset && presets.length < MAX_JOURNAL_PRESETS;
   const wide = useMediaQuery('(min-width: 1024px)');
-  const trades = (feed.data?.pages.flatMap((page) => page.rows) ?? []) as TradeWithUpdates[];
+
+  useEffect(() => {
+    setPresets(loadJournalPresets(userId));
+    setSavingPreset(false);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!filtered) setSavingPreset(false);
+  }, [filtered]);
+  const allTrades = useMemo(
+    () => (feed.data?.pages.flatMap((page) => page.rows) ?? []) as TradeWithUpdates[],
+    [feed.data],
+  );
+  const trades = useMemo(
+    () => (statusFilter ? allTrades.filter((t) => t.status === statusFilter) : allTrades),
+    [allTrades, statusFilter],
+  );
+  const statusCounts = useMemo(() => ({
+    '': allTrades.length,
+    open: allTrades.filter((t) => t.status === 'open').length,
+    closed: allTrades.filter((t) => t.status === 'closed').length,
+  }), [allTrades]);
   const active = membership.data && ['active', 'ending_soon'].includes(membership.data.summary.state);
   const selected = trades.find((t) => t.id === params.get('post')) ?? trades[0];
 
+  useEffect(() => {
+    if (trades.length < 2 || chartFor) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="combobox"]')) return;
+      const step = e.key === 'j' || e.key === 'ArrowDown' ? 1 : e.key === 'k' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      const current = selected ? trades.findIndex((t) => t.id === selected.id) : 0;
+      const nextIndex = Math.max(0, Math.min(trades.length - 1, current + step));
+      const nextTrade = trades[nextIndex];
+      if (!nextTrade || nextTrade.id === selected?.id) return;
+      e.preventDefault();
+      const next = new URLSearchParams(params);
+      next.set('post', nextTrade.id);
+      setParams(next, { replace: true });
+      document.querySelector<HTMLElement>(`[data-trade-id="${CSS.escape(nextTrade.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [trades, selected, chartFor, params, setParams]);
+
+  function setStatus(nextStatus: '' | 'open' | 'closed') {
+    const next = new URLSearchParams(params);
+    if (nextStatus) next.set('status', nextStatus);
+    else next.delete('status');
+    next.delete('post');
+    setParams(next);
+  }
+
+  function toggleLast7Days() {
+    const nextSince = since === sevenDaysAgo ? '' : sevenDaysAgo;
+    setParams(filtersToSearchParams({ ...currentFilters, since: nextSince }));
+  }
+
+  function openSavePreset() {
+    setPresetName(defaultPresetName(currentFilters, outcomes, sevenDaysAgo));
+    setSavingPreset(true);
+  }
+
+  function commitPreset(event: FormEvent) {
+    event.preventDefault();
+    const name = presetName.trim().slice(0, MAX_PRESET_NAME);
+    if (!name || !filtered) return;
+    const nextPreset: JournalFilterPreset = {
+      id: crypto.randomUUID(),
+      name,
+      filters: currentFilters,
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [nextPreset, ...presets.filter((p) => !filtersMatch(p.filters, currentFilters))].slice(0, MAX_JOURNAL_PRESETS);
+    setPresets(nextList);
+    saveJournalPresets(userId, nextList);
+    setSavingPreset(false);
+    setPresetName('');
+    toast.success('Filter preset saved', name);
+  }
+
+  function removePreset(preset: JournalFilterPreset) {
+    const nextList = presets.filter((p) => p.id !== preset.id);
+    setPresets(nextList);
+    saveJournalPresets(userId, nextList);
+    toast.info('Preset removed', preset.name);
+  }
+
+  function applyPreset(preset: JournalFilterPreset) {
+    setParams(filtersToSearchParams(preset.filters));
+  }
+
   const detail = (t: TradeWithUpdates) => (
-    <TradeTicket key={t.id} trade={t} updates={t.trade_updates} onViewChart={() => setChartFor(t.id)} />
+    <TradeTicket key={t.id} trade={t} updates={t.trade_updates} previewChart onViewChart={() => setChartFor(t)} />
   );
 
   return (
@@ -69,27 +299,184 @@ export function TradeFeedPage() {
         The mentor’s own trades and market observations, for learning. Each entry stays for 30 days; outcomes and corrections are
         added under the original, which is never edited. Not a recommendation to buy or sell.
       </PageHeader>
-      {(active || trades.length > 0 || filtered) && <form key={`${instrument}/${since}/${outcome}`} className="page-bleed grid grid-cols-2 items-end gap-3 border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
-        event.preventDefault();
-        const next = new URLSearchParams();
-        for (const [key, value] of new FormData(event.currentTarget)) {
-          const entry = String(value).trim();
-          if (entry) next.set(key, entry);
-        }
-        setParams(next);
-      }}>
-        <TextField label="Instrument" name="instrument" defaultValue={instrument} placeholder="e.g. BTCUSDT" maxLength={30} />
-        <SelectField label="Outcome" name="outcome" defaultValue={outcome}>
-          <option value="">Any outcome</option>
-          {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </SelectField>
-        <TextField label="Published since (PHT)" type="date" name="since" defaultValue={since} />
-        <div className="flex items-end gap-2"><Button variant="secondary" type="submit" className="w-full lg:w-auto">Filter</Button>{filtered && <Button variant="ghost" onClick={() => setParams({})}>Clear</Button>}</div>
-      </form>}
+      {(active || allTrades.length > 0 || filtered) && (
+        <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
+          <form key={`${instrument}/${since}/${outcome}`} className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
+            event.preventDefault();
+            const next = new URLSearchParams();
+            for (const [key, value] of new FormData(event.currentTarget)) {
+              const entry = String(value).trim();
+              if (entry) next.set(key, entry);
+            }
+            if (statusFilter) next.set('status', statusFilter);
+            setParams(next);
+          }}>
+            <TextField label="Instrument" name="instrument" defaultValue={instrument} placeholder="e.g. BTCUSDT" maxLength={30} />
+            <SelectField label="Outcome" name="outcome" defaultValue={outcome}>
+              <option value="">Any outcome</option>
+              {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </SelectField>
+            <TextField label="Published since (PHT)" type="date" name="since" defaultValue={since} />
+            <div className="flex items-end gap-2"><Button variant="secondary" type="submit" className="w-full lg:w-auto">Filter</Button>{filtered && <Button variant="ghost" onClick={() => setParams({})}>Clear</Button>}</div>
+          </form>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5">
+            <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
+              {STATUS_CHIPS.map((chip) => {
+                const pressed = statusFilter === chip.value;
+                return (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => setStatus(chip.value)}
+                    className={cn(
+                      'inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors pointer-coarse:min-h-9',
+                      pressed
+                        ? 'border-accent/40 bg-accent-soft text-accent-text'
+                        : 'border-line bg-surface text-muted hover:border-muted/50 hover:text-ink',
+                    )}
+                  >
+                    <span>{chip.label}</span>
+                    {allTrades.length > 0 && <span className="font-mono text-[11px] tabular opacity-80">{statusCounts[chip.value]}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <span aria-hidden className="mx-0.5 hidden h-4 w-px bg-line sm:inline-block" />
+            <button
+              type="button"
+              aria-pressed={since === sevenDaysAgo}
+              onClick={toggleLast7Days}
+              className={cn(
+                'inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors pointer-coarse:min-h-9',
+                since === sevenDaysAgo
+                  ? 'border-accent/40 bg-accent-soft text-accent-text'
+                  : 'border-line bg-surface text-muted hover:border-muted/50 hover:text-ink',
+              )}
+            >
+              <Calendar aria-hidden className="size-3" />
+              Last 7 days
+            </button>
+            {allTrades.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showStats}
+                onClick={() => setShowStats((v) => !v)}
+                className={cn(
+                  'inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors pointer-coarse:min-h-9',
+                  showStats
+                    ? 'border-accent/40 bg-accent-soft text-accent-text'
+                    : 'border-line bg-surface text-muted hover:border-muted/50 hover:text-ink',
+                )}
+              >
+                <BarChart3 aria-hidden className="size-3" />
+                Review stats
+              </button>
+            )}
+            {canSavePreset && !savingPreset && (
+              <button
+                type="button"
+                onClick={openSavePreset}
+                className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-line bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:border-accent/60 hover:text-accent-text pointer-coarse:min-h-9"
+              >
+                <BookmarkPlus aria-hidden className="size-3.5 text-accent-text" />
+                Save filter
+              </button>
+            )}
+            {savingPreset && (
+              <form onSubmit={commitPreset} className="inline-flex flex-wrap items-center gap-1.5">
+                <label htmlFor="journal-preset-name" className="sr-only">Preset name</label>
+                <input
+                  id="journal-preset-name"
+                  type="text"
+                  autoFocus
+                  maxLength={MAX_PRESET_NAME}
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setSavingPreset(false);
+                    }
+                  }}
+                  placeholder="Preset name"
+                  className="h-7 w-40 rounded-full border border-accent bg-surface px-3 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/35 pointer-coarse:h-9 pointer-coarse:text-base"
+                />
+                <button
+                  type="submit"
+                  disabled={!presetName.trim()}
+                  className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full bg-accent px-2.5 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50 pointer-coarse:min-h-9"
+                >
+                  <Check aria-hidden className="size-3" />
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavingPreset(false)}
+                  aria-label="Cancel saving preset"
+                  className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-ink pointer-coarse:size-9"
+                >
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              </form>
+            )}
+            {trades.length > 1 && (
+              <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted lg:inline-flex">
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">J</kbd>
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">K</kbd>
+                <span>step rows</span>
+              </span>
+            )}
+          </div>
+          {presets.length > 0 && (
+            <div role="region" aria-label="Saved filter presets" className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 pr-1 text-[11px] font-medium text-muted">
+                <Bookmark aria-hidden className="size-3" />
+                Saved
+              </span>
+              {presets.map((preset) => {
+                const activeChip = activePreset?.id === preset.id;
+                return (
+                  <span
+                    key={preset.id}
+                    className={cn(
+                      'inline-flex items-center overflow-hidden rounded-full border text-xs transition-colors',
+                      activeChip
+                        ? 'border-accent/40 bg-accent-soft text-accent-text'
+                        : 'border-line bg-surface text-ink hover:border-muted/50',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={activeChip}
+                      onClick={() => applyPreset(preset)}
+                      className="inline-flex min-h-7 cursor-pointer items-center pl-2.5 pr-1.5 font-medium pointer-coarse:min-h-9"
+                    >
+                      {preset.name}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove preset ${preset.name}`}
+                      onClick={() => removePreset(preset)}
+                      className={cn(
+                        'inline-flex min-h-7 cursor-pointer items-center px-1.5 transition-colors pointer-coarse:min-h-9',
+                        activeChip ? 'text-accent-text/75 hover:text-accent-text' : 'text-muted hover:text-short',
+                      )}
+                    >
+                      <X aria-hidden className="size-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+      {showStats && trades.length > 0 && <JournalStatsPanel trades={trades} />}
       {feed.isError ? <ErrorNotice error={feed.error} onRetry={() => feed.refetch()} /> :
        feed.isPending ? <LoadingBlock label="Loading journal entries" /> :
        trades.length === 0 ? (
-        filtered && active ? (
+        filtered && (active || allTrades.length > 0) ? (
           <EmptyState icon={<CandlestickChart />} title="No matching journal entries" action={<Button variant="secondary" onClick={() => setParams({})}>Clear filters</Button>} />
         ) : active ? (
           <EmptyState icon={<CandlestickChart />} title="No journal entries right now">New entries appear here as soon as they are published.</EmptyState>
@@ -103,7 +490,7 @@ export function TradeFeedPage() {
           <div className="min-w-0">
             <ul aria-label="Journal entries" className="divide-y divide-line border-b border-line">
               {trades.map((t, i) => (
-                <li key={t.id}>
+                <li key={t.id} data-trade-id={t.id}>
                   <TradeRow trade={t} to={`?${new URLSearchParams({ ...Object.fromEntries(params), post: t.id })}`} selected={t.id === selected?.id} index={i} />
                   {!wide && t.id === selected?.id && <div className="px-4 pb-4 pt-2 sm:px-6">{detail(t)}</div>}
                 </li>
@@ -121,7 +508,7 @@ export function TradeFeedPage() {
           )}
         </div>
       )}
-      {chartFor && <ChartDialog tradeId={chartFor} onClose={() => setChartFor(null)} />}
+      {chartFor && <ChartDialog trade={chartFor} onClose={() => setChartFor(null)} />}
     </>
   );
 }

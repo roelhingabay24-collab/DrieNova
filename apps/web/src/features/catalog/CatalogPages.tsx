@@ -1,5 +1,5 @@
 import { formatPrice } from '@drienova/shared';
-import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
+import { Award, BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useContext, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { useCheckout } from '@/features/checkout/useCheckout';
+import { CertificateDialog } from '@/features/learning/CertificateDialog';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { RiskNote } from '@/components/brand';
 import { CourseCard } from './CourseCard';
@@ -73,11 +74,12 @@ function PromoField({ value, onChange }: { value: string; onChange: (v: string) 
 export function CourseDetailPage() {
   const inApp = useContext(AppShellContext);
   const { slug } = useParams();
-  const { userId } = useAuth();
+  const { userId, displayName, email } = useAuth();
   const course = useCourse(slug);
   const access = useCourseAccess(course.data?.id, userId);
   const checkout = useCheckout();
   const [promo, setPromo] = useState('');
+  const [certOpen, setCertOpen] = useState(false);
   // Disclosed before purchase: a course included in a membership is only open while the membership lasts.
   const inPlans = useQuery({
     queryKey: ['course-plans', course.data?.id],
@@ -139,6 +141,11 @@ export function CourseDetailPage() {
               <ButtonLink to={`/courses/${c.slug}/lessons/${nextLesson.id}`} className="mt-4 w-full" size="lg">
                 {doneCount > 0 && doneCount < lessons.length ? 'Resume learning' : doneCount === lessons.length && lessons.length > 0 ? 'Review course' : 'Start learning'}
               </ButtonLink>
+            )}
+            {userId && lessons.length > 0 && doneCount === lessons.length && (
+              <Button type="button" variant="secondary" size="md" className="mt-2.5 w-full" onClick={() => setCertOpen(true)}>
+                <Award aria-hidden className="size-4 text-accent-text" /> View certificate
+              </Button>
             )}
           </>
         ) : (
@@ -241,6 +248,16 @@ export function CourseDetailPage() {
           {curriculumBody}
           <aside className="lg:sticky lg:top-16 lg:self-start">{buyBox}</aside>
         </div>
+        {certOpen && userId && (
+          <CertificateDialog
+            recipientName={displayName ?? email ?? 'Member'}
+            courseTitle={c.title}
+            courseSlug={c.slug}
+            userId={userId}
+            courseId={c.id}
+            onClose={() => setCertOpen(false)}
+          />
+        )}
       </>
     );
   }

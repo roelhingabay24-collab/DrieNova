@@ -82,6 +82,20 @@ it('counts real queue states and makes manual refunds and journal outcomes atomi
     expect(await failure(as(db, staff, (tx) => tx.query(record, [trade!.id, 'Other outcome'])))).toMatch(/trade_outcome_requires_open_trade/);
     expect((await db.query('select status from public.trade_posts where id = $1', [trade!.id])).rows).toEqual([{ status: 'closed' }]);
     expect((await db.query('select notes from public.trade_updates where trade_id = $1', [trade!.id])).rows).toEqual([{ notes: 'Target reached' }]);
+
+    // Outcome chart attachment & authorize_media('trade_update_chart', ...) RLS enforcement.
+    const { rows: [trade2] } = await as(db, staff, (tx) => tx.query<{ id: string }>(
+      "insert into public.trade_posts (instrument, direction, rationale, status, created_by) values ('ETHUSDT', 'short', 'Comparison fixture', 'open', $1) returning id",
+      [uid],
+    ));
+    const { rows: [withChart] } = await as(db, staff, (tx) => tx.query<{ id: string }>(
+      "select public.admin_record_trade_outcome($1, 'stopped_out', 'Stopped at high', 'trades/updates/eth-after.png') as id",
+      [trade2!.id],
+    ));
+    expect((await as(db, person, (tx) => tx.query("select bucket, object_path from public.authorize_media('trade_update_chart', $1)", [withChart!.id]))).rows).toEqual([
+      { bucket: 'trade-charts', object_path: 'trades/updates/eth-after.png' },
+    ]);
+    expect((await as(db, { role: 'anon' }, (tx) => tx.query("select * from public.authorize_media('trade_update_chart', $1)", [withChart!.id]))).rows).toEqual([]);
   } finally {
     await db.close();
   }

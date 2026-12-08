@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, Calculator, CalendarClock, CandlestickChart, ChevronDown, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
   Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -137,6 +137,7 @@ const memberNav: NavItem[] = [
 ];
 
 const personalNav: NavItem[] = [
+  { to: '/calculator', label: 'Risk Calculator', icon: Calculator },
   { to: '/membership', label: 'Membership', icon: BadgeCheck },
   { to: '/account', label: 'Account', icon: UserRound },
 ];
@@ -226,6 +227,11 @@ function AccountMenu({ name, email, inAdmin }: { name: string; email: string | n
         <Link className={linkStyle} to={inAdmin ? '/admin/account' : '/account'} onClick={() => setOpen(false)}>
           <UserRound aria-hidden className="size-4 text-muted" />Account settings
         </Link>
+        {!inAdmin && (
+          <Link className={linkStyle} to="/calculator" onClick={() => setOpen(false)}>
+            <Calculator aria-hidden className="size-4 text-muted" />Risk calculator
+          </Link>
+        )}
       </div>}
     </div>
   );

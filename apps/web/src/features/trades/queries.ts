@@ -6,7 +6,7 @@ import { callFunction, db, isConfigured } from '@/lib/supabase';
 export type TradeWithUpdates = TradePost & { trade_updates: TradeUpdate[] };
 
 const PAGE = 10;
-const columns = 'id, instrument, direction, timeframe, entry_price, target_prices, stop_price, rationale, chart_path, status, published_at, expires_at, created_at, trade_updates(id, trade_id, kind, outcome, notes, created_at)';
+const columns = 'id, instrument, direction, timeframe, entry_price, target_prices, stop_price, rationale, chart_path, status, published_at, expires_at, created_at, trade_updates(id, trade_id, kind, outcome, notes, chart_path, created_at)';
 
 /** Member feed. RLS returns only posts inside their visibility window, and only to active members. */
 export function useTradeFeed(filters: { instrument: string; since: string; outcome: TradeOutcome | '' }) {
@@ -53,6 +53,6 @@ export function useRecentTrades(limit = 3) {
   });
 }
 
-export async function openSignedMedia(kind: 'lesson' | 'trade_chart' | 'video', id: string) {
+export async function openSignedMedia(kind: 'lesson' | 'trade_chart' | 'trade_update_chart' | 'video', id: string) {
   return callFunction<{ url: string; mediaType: string; expiresIn: number }>('get-signed-media', { kind, id });
 }

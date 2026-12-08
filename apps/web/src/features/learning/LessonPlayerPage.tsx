@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronLeft, Lock, PlayCircle } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Award, CheckCircle2, ChevronLeft, Clock, Lock, NotebookPen, Play, PlayCircle, Trash2 } from 'lucide-react';
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
 import { AppShellContext, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
@@ -11,7 +11,13 @@ import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { useCourse, useCourseAccess } from '@/features/catalog/queries';
 import { openSignedMedia } from '@/features/trades/queries';
+import { CertificateDialog } from './CertificateDialog';
+import {
+  formatTimestamp, loadLessonNotes, loadPlaybackSpeed, MAX_LESSON_NOTES, MAX_NOTE_LENGTH, saveLessonNotes,
+  type LessonNote, type PlaybackSpeed,
+} from './lessonNotes';
 import { answers, useLessonPractice, type Answer, type Practice } from './lessonPractice';
+import { useVideoShortcuts, VideoControlsBar } from './VideoControlsBar';
 
 const SAVE_EVERY_SECONDS = 15;
 
@@ -46,10 +52,132 @@ function KnowledgeCheck({ practice }: { practice: Practice }) {
   );
 }
 
+function LessonNotesCard({
+  userId,
+  lessonId,
+  currentTime,
+  onSeek,
+}: {
+  userId: string | null;
+  lessonId: string;
+  currentTime: number;
+  onSeek: (seconds: number) => void;
+}) {
+  const toast = useToast();
+  const [notes, setNotes] = useState<LessonNote[]>(() => loadLessonNotes(userId, lessonId));
+  const [draft, setDraft] = useState('');
+  const [pinnedSecond, setPinnedSecond] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNotes(loadLessonNotes(userId, lessonId));
+    setDraft('');
+    setPinnedSecond(null);
+  }, [userId, lessonId]);
+
+  const activeSecond = pinnedSecond ?? Math.floor(currentTime);
+
+  function addNote(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim().slice(0, MAX_NOTE_LENGTH);
+    if (!text) return;
+    const entry: LessonNote = {
+      id: crypto.randomUUID(),
+      seconds: Math.max(0, Math.floor(activeSecond)),
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [...notes, entry].sort((a, b) => a.seconds - b.seconds || a.createdAt.localeCompare(b.createdAt)).slice(0, MAX_LESSON_NOTES);
+    setNotes(next);
+    saveLessonNotes(userId, lessonId, next);
+    setDraft('');
+    setPinnedSecond(null);
+    toast.success('Note saved', `Pinned at ${formatTimestamp(entry.seconds)}`);
+  }
+
+  function removeNote(id: string) {
+    const next = notes.filter((n) => n.id !== id);
+    setNotes(next);
+    saveLessonNotes(userId, lessonId, next);
+    toast.info('Note removed');
+  }
+
+  return (
+    <Card className="mt-6 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="inline-flex items-center gap-2 font-semibold">
+          <NotebookPen aria-hidden className="size-4 text-accent-text" />
+          Timestamped notes
+        </h2>
+        <span className="font-mono text-xs tabular text-muted">
+          {notes.length} {notes.length === 1 ? 'note' : 'notes'} · Private on this device
+        </span>
+      </div>
+
+      <form onSubmit={addNote} className="mt-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/60 px-2.5 py-0.5 font-mono text-[11px] tabular text-ink">
+            <Clock aria-hidden className="size-3 text-accent-text" />
+            Pin at {formatTimestamp(activeSecond)}
+          </span>
+          {pinnedSecond !== null && (
+            <button type="button" onClick={() => setPinnedSecond(null)} className="cursor-pointer text-xs text-accent-text hover:underline">
+              Sync to current time
+            </button>
+          )}
+        </div>
+        <label htmlFor="lesson-note-input" className="sr-only">Lesson note</label>
+        <textarea
+          id="lesson-note-input"
+          rows={2}
+          maxLength={MAX_NOTE_LENGTH}
+          value={draft}
+          onFocus={() => { if (pinnedSecond === null) setPinnedSecond(Math.floor(currentTime)); }}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Jot a takeaway, chart rule, or question at this timestamp…"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/35 sm:text-sm"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs tabular text-muted">{draft.trim().length}/{MAX_NOTE_LENGTH}</span>
+          <Button type="submit" size="sm" variant="secondary" disabled={!draft.trim() || notes.length >= MAX_LESSON_NOTES}>
+            Add note at {formatTimestamp(activeSecond)}
+          </Button>
+        </div>
+      </form>
+
+      {notes.length > 0 && (
+        <ol aria-label="Saved timestamped notes" className="mt-4 divide-y divide-line border-t border-line">
+          {notes.map((note) => (
+            <li key={note.id} className="flex items-start gap-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => onSeek(note.seconds)}
+                className="mt-0.5 inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-accent/35 bg-accent-soft px-2 font-mono text-xs font-medium tabular text-accent-text transition-colors hover:border-accent pointer-coarse:min-h-9"
+              >
+                <Play aria-hidden className="size-3 fill-current" />
+                {formatTimestamp(note.seconds)}
+              </button>
+              <p className="min-w-0 flex-1 whitespace-pre-line break-words text-sm leading-relaxed text-ink">{note.text}</p>
+              <button
+                type="button"
+                aria-label={`Delete note at ${formatTimestamp(note.seconds)}`}
+                onClick={() => removeNote(note.id)}
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-short-soft/60 hover:text-short pointer-coarse:size-9"
+              >
+                <Trash2 aria-hidden className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
 export function LessonPlayerPage() {
   const inApp = useContext(AppShellContext);
+  const navigate = useNavigate();
   const { slug, lessonId } = useParams();
-  const { userId } = useAuth();
+  const { userId, displayName, email } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const course = useCourse(slug);
@@ -58,6 +186,10 @@ export function LessonPlayerPage() {
   const lastSaved = useRef(0);
   const [savedLesson, setSavedLesson] = useState<string | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(() => loadPlaybackSpeed());
+  const [currentTime, setCurrentTime] = useState(0);
+  const [upNextCountdown, setUpNextCountdown] = useState<number | null>(null);
+  const [certOpen, setCertOpen] = useState(false);
 
   const lessons = course.data?.chapters.flatMap((c) => c.lessons) ?? [];
   const index = lessons.findIndex((l) => l.id === lessonId);
@@ -90,7 +222,38 @@ export function LessonPlayerPage() {
     },
   });
   const completed = Boolean(lessonId && (savedLesson === lessonId || progress.data?.get(lessonId)?.completed));
-  useEffect(() => { lastSaved.current = 0; setProgressError(null); }, [lessonId]);
+  const courseCompleted = Boolean(
+    userId && canWatch && lessons.length > 0
+    && lessons.every((l) => l.id === savedLesson || progress.data?.get(l.id)?.completed),
+  );
+  useVideoShortcuts(videoRef, speed, setSpeed, canWatch);
+
+  useEffect(() => {
+    lastSaved.current = 0;
+    setProgressError(null);
+    setCurrentTime(0);
+    setUpNextCountdown(null);
+  }, [lessonId]);
+
+  useEffect(() => {
+    if (upNextCountdown === null || !nextLesson || !canWatchNext) return;
+    if (upNextCountdown <= 0) {
+      setUpNextCountdown(null);
+      navigate(`/courses/${slug}/lessons/${nextLesson.id}`);
+      return;
+    }
+    const timer = window.setTimeout(() => setUpNextCountdown((s) => (s !== null ? s - 1 : null)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [upNextCountdown, nextLesson, canWatchNext, navigate, slug]);
+
+  function seekTo(seconds: number) {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    setCurrentTime(seconds);
+    void el.play().catch(() => {});
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 
   const save = useCallback(async (position: number, complete = false) => {
     if (!userId || !lessonId) return;
@@ -124,7 +287,7 @@ export function LessonPlayerPage() {
             <ChevronLeft aria-hidden className="size-4" /> {course.data.title}
           </Link>
         )}
-        <div className="aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
+        <div className="relative aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
           {!canWatch && access.isError ? <div className="grid h-full place-items-center p-4"><ErrorNotice error={access.error} onRetry={() => void access.refetch()} /></div> :
           !canWatch && userId && access.isPending ? <div className="grid h-full place-items-center p-6"><LoadingBlock label="Checking course access" /></div> : !canWatch ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink">
@@ -145,11 +308,16 @@ export function LessonPlayerPage() {
               controlsList="nodownload"
               className="size-full bg-black"
               onLoadedMetadata={(e) => {
+                e.currentTarget.playbackRate = speed;
                 const start = progress.data?.get(lesson.id)?.seconds ?? 0;
-                if (start > 5 && start < e.currentTarget.duration - 5) e.currentTarget.currentTime = start;
+                if (start > 5 && start < e.currentTarget.duration - 5) {
+                  e.currentTarget.currentTime = start;
+                  setCurrentTime(start);
+                }
               }}
               onTimeUpdate={(e) => {
                 const t = e.currentTarget.currentTime;
+                setCurrentTime(t);
                 if (userId && Math.abs(t - lastSaved.current) >= SAVE_EVERY_SECONDS) {
                   lastSaved.current = t;
                   void save(t);
@@ -158,12 +326,16 @@ export function LessonPlayerPage() {
               // Pausing is the usual "leave for now" moment: save the exact position, not the last 15s mark.
               onPause={(e) => {
                 const t = e.currentTarget.currentTime;
+                setCurrentTime(t);
                 if (userId && !e.currentTarget.ended && Math.abs(t - lastSaved.current) >= 1) {
                   lastSaved.current = t;
                   void save(t);
                 }
               }}
-              onEnded={(e) => void save(e.currentTarget.duration, true)}
+              onEnded={(e) => {
+                void save(e.currentTarget.duration, true);
+                if (nextLesson && canWatchNext) setUpNextCountdown(5);
+              }}
               // A signed link expired mid-session: fetch a fresh one and resume.
               onError={() => void media.refetch()}
             >
@@ -172,7 +344,22 @@ export function LessonPlayerPage() {
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-muted" role="status">Preparing video…</div>
           )}
+          {upNextCountdown !== null && nextLesson && canWatchNext && (
+            <div role="status" className="motion-pop absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center text-white backdrop-blur-xs">
+              <p className="font-mono text-xs uppercase tracking-wider text-white/75">Up next in {upNextCountdown}s</p>
+              <p className="max-w-md text-lg font-semibold">{nextLesson.title}</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button size="sm" onClick={() => { setUpNextCountdown(null); navigate(`/courses/${slug}/lessons/${nextLesson.id}`); }}>
+                  Play now
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setUpNextCountdown(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
+        {canWatch && media.data && <VideoControlsBar videoRef={videoRef} speed={speed} onSpeed={setSpeed} />}
         <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
           <div>
             {inApp
@@ -186,6 +373,11 @@ export function LessonPlayerPage() {
               <Button variant="secondary" onClick={() => void save(videoRef.current?.currentTime ?? 0, true)}>Mark complete</Button>
             )}
             {completed && <p className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-long"><CheckCircle2 aria-hidden className="size-5" /> Completed</p>}
+            {courseCompleted && (
+              <Button variant="secondary" size="sm" onClick={() => setCertOpen(true)}>
+                <Award aria-hidden className="size-4 text-accent-text" /> Certificate
+              </Button>
+            )}
             {nextLesson && canWatchNext && <ButtonLink to={`/courses/${slug}/lessons/${nextLesson.id}`}>Next lesson</ButtonLink>}
             {nextLesson && !canWatchNext && canWatch && <ButtonLink to={`/courses/${slug}`}>See course access</ButtonLink>}
           </div>
@@ -193,6 +385,9 @@ export function LessonPlayerPage() {
         {progressError && <Notice kind="error" className="mt-4">{progressError}</Notice>}
         {canWatch && check.data && <KnowledgeCheck key={lesson.id} practice={check.data} />}
         {canWatch && check.isError && <div className="mt-4"><ErrorNotice error={check.error} onRetry={() => void check.refetch()} /></div>}
+        {canWatch && userId && (
+          <LessonNotesCard userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
+        )}
         {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Create an account to save your progress.</Notice>}
       </div>
 
@@ -237,6 +432,16 @@ export function LessonPlayerPage() {
         <PageHeader eyebrow={course.data.title} title={lesson.title}
           actions={<ButtonLink to={`/courses/${slug}`} variant="ghost" size="sm"><ChevronLeft aria-hidden className="size-4" />Course home</ButtonLink>} />
         <div className="pb-8">{body}</div>
+        {certOpen && userId && (
+          <CertificateDialog
+            recipientName={displayName ?? email ?? 'Member'}
+            courseTitle={course.data.title}
+            courseSlug={course.data.slug}
+            userId={userId}
+            courseId={course.data.id}
+            onClose={() => setCertOpen(false)}
+          />
+        )}
       </>
     );
   }

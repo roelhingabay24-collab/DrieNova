@@ -1,0 +1,91 @@
+import { expect, test } from '@playwright/test';
+import { fixtureSession, mockSupabase } from './fixtures';
+
+const username = 'member-one';
+const email = `${username}@accounts.drienova.invalid`;
+const temporary = 'Aa1!0123456789abcdef0123456789abcdef';
+const permanent = 'new-member-password';
+
+test('staff prepare a username and the recipient must change the temporary password at sign-in', async ({ page, browser }, info) => {
+  const viewport = info.project.name === 'mobile' ? { width: 390, height: 844 } : { width: 1366, height: 900 };
+  const shot = (name: string) => `output/username-account-setup/${name}-${info.project.name}.png`;
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockSupabase(page, { signedIn: true, admin: true, aal: 'aal2' });
+  await page.route('**/rest/v1/rpc/admin_prepare_username_account', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ p_username: 'Member-One' });
+    return route.fulfill({ json: { setup_id: 'fixture-user', email, display_name: username, role: 'member', expires_at: '2099-01-01T00:00:00Z', temporary_password: temporary } });
+  });
+
+  const recipient = await browser.newPage({ viewport, isMobile: info.project.name === 'mobile', hasTouch: info.project.name === 'mobile' });
+  try {
+    await recipient.emulateMedia({ reducedMotion: 'reduce' });
+    const errors: string[] = [];
+    recipient.on('pageerror', (error) => errors.push(error.message));
+    await mockSupabase(recipient, { member: true });
+    let checks = 0;
+    let changes = 0;
+    let signIns = 0;
+    await recipient.route('**/functions/v1/activate-account', (route) => {
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({ login_email: email, current_password: temporary });
+      if (body.check_only) {
+        checks++;
+        return route.fulfill({ json: { ready: true } });
+      }
+      expect(body).toMatchObject({ new_password: permanent, confirm_password: permanent });
+      changes++;
+      return route.fulfill({ json: { email } });
+    });
+    await recipient.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => {
+      signIns++;
+      expect(changes).toBe(1);
+      expect(route.request().postDataJSON()).toMatchObject({ email, password: permanent });
+      const session = fixtureSession({ member: true });
+      return route.fulfill({ json: { ...session, user: { ...session.user, email } } });
+    });
+
+    await recipient.goto('/login');
+    await expect(recipient.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await recipient.screenshot({ path: shot('login'), scale: 'css' });
+    await page.goto('/admin/invitations');
+    await page.getByRole('button', { name: 'Set up account' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Set up an account' });
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: shot('setup'), scale: 'css', animations: 'disabled' });
+    await expect(dialog.getByLabel(/^Username/)).toBeVisible({ timeout: 3000 });
+    await dialog.getByLabel(/^Username/).fill('Member-One');
+    await dialog.getByRole('button', { name: 'Generate temporary password' }).click();
+    await expect(page.getByText(temporary, { exact: true })).toBeVisible();
+    await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Done' }).click();
+
+    await recipient.getByLabel(/^Email or username/).fill('Member-One');
+    await recipient.locator('input[autocomplete="current-password"]').fill(temporary);
+    await recipient.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(recipient.getByRole('heading', { name: 'Choose your password' })).toBeVisible();
+    await expect(recipient).toHaveURL(/\/login$/);
+    expect({ checks, changes, signIns }).toEqual({ checks: 1, changes: 0, signIns: 0 });
+    expect(await recipient.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    await recipient.screenshot({ path: shot('choose-password'), scale: 'css' });
+
+    await recipient.getByLabel(/^New password/).fill(temporary);
+    await recipient.getByLabel(/^Confirm new password/).fill(temporary);
+    await recipient.getByRole('button', { name: 'Set password' }).click();
+    await expect(recipient.getByText(/different from the temporary one/i)).toBeVisible();
+    expect(changes).toBe(0);
+    await recipient.getByLabel(/^New password/).fill(permanent);
+    await recipient.getByLabel(/^Confirm new password/).fill(permanent);
+    await recipient.getByRole('button', { name: 'Set password' }).click();
+    await expect(recipient).toHaveURL(/\/dashboard$/);
+    expect({ changes, signIns }).toEqual({ changes: 1, signIns: 1 });
+    await recipient.goto('/account');
+    await expect(recipient.getByText(`Signed in as ${username}`, { exact: true })).toBeVisible();
+    await expect(recipient.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/reset-password');
+    expect(await recipient.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    await recipient.screenshot({ path: shot('member-account'), scale: 'css' });
+    expect(errors).toEqual([]);
+  } finally {
+    await recipient.close();
+  }
+});

@@ -162,6 +162,80 @@ test.describe('member', () => {
     await expect(page.getByRole('dialog', { name: 'Trade chart' })).toContainText('Fixture mode');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Keyboard stepping (j/k) and 1-click status chips.
+    await page.keyboard.press('j');
+    await expect(page.getByRole('heading', { name: 'EUR/USD' })).toBeVisible();
+    await page.keyboard.press('k');
+    await expect(page.getByRole('heading', { name: 'BTCUSDT' })).toBeVisible();
+    const statusGroup = page.getByRole('group', { name: 'Filter by status' });
+    await statusGroup.getByRole('button', { name: /^Closed/ }).click();
+    await expect(list.getByRole('link')).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: 'EUR/USD' })).toBeVisible();
+
+    // Save custom filter preset, reload to verify persistence, apply, and remove.
+    await page.getByRole('button', { name: 'Save filter' }).click();
+    await page.getByLabel('Preset name').fill('Closed setups');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const presetsBar = page.getByRole('region', { name: 'Saved filter presets' });
+    await expect(presetsBar.getByRole('button', { name: 'Closed setups', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(list.getByRole('link')).toHaveCount(2);
+    await page.reload();
+    await expect(presetsBar.getByRole('button', { name: 'Closed setups', exact: true })).toBeVisible();
+    await presetsBar.getByRole('button', { name: 'Closed setups', exact: true }).click();
+    await expect(page).toHaveURL(/status=closed/);
+    await expect(list.getByRole('link')).toHaveCount(1);
+    await presetsBar.getByRole('button', { name: 'Remove preset Closed setups' }).click();
+    await expect(presetsBar).toHaveCount(0);
+
+    // Quick Last 7 days toggle sets and clears ?since= in PHT.
+    const last7d = page.getByRole('button', { name: 'Last 7 days' });
+    await last7d.click();
+    await expect(page).toHaveURL(/since=\d{4}-\d{2}-\d{2}/);
+    await expect(last7d).toHaveAttribute('aria-pressed', 'true');
+    await last7d.click();
+    await expect(last7d).toHaveAttribute('aria-pressed', 'false');
+
+    // Toggle Journal Outcome Analytics review panel (#7).
+    const statsBtn = page.getByRole('button', { name: 'Review stats' });
+    await statsBtn.click();
+    await expect(page.getByRole('region', { name: 'Journal educational review summary' })).toBeVisible();
+    await expect(page.getByText('Avg planned R : R')).toBeVisible();
+    await statsBtn.click();
+
+    await statusGroup.getByRole('button', { name: /^All/ }).click();
+    await expect(list.getByRole('link')).toHaveCount(2);
+  });
+
+  test('risk calculator computes position size, R:R, and supports presets', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/calculator');
+    await expect(page.getByRole('heading', { name: 'Position-size & risk calculator' })).toBeVisible();
+    await expect(page.getByTestId('calc-units')).toHaveText('200');
+    await page.getByRole('button', { name: '2%', exact: true }).click();
+    await expect(page.getByTestId('calc-units')).toHaveText('400');
+    await page.getByRole('button', { name: 'Example setup' }).click();
+    await expect(page.getByText('Long', { exact: true })).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('calculator', info.project.name), fullPage: true });
+  });
+
+  test('member learning hub shows study paths and lesson player saves timestamped notes', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true, member: true });
+    await page.goto('/learn');
+    await expect(page.getByRole('heading', { name: 'Study paths' })).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('study-paths', info.project.name), fullPage: true });
+    await page.getByRole('link', { name: /Continue track|Start track|Review track/ }).first().click();
+    await page.getByRole('link', { name: 'Reading a candle' }).click();
+    await expect(page.getByRole('heading', { name: 'Timestamped notes' })).toBeVisible();
+    await page.getByLabel('Lesson note').fill('Wait for liquidity sweep before entry');
+    await page.getByRole('button', { name: /^Add note at/ }).click();
+    await expect(page.getByRole('list', { name: 'Saved timestamped notes' }).getByText('Wait for liquidity sweep before entry')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('list', { name: 'Saved timestamped notes' }).getByText('Wait for liquidity sweep before entry')).toBeVisible();
   });
 
   test('non-member sees the membership prompt in the feed', async ({ page }) => {

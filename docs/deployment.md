@@ -1,13 +1,13 @@
 # Deployment guide (serverless, free tier, no Docker)
 
-Version 0.1 (2026-12-06). These steps have **not yet been run against real accounts.** They follow the Supabase CLI and Cloudflare Pages documentation. Record each completed step and its result in `docs/evidence-ledger.md`.
+Record each completed step and its result in `docs/evidence-ledger.md`.
 
 **Do not deploy anything paid without the owner's written authorisation.** Payments are direct bank or e-wallet transfers verified by an admin; no payment gateway is used (owner decision, 2026-12-06).
 
 ## 0. You need
 
 - A Supabase account with **one Free project**. Choose a region near Manila (for example Singapore).
-- A Cloudflare account (Pages Free).
+- A Cloudflare account (Workers Free).
 - The Supabase CLI, run without installing it: `npx supabase@latest …`. Node 24.
 
 Docker is not needed. `db push` connects directly to the hosted database, and `functions deploy --use-api` bundles on Supabase's side.
@@ -33,7 +33,7 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 
 ## 3. Auth settings (Dashboard → Authentication)
 
-- **URL configuration.** Set the Site URL to `https://YOUR-SITE.pages.dev`. Add redirect URLs for the same origin, plus `http://localhost:5173` for development.
+- **URL configuration.** Set the Site URL to `https://drienova.drienova.workers.dev`. Allow redirects to `/login` for email confirmation and `/reset-password` for password recovery on that origin. Use `http://localhost:5173` for the corresponding redirects on the local testing project.
 - **MFA.** Enable TOTP (`supabase/config.toml` has it on; `npx supabase config push` can apply it, or set it in the dashboard).
 - **Passwords.** Minimum length 10, matching the client validation.
 - **Email.** The built-in sender is rate-limited on Free. Fine for testing; configure custom SMTP before launch (an owner decision; free SMTP tiers exist).
@@ -43,7 +43,7 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 Create `supabase/functions/.env` for the browser origins allowed to use media signing and account activation. The file is git-ignored.
 
 ```
-ALLOWED_ORIGINS=https://YOUR-SITE.pages.dev
+ALLOWED_ORIGINS=https://drienova.drienova.workers.dev
 ```
 
 ```bash
@@ -52,9 +52,11 @@ npx supabase functions deploy get-signed-media --use-api
 npx supabase functions deploy activate-account --use-api
 ```
 
-Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Apply migration `20261206001500` before using **Invitations → Set up account**. Staff must verify the recipient’s address before issuing the setup link. Account setup uses that verified email, and regular sign-up follows the configured Auth email-confirmation policy. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
+Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
-If Invitations shows **Account setup needs a database update**, existing signup links still work. Apply the pending migrations in order, deploy `activate-account`, then use **Check again** in Invitations.
+Apply migrations through `20261208002000` and redeploy `activate-account` before publishing the web build with username account setup. **Invitations → Set up account** issues a username and one-time temporary password for a member. The recipient uses **Sign in** and chooses a new password before Auth issues a member session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
+
+Existing email-based setups can finish through their original setup link or enter their email and temporary password on **Sign in** after the update. Regular signup links follow the configured Auth email-confirmation policy. If Invitations shows **Account setup needs a database update**, apply the pending migrations in order, redeploy `activate-account`, and refresh the page.
 
 Redeploy a function whenever its implementation changes. Smoke-test Video Library playback and activate an account with a disposable test email before using either flow with members.
 
@@ -104,24 +106,23 @@ select cron.schedule('drienova-expire-orders', '*/15 * * * *', $$ select public.
 
 This runs inside the database, so it needs no edge function, secret or edge-function invocations.
 
-## 8. Cloudflare Pages
+## 8. Cloudflare Workers
 
-1. Go to Workers & Pages → Create → Pages → Connect to Git, and choose this repository.
-2. Build settings:
-   - Framework preset: *None*
-   - Build command: `npm run build`
-   - Output directory: `apps/web/dist`
-   - Environment variables:
-     - `NODE_VERSION=24`
-     - `VITE_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co`
-     - `VITE_SUPABASE_ANON_KEY=<anon key>`
-3. **Before the first deploy**, replace every `YOUR-PROJECT-REF` in `apps/web/public/_headers` with the real project ref. Otherwise the CSP blocks every Supabase call.
-4. SPA routing needs no configuration. With no top-level `404.html`, Pages serves `index.html` for unknown paths.
-5. Do **not** set `VITE_DESIGN_LAB` in production.
-6. After the deploy:
-   - Open the site and check the browser console for CSP violations.
+1. In [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the `drienova` Worker. Its Git build runs from the repository root, with `npm run build` as the build command and `npx wrangler deploy` as the deploy command. `wrangler.jsonc` points to `apps/web/dist` and enables SPA routes such as `/login`.
+2. In **Settings → Build → Build variables and secrets**, set `NODE_VERSION` to `24` and add both variables below. Vite embeds them into the browser bundle at build time. Use the same names in Preview settings if preview builds are enabled.
+
+   | Build variable | Value |
+   |---|---|
+   | `VITE_SUPABASE_URL` | `https://ttjnhjytdtgvjigudwom.supabase.co` |
+   | `VITE_SUPABASE_ANON_KEY` | The public `anon` key from the same Supabase project's **Settings → API Keys** |
+
+   Only the public key belongs in the browser bundle. Keep the `service_role` key and Supabase secret keys in server-side environments. Leave `VITE_DESIGN_LAB` unset in production.
+3. Confirm the Supabase URL matches the host allowed in `apps/web/public/_headers`. If the project changes, update the CSP before deploying.
+4. In **Deployments → View Build History**, retry the latest production build so it picks up the saved variables. If `/login` shows **Backend not connected**, check both names and values in **Settings → Build** and confirm the new build deployed successfully. See the [Cloudflare build configuration guide](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets).
+5. After the deploy:
+   - Open `/login`, confirm **Sign in** is enabled, and check the browser console for CSP violations.
    - Sign up, sign in, open a preview lesson, and make a test checkout.
-   - Run `curl -I https://YOUR-SITE.pages.dev`, and confirm the security headers are present.
+   - Run `npm run smoke -- https://drienova.drienova.workers.dev` to check the routes, assets and security headers.
 
 ## 9. Verify account setup, checkout and playback
 
@@ -137,7 +138,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 
 ## 10. Rollback
 
-- **Web:** in Cloudflare Pages → Deployments, use "Rollback" on the previous deployment. Rollbacks are instant.
+- **Web:** in the Cloudflare Worker's **Deployments** tab, roll back to a known-good version.
 - **Functions:** check out the previous commit and run `functions deploy get-signed-media --use-api` again.
 - **Database:** migrations are forward-only. Write a new corrective migration. Before any risky migration, take a manual backup, because **Free does not include point-in-time recovery**.
 

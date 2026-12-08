@@ -10,6 +10,17 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-08: Reset a pending account setup
+
+- Staff can reset a pending temporary password from the invitation row. The database revokes the selected setup and issues its replacement in one transaction, preserving the recipient and role.
+- The account-setup database test verified that the previous credential fails, the replacement verifies, and a non-owner cannot reset an admin setup. Six desktop and mobile Playwright cases passed with intercepted Supabase calls. Invitations and confirmation screenshots were inspected at 1366 × 900 and 390 × 844.
+- The deployment SQL applied migrations through `20261208001900` in PGlite and succeeded on repeat. The recipient audit query distinguished an incomplete setup from an activated Admin signup. Production deployment and the reported recipient's account state remain unverified.
+
+## 2026-12-08: Supabase configuration in Cloudflare Workers Builds
+
+- A local production build with empty Supabase values reproduced **Backend not connected** and a disabled **Sign in** in Edge. The same inputs now stop Workers Builds with an error naming the missing variables.
+- A build supplied with the existing project URL and public key enabled **Sign in**. Edge sent the configured URL and public key to an intercepted Supabase Auth endpoint. Wrangler had no authenticated Cloudflare session. The dashboard settings, new deployment and hosted sign-in remain unverified.
+
 ## 2026-12-07: Staff operations and member workflows
 
 - The staff queue requests one set of counters. Payment and community lists load summaries, then fetch private receipts and post contents when staff open a row. A refund updates the order, access and audit records together. A journal outcome and the trade closure also commit together.

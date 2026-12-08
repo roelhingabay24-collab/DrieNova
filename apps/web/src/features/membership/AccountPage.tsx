@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
 import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
+import { accountUsername } from '@/lib/account-login';
 import { db, friendlyError } from '@/lib/supabase';
 import { useMemberships } from '@/features/learning/queries';
 import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
@@ -15,6 +16,7 @@ import { MemberNotifications } from './MemberNotifications';
 
 export function AccountPage() {
   const { userId, email, displayName, refresh } = useAuth();
+  const username = accountUsername(email);
   const toast = useToast();
   const [name, setName] = useState(displayName ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function AccountPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="text-lg font-semibold">Profile</h2>
-          <p className="mt-1 text-sm text-muted wrap-anywhere">Signed in as {email}</p>
+          <p className="mt-1 text-sm text-muted wrap-anywhere">Signed in as {username ?? email}</p>
           <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); const v = validateDisplayName(name); setNameError(v); if (!v) rename.mutate(); }}>
             <TextField label="Display name" value={name} onChange={(e) => setName(e.target.value)} error={nameError} maxLength={40} />
             {rename.isSuccess && <Notice kind="success">Display name saved.</Notice>}
@@ -44,7 +46,7 @@ export function AccountPage() {
             <Button type="submit" variant="secondary" loading={rename.isPending}>Save name</Button>
           </form>
           <div className="mt-4 border-t border-line pt-3">
-            <Link to="/forgot-password" className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">Change password</Link>
+            <Link to={username ? '/reset-password' : '/forgot-password'} className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">Change password</Link>
           </div>
         </Card>
 

@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
+import { MediaUploadGrid } from '@/components/ui/image-upload';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
@@ -81,13 +82,12 @@ export function AdminCommunityPage() {
     void qc.invalidateQueries({ queryKey: ['community'] });
   };
 
-  function pickFiles(list: FileList | null) {
-    const chosen = Array.from(list ?? []);
-    const bad = chosen.find((f) => !ACCEPT.split(',').includes(f.type) || f.size > (f.type.startsWith('video/') ? MAX_VIDEO : MAX_IMAGE));
+  function pickFiles(incoming: File[]) {
+    const bad = incoming.find((f) => !ACCEPT.split(',').includes(f.type) || f.size > (f.type.startsWith('video/') ? MAX_VIDEO : MAX_IMAGE));
     if (bad) return setErrors((e) => ({ ...e, files: `${bad.name}: use PNG, JPEG or WebP images up to 10 MB, or MP4/WebM videos up to 100 MB.` }));
-    if (chosen.length + d.media.length > MAX_MEDIA) return setErrors((e) => ({ ...e, files: `Up to ${MAX_MEDIA} images or videos per post.` }));
+    if (files.length + incoming.length + d.media.length > MAX_MEDIA) return setErrors((e) => ({ ...e, files: `Up to ${MAX_MEDIA} images or videos per post.` }));
     setErrors((e) => ({ ...e, files: null }));
-    setFiles(chosen);
+    setFiles((prev) => [...prev, ...incoming]);
   }
 
   const save = useMutation({
@@ -240,18 +240,29 @@ export function AdminCommunityPage() {
               </SelectField>
               <TextArea label="Post" value={d.body} rows={7} maxLength={limits.postBody.max} error={errors.body} required
                 onChange={(e) => setD({ ...d, body: e.target.value })} hint={`${d.body.trim().length}/${limits.postBody.max} characters. Plain text. Education only: no signals, no promised returns.`} />
-              {d.media.length > 0 && (
-                <ul className="space-y-1 text-sm">
-                  {d.media.map((m) => (
-                    <li key={m.path} className="flex items-center justify-between gap-2 rounded-md border border-line px-2.5 py-1.5">
-                      <span className="truncate text-muted">{m.type === 'video' ? 'Video' : 'Image'} · {m.path.split('/').pop()}</span>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setD({ ...d, media: d.media.filter((x) => x.path !== m.path) })}>Remove</Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <TextField label="Images or videos" type="file" accept={ACCEPT} multiple onChange={(e) => pickFiles(e.target.files)} error={errors.files}
-                hint={`Chart screenshots, images (10 MB) or short videos (100 MB). Up to ${MAX_MEDIA} per post.`} />
+              <MediaUploadGrid
+                label="Images or videos"
+                accept={ACCEPT}
+                maxItems={MAX_MEDIA}
+                existing={d.media.map((m) => ({
+                  id: m.path,
+                  type: m.type,
+                  name: m.path.split('/').pop() ?? m.path,
+                }))}
+                files={files}
+                disabled={save.isPending}
+                onAddFiles={pickFiles}
+                onRemoveExisting={(path) => {
+                  setD({ ...d, media: d.media.filter((x) => x.path !== path) });
+                  setErrors((e) => ({ ...e, files: null }));
+                }}
+                onRemoveFile={(index) => {
+                  setFiles((prev) => prev.filter((_, i) => i !== index));
+                  setErrors((e) => ({ ...e, files: null }));
+                }}
+                error={errors.files}
+                hint={`Chart screenshots, images (10 MB) or short videos (100 MB). Up to ${MAX_MEDIA} per post.`}
+              />
               <Checkbox label="Allow comments" checked={d.comments} onChange={(e) => setD({ ...d, comments: e.target.checked })} />
               {editorError && <Notice kind="error">{editorError}</Notice>}
               <div className="flex flex-wrap gap-2 pt-1">

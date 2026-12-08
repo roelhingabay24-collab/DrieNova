@@ -1,8 +1,9 @@
 import type { TradePost } from '@drienova/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
 import { ConfirmProvider, ToastProvider, useConfirm, useToast } from '@/components/ui/feedback';
+import { FileUploadCard, ImageUploadCard, MediaUploadGrid } from '@/components/ui/image-upload';
 import { TradeTicket } from '@/features/trades/TradeTicket';
 
 afterEach(cleanup);
@@ -102,5 +103,68 @@ describe('Feedback primitives', () => {
     await Promise.resolve();
     expect(result).toBe(true);
     expect(screen.queryByText('Discard unsaved changes?')).toBeNull();
+  });
+});
+
+describe('Upload primitives', () => {
+  it('announces validation errors on ImageUploadCard', () => {
+    render(
+      <ImageUploadCard
+        label="Chart image"
+        accept="image/png"
+        previewSrc={null}
+        file={null}
+        error="Use a PNG, JPEG or WebP image up to 5 MB."
+        onFile={() => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('up to 5 MB');
+    expect(screen.getByLabelText('Chart image').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('displays filename, size, duration badge, and remove control on FileUploadCard', () => {
+    const onFile = vi.fn();
+    const onRemove = vi.fn();
+    const file = new File(['abc'], 'walkthrough.mp4', { type: 'video/mp4' });
+    render(
+      <FileUploadCard
+        label="Video file"
+        accept="video/mp4,video/webm"
+        file={file}
+        meta="5 min"
+        onFile={onFile}
+        onRemove={onRemove}
+      />,
+    );
+    expect(screen.getByLabelText(/^Video file/)).toBeTruthy();
+    expect(screen.getByText('walkthrough.mp4')).toBeTruthy();
+    expect(screen.getByText('5 min')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove video file' }));
+    expect(onFile).toHaveBeenCalledWith(null);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks count and per-item removal on MediaUploadGrid', () => {
+    const onRemoveExisting = vi.fn();
+    const onRemoveFile = vi.fn();
+    const video = new File(['v'], 'clip.mp4', { type: 'video/mp4' });
+    render(
+      <MediaUploadGrid
+        label="Images or videos"
+        accept="image/png,video/mp4"
+        maxItems={6}
+        existing={[{ id: 'posts/a.png', type: 'image', name: 'a.png' }]}
+        files={[video]}
+        onAddFiles={() => {}}
+        onRemoveExisting={onRemoveExisting}
+        onRemoveFile={onRemoveFile}
+      />,
+    );
+    expect(screen.getByText('2 / 6')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove a.png' }));
+    expect(onRemoveExisting).toHaveBeenCalledWith('posts/a.png');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove clip.mp4' }));
+    expect(onRemoveFile).toHaveBeenCalledWith(0);
   });
 });

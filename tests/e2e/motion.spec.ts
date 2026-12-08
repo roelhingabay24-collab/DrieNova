@@ -55,6 +55,7 @@ test.describe('motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockSupabase(page);
     await page.goto('/');
+    await expect(page.locator('.motion-reveal').first()).toBeVisible();
     const opacities = await page.locator('.motion-reveal').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
     expect(opacities.length).toBeGreaterThan(0);
     expect(opacities.every((o) => o === '1')).toBe(true);

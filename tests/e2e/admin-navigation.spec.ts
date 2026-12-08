@@ -214,32 +214,12 @@ test('catalog, journal, community, promotions, and invitations keep forms in dia
   }
 });
 
-test('owner prepares a one-time credential and the recipient sets a different password', async ({ page, context }, info) => {
+test('an existing account setup link still lets the recipient set a different password', async ({ page: recipient }, info) => {
   const temporary = 'Aa1!0123456789abcdef0123456789abcdef';
   const setupId = '52d6875f-10af-4f56-af12-3b10aeb181ed';
   const email = 'new.operator@example.test';
-  await mockSupabase(page, seededStaff);
-  await page.route('**/rest/v1/rpc/admin_prepare_account', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ p_email: email, p_display_name: 'new operator', p_email_verified: true, p_role: 'admin' });
-    return route.fulfill({ json: { setup_id: setupId, email, display_name: 'New Operator', role: 'admin', expires_at: '2027-01-01T00:00:00Z', temporary_password: temporary } });
-  });
-  await page.goto('/admin/invitations');
-  await page.getByRole('button', { name: 'Set up account' }).click();
-  await page.getByLabel(/^Sign-in email/).fill(email);
-  await expect(page.getByLabel(/^Display name/)).toHaveValue('new operator');
-  await page.getByLabel('Role').selectOption('admin');
-  await page.getByRole('checkbox', { name: /verified that this email/ }).check();
-  await page.screenshot({ path: shot('account-setup', info.project.name), scale: 'css' });
-  await page.getByRole('button', { name: 'Generate temporary password' }).click();
-  await expect(page.getByText(temporary, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByText(temporary, { exact: true })).toHaveCount(0);
-
-  const recipient = await context.newPage();
   await recipient.emulateMedia({ reducedMotion: 'reduce' });
   if (info.project.name === 'mobile') await recipient.setViewportSize({ width: 390, height: 844 });
-  // A separate storage state is required because the staff fixture seeded its session in the first tab.
-  await recipient.addInitScript(() => localStorage.removeItem('sb-fixture-auth-token'));
   const newAdmin = { admin: true, adminMfaRequired: true };
   await mockSupabase(recipient, newAdmin);
   let calls = 0;

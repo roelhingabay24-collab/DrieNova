@@ -74,6 +74,7 @@ export interface TradeUpdate {
   kind: 'note' | 'outcome' | 'correction';
   outcome: TradeOutcome | null;
   notes: string;
+  chart_path?: string | null;
   created_at: string;
 }
 

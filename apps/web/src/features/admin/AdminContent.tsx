@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
+import { ImageUploadCard } from '@/components/ui/image-upload';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
@@ -265,9 +266,35 @@ function TradeComposer({ onDone, onDismiss }: { onDone: (published: boolean) => 
   const toast = useToast();
   const [f, setF] = useState({ instrument: '', direction: 'long', timeframe: '', entry: '', targets: '', stop: '', rationale: '' });
   const [chart, setChart] = useState<File | null>(null);
+  const [chartPreview, setChartPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!chart) {
+      setChartPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(chart);
+    setChartPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [chart]);
+
+  function pickChart(file: File | null) {
+    if (!file) {
+      setChart(null);
+      setErrors((e) => ({ ...e, chart: null }));
+      return;
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setChart(null);
+      setErrors((e) => ({ ...e, chart: 'Use a PNG, JPEG or WebP image up to 5 MB.' }));
+      return;
+    }
+    setErrors((e) => ({ ...e, chart: null }));
+    setChart(file);
+  }
 
   async function submit(publish: boolean) {
     const targets = f.targets.split(',').map((t) => t.trim()).filter(Boolean);
@@ -326,10 +353,19 @@ function TradeComposer({ onDone, onDismiss }: { onDone: (published: boolean) => 
       <TextField label="Targets" value={f.targets} onChange={(e) => setF({ ...f, targets: e.target.value })} error={errors.targets} hint="Comma separated, nearest first." className="sm:col-span-2" />
       <TextArea label="Rationale" value={f.rationale} onChange={(e) => setF({ ...f, rationale: e.target.value })} error={errors.rationale} required className="sm:col-span-2"
         hint="What the setup is, and where the idea is wrong. No promises of profit." />
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:col-span-2">
-        <Upload aria-hidden className="size-4" /> {chart ? chart.name : 'Attach chart image (PNG, JPEG or WebP, max 5 MB)'}
-        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => setChart(e.target.files?.[0] ?? null)} />
-      </label>
+      <ImageUploadCard
+        label="Chart image"
+        emptyActionLabel="Upload chart"
+        accept="image/png,image/jpeg,image/webp"
+        previewSrc={chartPreview}
+        file={chart}
+        disabled={busy}
+        error={errors.chart}
+        onFile={pickChart}
+        onRemove={() => pickChart(null)}
+        hint="Optional. PNG, JPEG or WebP, max 5 MB."
+        className="sm:col-span-2"
+      />
       {serverError && <Notice kind="error" className="sm:col-span-2">{serverError}</Notice>}
       <div className="flex gap-2 sm:col-span-2">
         <Button onClick={() => submit(true)} loading={busy}>Publish</Button>
@@ -345,24 +381,63 @@ function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () =
   const [kind, setKind] = useState<'note' | 'outcome' | 'correction'>('note');
   const [outcome, setOutcome] = useState('target_hit');
   const [notes, setNotes] = useState('');
+  const [chart, setChart] = useState<File | null>(null);
+  const [chartPreview, setChartPreview] = useState<string | null>(null);
+  const [chartError, setChartError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!chart) {
+      setChartPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(chart);
+    setChartPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [chart]);
+
+  function pickUpdateChart(file: File | null) {
+    if (!file) {
+      setChart(null);
+      setChartError(null);
+      return;
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setChart(null);
+      setChartError('Use a PNG, JPEG or WebP image up to 5 MB.');
+      return;
+    }
+    setChartError(null);
+    setChart(file);
+  }
+
   async function addUpdate(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || chartError) return;
     if (!notes.trim()) return setMsg('Write the update first.');
     setSaving(true);
     try {
+      let chartPath: string | null = null;
+      if (chart) {
+        chartPath = `trades/updates/${Date.now()}-${chart.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const { error: uploadError } = await db().storage.from('trade-charts').upload(chartPath, chart, { contentType: chart.type });
+        if (uploadError) {
+          setMsg(uploadError.message);
+          return;
+        }
+      }
       const { error } = kind === 'outcome'
-        ? await db().rpc('admin_record_trade_outcome', { p_trade_id: trade.id, p_outcome: outcome, p_notes: notes.trim() })
-        : await db().from('trade_updates').insert({ trade_id: trade.id, kind, outcome: null, notes: notes.trim(), author_id: userId });
+        ? await db().rpc('admin_record_trade_outcome', { p_trade_id: trade.id, p_outcome: outcome, p_notes: notes.trim(), ...(chartPath ? { p_chart_path: chartPath } : {}) })
+        : await db().from('trade_updates').insert({ trade_id: trade.id, kind, outcome: null, notes: notes.trim(), chart_path: chartPath, author_id: userId });
       if (error) {
         setMsg(error.message.includes('trade_outcome_requires_open_trade') ? 'This entry is closed. Use a correction to update an existing outcome.' : friendlyError(new Error(error.message)));
         return;
       }
       if (kind === 'outcome') setKind('note');
       setNotes('');
+      setChart(null);
+      setChartError(null);
       setMsg(null);
       onChange();
     } finally {
@@ -395,6 +470,18 @@ function TradeAdminCard({ trade, onChange }: { trade: AdminTrade; onChange: () =
             )}
           </div>
           <TextArea label="Update" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={2000} />
+          <ImageUploadCard
+            label={kind === 'outcome' ? 'Outcome chart (Before / After)' : 'Follow-up chart'}
+            emptyActionLabel="Attach chart"
+            accept="image/png,image/jpeg,image/webp"
+            previewSrc={chartPreview}
+            file={chart}
+            disabled={saving}
+            error={chartError}
+            onFile={pickUpdateChart}
+            onRemove={() => pickUpdateChart(null)}
+            hint="Optional. Enables Before / After comparison slider when a setup chart exists."
+          />
           {msg && <p role="alert" className="text-sm text-short">{msg}</p>}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" type="submit" loading={saving}>Add update</Button>

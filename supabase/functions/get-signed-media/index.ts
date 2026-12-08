@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     return json(req, 400, { error: 'invalid_request' });
   }
   const { kind, id } = body;
-  if ((kind !== 'lesson' && kind !== 'trade_chart' && kind !== 'video') || typeof id !== 'string' || !UUID_RE.test(id)) {
+  if ((kind !== 'lesson' && kind !== 'trade_chart' && kind !== 'trade_update_chart' && kind !== 'video') || typeof id !== 'string' || !UUID_RE.test(id)) {
     return json(req, 400, { error: 'invalid_request' });
   }
 

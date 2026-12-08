@@ -1,7 +1,10 @@
 import { formatDateTime, tradeWindow, type TradePost, type TradeUpdate } from '@drienova/shared';
-import { ArrowDownRight, ArrowUpRight, ImageIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowDownRight, ArrowUpRight, ImageIcon, Maximize2, SplitSquareHorizontal } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { openSignedMedia } from './queries';
 
 const outcomeLabel: Record<string, string> = {
   target_hit: 'Target hit',
@@ -47,17 +50,64 @@ function rewardRisk(trade: Pick<TradePost, 'direction' | 'entry_price' | 'target
   return `${(reward / risk).toFixed(1)} : 1`;
 }
 
+function TradeChartPreview({ tradeId, instrument, hasComparison, onViewChart }: { tradeId: string; instrument: string; hasComparison: boolean; onViewChart: () => void }) {
+  const [broken, setBroken] = useState(false);
+  const preview = useQuery({
+    queryKey: ['trade-chart-preview', tradeId],
+    queryFn: () => openSignedMedia('trade_chart', tradeId),
+    staleTime: 4 * 60_000,
+    retry: false,
+  });
+
+  if (preview.data?.url && !broken) {
+    return (
+      <button
+        type="button"
+        onClick={onViewChart}
+        aria-label="View chart"
+        className="group relative mt-3 block w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-surface-2 text-left transition-colors hover:border-accent/60"
+      >
+        <img
+          src={preview.data.url}
+          alt={`Annotated chart for ${instrument}`}
+          loading="lazy"
+          decoding="async"
+          onError={() => setBroken(true)}
+          className="aspect-[16/10] w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02]"
+        />
+        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink shadow-xs backdrop-blur-xs">
+          {hasComparison ? <SplitSquareHorizontal aria-hidden className="size-3.5 text-accent-text" /> : <Maximize2 aria-hidden className="size-3.5 text-accent-text" />}
+          {hasComparison ? 'Compare before / after' : 'Expand chart'}
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onViewChart}
+      className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 text-sm font-medium text-accent-text transition-colors hover:border-accent/50 hover:bg-accent-soft/40"
+    >
+      {hasComparison ? <SplitSquareHorizontal aria-hidden className="size-4" /> : <ImageIcon aria-hidden className="size-4" />}
+      View chart{hasComparison ? ' (Before / After)' : ''}
+    </button>
+  );
+}
+
 /**
  * The trade ticket: DrieNova's signature element. A bordered panel with the call's levels in
  * monospace and a visibility bar that shows how much of the feed window is left.
  */
 export function TradeTicket({
-  trade, updates = [], example = false, onViewChart, now, index = 0,
+  trade, updates = [], example = false, onViewChart, previewChart = false, now, index = 0,
 }: {
   trade: TradePost;
   updates?: TradeUpdate[];
   example?: boolean;
   onViewChart?: () => void;
+  /** When true, lazily loads a clickable 16:10 signed thumbnail for the selected ticket. */
+  previewChart?: boolean;
   now?: Date;
   /** Position in a list; staggers the print-in animation. */
   index?: number;
@@ -65,6 +115,9 @@ export function TradeTicket({
   const window = tradeWindow(trade.published_at, trade.expires_at, now);
   const rr = rewardRisk(trade);
   const titleId = `trade-${trade.id}`;
+  const outcomeChart = [...updates].reverse().find((u) => Boolean(u.chart_path));
+  const hasAnyChart = Boolean(trade.chart_path || outcomeChart);
+  const hasComparison = Boolean(trade.chart_path && outcomeChart);
 
   return (
     <article aria-labelledby={titleId} style={{ ['--i' as string]: index }}
@@ -97,11 +150,16 @@ export function TradeTicket({
 
       <div className="px-5 py-4">
         <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{trade.rationale}</p>
-        {trade.chart_path && onViewChart && (
-          <button type="button" onClick={onViewChart}
-            className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-accent-text underline-offset-4 hover:underline">
-            <ImageIcon aria-hidden className="size-4" /> View chart
-          </button>
+        {hasAnyChart && onViewChart && (
+          previewChart && trade.chart_path ? (
+            <TradeChartPreview tradeId={trade.id} instrument={trade.instrument} hasComparison={hasComparison} onViewChart={onViewChart} />
+          ) : (
+            <button type="button" onClick={onViewChart}
+              className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-accent-text underline-offset-4 hover:underline">
+              {hasComparison ? <SplitSquareHorizontal aria-hidden className="size-4" /> : <ImageIcon aria-hidden className="size-4" />}
+              View chart{hasComparison ? ' (Before / After)' : ''}
+            </button>
+          )
         )}
         {updates.length > 0 && (
           <ol className="mt-4 space-y-2 border-l-2 border-line pl-4" aria-label="Updates">

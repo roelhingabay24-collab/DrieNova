@@ -1,8 +1,9 @@
 import { formatDateTime, limits, validateBody, type CommunityComment, type CommunityMedia, type CommunityPost } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, ImageOff, MessageCircle, Pencil, Pin, Reply, Trash2, X } from 'lucide-react';
+import { Flag, ImageOff, Maximize2, MessageCircle, Pencil, Pin, Reply, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { ChartLightbox } from '@/components/ui/chart-lightbox';
 import { useToast } from '@/components/ui/feedback';
 import { TextArea } from '@/components/ui/field';
 import { Badge, LoadingBlock } from '@/components/ui/misc';
@@ -38,6 +39,7 @@ export function Avatar({ name, staff = false, size = 'md' }: { name: string; sta
 
 /** Private bucket: each item is shown through a short-lived signed URL. */
 function MediaItem({ item }: { item: CommunityMedia }) {
+  const [expanded, setExpanded] = useState(false);
   const url = useQuery({
     queryKey: ['community-media', item.path],
     staleTime: 50 * 60_000,
@@ -56,9 +58,34 @@ function MediaItem({ item }: { item: CommunityMedia }) {
       </div>
     );
   }
-  return item.type === 'video'
-    ? <video src={url.data} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" aria-label={item.alt || 'Video'} />
-    : <img src={url.data} alt={item.alt ?? ''} loading="lazy" decoding="async" className="w-full rounded-lg border border-line object-contain" />;
+  if (item.type === 'video') {
+    return <video src={url.data} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" aria-label={item.alt || 'Video'} />;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        aria-label={`Inspect ${item.alt || 'image'} in lightbox`}
+        className="group relative block w-full cursor-pointer overflow-hidden rounded-lg border border-line bg-surface-2/30 text-left transition-colors hover:border-accent/60"
+      >
+        <img src={url.data} alt={item.alt ?? ''} loading="lazy" decoding="async" className="w-full object-contain" />
+        <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-line bg-surface/90 px-2 py-0.5 text-[11px] font-medium text-ink opacity-90 shadow-xs transition-opacity group-hover:opacity-100">
+          <Maximize2 aria-hidden className="size-3 text-accent-text" />
+          Zoom
+        </span>
+      </button>
+      {expanded && (
+        <ChartLightbox
+          title="Attached chart / image"
+          ariaLabel="Community image"
+          src={url.data}
+          alt={item.alt ?? 'Community attachment'}
+          onClose={() => setExpanded(false)}
+        />
+      )}
+    </>
+  );
 }
 
 export function MediaGallery({ media }: { media: CommunityMedia[] }) {

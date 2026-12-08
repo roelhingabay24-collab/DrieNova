@@ -1,14 +1,16 @@
 import { formatDate, formatMinutes, VIDEO_CATEGORIES, type Video } from '@drienova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Bookmark, Lock } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { RiskNote } from '@/components/brand';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
+import { loadPlaybackSpeed, type PlaybackSpeed } from '../learning/lessonNotes';
 import { useMemberships } from '../learning/queries';
+import { useVideoShortcuts, VideoControlsBar } from '../learning/VideoControlsBar';
 import { openSignedMedia } from '../trades/queries';
 import { saveProgress, useBookmarks, useVideoProgress, VIDEO_COLUMNS } from './queries';
 
@@ -45,6 +47,8 @@ function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const lastSave = useRef(0);
   const restoreAt = useRef(resumeAt);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(() => loadPlaybackSpeed());
+  useVideoShortcuts(ref, speed, setSpeed);
   const src = useQuery({
     queryKey: ['video-url', video.id],
     staleTime: 60_000,
@@ -71,18 +75,22 @@ function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
     );
   }
   return (
-    <video ref={ref} src={src.data.url} controls playsInline preload="metadata" controlsList="nodownload" aria-label={video.title}
-      className="aspect-video w-full rounded-lg bg-black"
-      onLoadedMetadata={(e) => {
-        const el = e.currentTarget;
-        if (restoreAt.current > 5 && restoreAt.current < el.duration - 5) el.currentTime = restoreAt.current;
-      }}
-      onTimeUpdate={() => { if (Date.now() - lastSave.current > SAVE_EVERY_MS) persist(); }}
-      onPause={persist}
-      onEnded={persist}
-      // Signed links are short-lived: if one expires mid-session, fetch a fresh one and continue from here.
-      onError={() => { if (ref.current) restoreAt.current = ref.current.currentTime; void src.refetch(); }}
-    />
+    <div>
+      <video ref={ref} src={src.data.url} controls playsInline preload="metadata" controlsList="nodownload" aria-label={video.title}
+        className="aspect-video w-full rounded-lg bg-black"
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          el.playbackRate = speed;
+          if (restoreAt.current > 5 && restoreAt.current < el.duration - 5) el.currentTime = restoreAt.current;
+        }}
+        onTimeUpdate={() => { if (Date.now() - lastSave.current > SAVE_EVERY_MS) persist(); }}
+        onPause={persist}
+        onEnded={persist}
+        // Signed links are short-lived: if one expires mid-session, fetch a fresh one and continue from here.
+        onError={() => { if (ref.current) restoreAt.current = ref.current.currentTime; void src.refetch(); }}
+      />
+      <VideoControlsBar videoRef={ref} speed={speed} onSpeed={setSpeed} />
+    </div>
   );
 }
 
