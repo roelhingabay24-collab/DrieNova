@@ -67,7 +67,7 @@ export function CommunityPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Community" title="Community">
+      <PageHeader title="Community">
         Posts from your mentor. Ask questions and discuss in the comments. Keep it respectful: no signals for sale, no guarantees, no personal financial advice.
       </PageHeader>
       {error ? <ErrorNotice error={error} onRetry={() => { void pinned.refetch(); void rest.refetch(); }} /> :

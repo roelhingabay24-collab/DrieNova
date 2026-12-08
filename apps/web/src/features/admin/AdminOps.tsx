@@ -1,14 +1,14 @@
 import { formatDate, formatDateTime, formatMinor, parsePesoToMinor, validatePromoCode } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Plus, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/field';
 import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
-import { ReasonAction, Section, Table } from './shared';
+import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
 
 const DAY = 86_400_000;
 
@@ -18,43 +18,48 @@ export function AdminOverviewPage() {
   const stats = useQuery({
     queryKey: ['admin-overview'],
     queryFn: async () => {
-      const since = new Date(Date.now() - 30 * DAY).toISOString();
-      const head = { count: 'exact' as const, head: true };
-      const [courses, reports, pending, trades, revenue] = await Promise.all([
-        db().from('courses').select('id', head).eq('status', 'published'),
-        db().from('reports').select('id', head).eq('status', 'open'),
-        db().from('orders').select('id', head).eq('status', 'pending'),
-        db().from('trade_posts').select('id', head).gt('expires_at', new Date().toISOString()),
-        db().rpc('admin_revenue_summary', { p_from: since, p_to: new Date().toISOString() }),
-      ]);
-      const rows = (revenue.data ?? []) as { gross_minor: number; paid_orders: number }[];
-      return {
-        courses: courses.count ?? 0, reports: reports.count ?? 0, pending: pending.count ?? 0, trades: trades.count ?? 0,
-        revenue: rows.reduce((s, r) => s + Number(r.gross_minor), 0), orders: rows.reduce((s, r) => s + Number(r.paid_orders), 0),
-      };
+      const { data, error } = await db().rpc('admin_work_queue');
+      if (error || !data) throw new Error('Work queue figures could not be loaded.');
+      return data as Partial<Record<'reviews' | 'requests' | 'expiring_setups' | 'reports' | 'pending_orders' | 'courses' | 'trades' | 'revenue' | 'orders', number>>;
     },
   });
-  const tiles = stats.data ? [
-    { label: 'Paid revenue, last 30 days', value: formatMinor(stats.data.revenue), to: '/admin/revenue', note: `${stats.data.orders} paid orders` },
-    { label: 'Posts in the member feed', value: String(stats.data.trades), to: '/admin/trades' },
-    { label: 'Open reports', value: String(stats.data.reports), to: '/admin/moderation' },
-    { label: 'Pending orders', value: String(stats.data.pending), to: '/admin/revenue', note: 'Awaiting payment confirmation' },
-    { label: 'Published courses', value: String(stats.data.courses), to: '/admin/courses' },
-  ] : [];
+  const metrics = stats.isError ? undefined : stats.data;
+  const groups = [
+    { title: 'Work queue', items: [
+      { label: 'Payments to review', value: metrics?.reviews, to: '/admin/payments?status=submitted' },
+      { label: 'Invitation requests', value: metrics?.requests, to: '/admin/invitations?view=requests' },
+      { label: 'Setups expiring in 24 hours', value: metrics?.expiring_setups, to: '/admin/invitations?view=expiring' },
+      { label: 'Open reports', value: metrics?.reports, to: '/admin/moderation' },
+    ] },
+    { title: 'Activity', items: [
+      { label: 'Paid revenue, last 30 days', value: metrics?.revenue != null ? formatMinor(metrics.revenue) : undefined, to: '/admin/revenue', note: metrics?.orders != null ? `${metrics.orders} paid orders` : undefined },
+      { label: 'Pending orders', value: metrics?.pending_orders, to: '/admin/payments?status=pending' },
+      { label: 'Published courses', value: metrics?.courses, to: '/admin/courses' },
+      { label: 'Posts in the member feed', value: metrics?.trades, to: '/admin/trades' },
+    ] },
+  ];
   return (
     <>
-      <PageHeader eyebrow="Admin" title="Overview">Figures come straight from the database. Revenue counts verified, paid orders only.</PageHeader>
-      {stats.isPending ? <LoadingBlock /> : stats.isError ? <ErrorNotice error={stats.error} onRetry={() => stats.refetch()} /> : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {tiles.map((t) => (
-            <Link key={t.label} to={t.to} className="rounded-xl border border-line bg-surface p-5 transition-colors hover:border-accent">
-              <p className="text-sm text-muted">{t.label}</p>
-              <p className="mt-1 font-mono text-2xl font-semibold tabular">{t.value}</p>
-              {t.note && <p className="mt-1 text-xs text-muted">{t.note}</p>}
-            </Link>
-          ))}
-        </div>
-      )}
+      <PageHeader eyebrow="Admin" title="Overview" />
+      {stats.isPending ? <LoadingBlock /> : <div className="space-y-8">
+        {stats.isError && <ErrorNotice error={stats.error} onRetry={() => void stats.refetch()} />}
+        {groups.map((group) => <section key={group.title} aria-label={group.title}>
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">{group.title}</h2>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {group.items.map((item) => {
+              const urgent = group.title === 'Work queue' && typeof item.value === 'number' && item.value > 0;
+              return (
+                <Link key={item.label} to={item.to} className={`relative min-w-0 rounded-xl border p-3 transition-colors hover:border-accent sm:p-4 ${urgent ? 'border-warn/50 bg-warn-soft/25' : 'border-line bg-surface'}`}>
+                  <ArrowUpRight aria-hidden className={`absolute right-3 top-3 size-4 ${urgent ? 'text-warn' : 'text-muted'}`} />
+                  <p className="pr-3 text-sm text-muted">{item.label}</p>
+                  <p className={`mt-2 font-semibold tabular-nums sm:text-xl ${urgent ? 'text-warn' : ''}`}>{item.value ?? 'Unavailable'}</p>
+                  {'note' in item && item.note && <p className="mt-1 text-xs text-muted">{item.note}</p>}
+                </Link>
+              );
+            })}
+          </div>
+        </section>)}
+      </div>}
     </>
   );
 }
@@ -68,29 +73,44 @@ interface Promotion {
 
 export function AdminPromotionsPage() {
   const qc = useQueryClient();
-  const promos = useQuery({
-    queryKey: ['admin-promos'],
-    queryFn: async () => {
-      const [p, used] = await Promise.all([
-        db().from('promotions').select('*').order('created_at', { ascending: false }),
-        db().from('promotion_redemptions').select('promotion_id').eq('state', 'committed'),
-      ]);
-      if (p.error) throw p.error;
-      const counts = new Map<string, number>();
-      (used.data ?? []).forEach((r) => counts.set(r.promotion_id as string, (counts.get(r.promotion_id as string) ?? 0) + 1));
-      return (p.data as Promotion[]).map((x) => ({ ...x, used: counts.get(x.id) ?? 0 }));
-    },
-  });
-  const products = useQuery({
-    queryKey: ['admin-products'],
-    queryFn: async () => {
-      const [c, p] = await Promise.all([db().from('courses').select('id, title'), db().from('plans').select('id, name')]);
-      return { courses: c.data ?? [], plans: p.data ?? [] };
-    },
-  });
+  const [page, setPage] = useState(0);
+  const [creating, setCreating] = useState(false);
   const empty = { code: '', label: '', type: 'percent', value: '', scope: 'all', product: '', starts: '', ends: '', max: '', enabled: false };
   const [f, setF] = useState(empty);
   const [error, setError] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+  const promos = useQuery({
+    queryKey: ['admin-promos', page],
+    queryFn: async () => {
+      const p = await db().from('promotions').select('*').order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      if (p.error) throw p.error;
+      const rows = p.data as Promotion[];
+      const visible = rows.slice(0, ADMIN_PAGE_SIZE);
+      const ids = visible.map((row) => row.id);
+      const counts = new Map<string, number>();
+      if (ids.length) {
+        const used = await db().rpc('admin_promotion_usage', { p_ids: ids });
+        if (used.error) throw used.error;
+        (used.data as { promotion_id: string; used: number }[]).forEach((row) => counts.set(row.promotion_id, row.used));
+      }
+      return { rows: visible.map((row) => ({ ...row, used: counts.get(row.id) ?? 0 })), hasNext: rows.length > ADMIN_PAGE_SIZE };
+    },
+  });
+  const products = useQuery({
+    queryKey: ['admin-products', f.scope],
+    enabled: creating && f.scope !== 'all',
+    queryFn: async () => {
+      if (f.scope === 'course') {
+        const { data, error } = await db().from('courses').select('id,title').order('title');
+        if (error) throw error;
+        return data.map((row) => ({ id: row.id as string, name: row.title as string }));
+      }
+      const { data, error } = await db().from('plans').select('id,name').order('name');
+      if (error) throw error;
+      return data as { id: string; name: string }[];
+    },
+  });
 
   const create = useMutation({
     mutationFn: async () => {
@@ -106,28 +126,27 @@ export function AdminPromotionsPage() {
       });
       if (e) throw new Error(friendlyError(e));
     },
-    onSuccess: () => { setF(empty); setError(null); void qc.invalidateQueries({ queryKey: ['admin-promos'] }); },
+    onSuccess: () => { setCreating(false); setPage(0); void qc.invalidateQueries({ queryKey: ['admin-promos'] }); },
     onError: (e) => setError((e as Error).message),
   });
 
   async function toggle(p: Promotion) {
-    await db().from('promotions').update({ enabled: !p.enabled }).eq('id', p.id);
+    const { error } = await db().from('promotions').update({ enabled: !p.enabled }).eq('id', p.id).select('id').single();
+    if (error) { setToggleError(friendlyError(new Error(error.message))); return; }
+    setToggleError(null);
     void qc.invalidateQueries({ queryKey: ['admin-promos'] });
   }
 
-  const productOptions = f.scope === 'course' ? products.data?.courses.map((c) => ({ id: c.id as string, name: c.title as string }))
-    : products.data?.plans.map((p) => ({ id: p.id as string, name: p.name as string }));
-
   return (
     <>
-      <PageHeader eyebrow="Commerce" title="Promotions">
+      <PageHeader eyebrow="Commerce" title="Promotions" actions={<Button size="sm" onClick={() => { setF(empty); setError(null); setCreating(true); }}><Plus aria-hidden className="size-4" />New promotion</Button>}>
         Prices are always calculated on the server. One promotion per order: a code replaces any automatic promotion. Changes never affect paid orders.
       </PageHeader>
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+        {toggleError && <Notice kind="error" className="mb-4">{toggleError}</Notice>}
         <Section title="All promotions">
-          {promos.isPending ? <LoadingBlock /> : promos.isError ? <ErrorNotice error={promos.error} /> : promos.data.length === 0 ? <EmptyState title="No promotions" /> : (
+          {promos.isPending ? <LoadingBlock /> : promos.isError ? <ErrorNotice error={promos.error} /> : promos.data.rows.length === 0 ? <EmptyState title="No promotions" /> : (
             <Table caption="Promotions" head={['Promotion', 'Discount', 'Window', 'Used', 'Status']}>
-              {promos.data.map((p) => (
+              {promos.data.rows.map((p) => (
                 <tr key={p.id}>
                   <td className="px-3 py-2.5"><span className="font-medium">{p.label}</span><span className="block font-mono text-xs text-muted">{p.code ?? 'Automatic'} · {p.scope}</span></td>
                   <td className="px-3 py-2.5 font-mono tabular">{p.discount_type === 'percent' ? `${p.discount_value}%` : formatMinor(p.discount_value)}</td>
@@ -138,8 +157,9 @@ export function AdminPromotionsPage() {
               ))}
             </Table>
           )}
+          {promos.data && <ListPages page={page} hasNext={promos.data.hasNext} onPage={setPage} />}
         </Section>
-        <Section title="New promotion">
+        {creating && <EditorDialog title="New promotion" onDismiss={() => setCreating(false)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Label" value={f.label} required onChange={(e) => setF({ ...f, label: e.target.value })} hint="Shown to the buyer, e.g. Launch week." />
             <TextField label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} hint="Leave empty for an automatic promotion." />
@@ -150,9 +170,9 @@ export function AdminPromotionsPage() {
             <div className="grid grid-cols-2 gap-3">
               <SelectField label="Applies to" value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value, product: '' })}><option value="all">Everything</option><option value="course">One course</option><option value="plan">One plan</option></SelectField>
               {f.scope !== 'all' && (
-                <SelectField label="Product" value={f.product} onChange={(e) => setF({ ...f, product: e.target.value })}>
-                  <option value="">Choose…</option>
-                  {productOptions?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                <SelectField label="Product" value={f.product} disabled={products.isPending} error={products.isError ? 'Products could not be loaded.' : null} onChange={(e) => setF({ ...f, product: e.target.value })}>
+                  <option value="">{products.isPending ? 'Loading…' : 'Choose…'}</option>
+                  {products.data?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </SelectField>
               )}
             </div>
@@ -165,8 +185,7 @@ export function AdminPromotionsPage() {
             {error && <Notice kind="error">{error}</Notice>}
             <Button type="submit" loading={create.isPending}>Create promotion</Button>
           </form>
-        </Section>
-      </div>
+        </EditorDialog>}
     </>
   );
 }
@@ -417,38 +436,113 @@ export function AdminRevenuePage() {
 
 // ------------------------------------------------------------------ audit + settings
 
+const auditActions: Record<string, string> = { insert: 'Created', update: 'Updated', delete: 'Deleted', grant_role: 'Granted role' };
+
+function auditValue(field: string, value: unknown): string {
+  if (value == null) return '—';
+  if (typeof value === 'object' && 'from' in value && 'to' in value) {
+    return `${auditValue(field, value.from)} → ${auditValue(field, value.to)}`;
+  }
+  if (typeof value === 'number' && field.endsWith('_minor')) return formatMinor(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
 export function AdminAuditPage() {
-  const [page, setPage] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const [filterError, setFilterError] = useState('');
+  const rawPage = Number(params.get('page') ?? 0);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 0;
+  const actor = params.get('actor') ?? '';
+  const record = params.get('record')?.slice(0, 100) ?? '';
+  const action = params.get('action')?.slice(0, 80) ?? '';
+  const date = params.get('date') ?? '';
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  const dayStart = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(`${date}T00:00:00+08:00`) : NaN;
+  const hasFilter = Boolean(actor || record || action || date);
   const PAGE = 50;
+  function changePage(next: number) {
+    const query = new URLSearchParams(params);
+    if (next > 0) query.set('page', String(next));
+    else query.delete('page');
+    setParams(query);
+  }
   const logs = useQuery({
-    queryKey: ['admin-audit', page],
+    queryKey: ['admin-audit', page, actor, record, action, date],
     queryFn: async () => {
-      const { data, error } = await db().from('audit_logs').select('*').order('id', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
+      if ((actor && actor !== 'system' && !uuid.test(actor)) || (date && !Number.isFinite(dayStart))) {
+        throw new Error('Use a valid date and enter an actor ID or System.');
+      }
+      let query = db().from('audit_logs').select('id,actor_id,action,entity_type,entity_id,changes,reason,created_at')
+        .order('id', { ascending: false }).range(page * PAGE, (page + 1) * PAGE);
+      if (actor === 'system') query = query.is('actor_id', null);
+      else if (actor) query = query.eq('actor_id', actor);
+      if (record) query = query.eq('entity_id', record);
+      if (action) query = query.eq('action', action);
+      if (date) query = query.gte('created_at', new Date(dayStart).toISOString()).lt('created_at', new Date(dayStart + DAY).toISOString());
+      const { data, error } = await query;
       if (error) throw error;
       return data as { id: number; actor_id: string | null; action: string; entity_type: string; entity_id: string | null; changes: Record<string, unknown>; reason: string | null; created_at: string }[];
     },
   });
+  const visible = logs.data?.slice(0, PAGE) ?? [];
   return (
     <>
-      <PageHeader eyebrow="Security" title="Audit log">Written by the database on every change to content, access, roles, prices and settings. Read-only.</PageHeader>
-      {logs.isPending ? <LoadingBlock /> : logs.isError ? <ErrorNotice error={logs.error} /> : (
-        <Section title={`Entries ${page * PAGE + 1}–${page * PAGE + logs.data.length}`} actions={
+      <PageHeader eyebrow="Security" title="Audit log">Review recorded changes to content, access, pricing and settings.</PageHeader>
+      <form key={`${actor}/${record}/${action}/${date}`} className="mb-4 grid items-end gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]" onSubmit={(event) => {
+        event.preventDefault();
+        const next = new URLSearchParams();
+        for (const [name, value] of new FormData(event.currentTarget)) {
+          const input = String(value).trim();
+          if (input) next.set(name, name === 'record' ? input : input.toLowerCase());
+        }
+        const staff = next.get('actor');
+        if (staff && staff !== 'system' && !uuid.test(staff)) {
+          setFilterError('Enter a full actor ID, or enter System.');
+          return;
+        }
+        setFilterError('');
+        setParams(next);
+      }}>
+        <TextField label="Date (PHT)" name="date" type="date" defaultValue={date} />
+        <TextField label="Actor" name="actor" placeholder="Actor ID or System" defaultValue={actor} maxLength={36} />
+        <TextField label="Action" name="action" placeholder="e.g. update" defaultValue={action} maxLength={80} />
+        <TextField label="Record ID" name="record" defaultValue={record} maxLength={100} />
+        <div className="flex gap-2"><Button type="submit" variant="secondary">Filter</Button>{hasFilter && <Button variant="ghost" onClick={() => { setParams({}); setFilterError(''); }}>Clear</Button>}</div>
+        {filterError && <div className="col-span-full"><Notice kind="error">{filterError}</Notice></div>}
+      </form>
+      {logs.isPending ? <LoadingBlock /> : logs.isError ? <ErrorNotice error={logs.error} onRetry={() => void logs.refetch()} /> : (
+        <Section title={visible.length ? `Entries ${page * PAGE + 1}–${page * PAGE + visible.length}` : hasFilter ? 'No matching entries' : 'No entries on this page'} actions={
           <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Newer</Button>
-            <Button size="sm" variant="secondary" disabled={logs.data.length < PAGE} onClick={() => setPage((p) => p + 1)}>Older</Button>
+            <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => changePage(page - 1)}>Newer</Button>
+            <Button size="sm" variant="secondary" disabled={logs.data.length <= PAGE} onClick={() => changePage(page + 1)}>Older</Button>
           </div>
         }>
-          <Table caption="Audit entries" head={['When', 'Action', 'Entity', 'Actor', 'Reason / changes']}>
-            {logs.data.map((l) => (
-              <tr key={l.id} className="align-top">
-                <td className="whitespace-nowrap px-3 py-2 text-xs">{formatDateTime(l.created_at)}</td>
-                <td className="px-3 py-2"><Badge>{l.action}</Badge></td>
-                <td className="px-3 py-2 font-mono text-xs">{l.entity_type}<span className="block text-muted">{l.entity_id?.slice(0, 18)}</span></td>
-                <td className="px-3 py-2 font-mono text-xs">{l.actor_id ? l.actor_id.slice(0, 8) : 'system'}</td>
-                <td className="max-w-md px-3 py-2 text-xs">{l.reason && <p className="mb-1 font-medium">{l.reason}</p>}<code className="line-clamp-3 break-all text-muted">{JSON.stringify(l.changes)}</code></td>
-              </tr>
+          <ul aria-label="Audit entries" className="divide-y divide-line border-t border-line">
+            {visible.map((l) => (
+              <li key={l.id}>
+                <details className="group">
+                  <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-3.5 hover:bg-surface-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 font-semibold capitalize">{l.entity_type.replaceAll('_', ' ')} <Badge>{auditActions[l.action] ?? l.action}</Badge></span>
+                      <time dateTime={l.created_at} className="mt-1 block text-sm text-muted">{formatDateTime(l.created_at)} · {l.actor_id?.slice(0, 8) ?? 'System'}</time>
+                    </span>
+                    <span className="col-start-1 row-start-2 min-w-0 text-sm wrap-break-word text-muted sm:col-start-2 sm:row-start-1">{l.reason}</span>
+                    <ChevronDown aria-hidden className="col-start-2 row-start-1 size-4 text-muted group-open:rotate-180 sm:col-start-3" />
+                  </summary>
+                  <dl className="mb-3 grid gap-x-4 gap-y-2 rounded-lg bg-surface-2 px-3 py-3 text-sm wrap-break-word sm:grid-cols-[minmax(8rem,auto)_1fr]">
+                    {l.entity_id && <><dt className="text-muted">Record ID</dt><dd className="m-0">{l.entity_id}</dd></>}
+                    <dt className="text-muted">Actor</dt><dd className="m-0">{l.actor_id ?? 'System'}</dd>
+                    {Object.entries(l.changes).map(([field, value]) => (
+                      <div key={field} className="contents">
+                        <dt className="text-muted capitalize">{field.replaceAll('_', ' ')}</dt>
+                        <dd className="m-0">{l.entity_type === 'invitations' && field === 'code' ? 'Redacted' : auditValue(field, value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              </li>
             ))}
-          </Table>
+          </ul>
         </Section>
       )}
     </>

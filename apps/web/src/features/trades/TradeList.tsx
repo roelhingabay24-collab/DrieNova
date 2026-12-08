@@ -41,8 +41,8 @@ export function TradeRow({ trade, to, selected = false, index = 0, compact = fal
   const last = (trade.trade_updates ?? []).at(-1);
   return (
     <Link to={to} replace={!compact} aria-current={selected ? 'true' : undefined} style={{ ['--i' as string]: index }}
-      className={cn('motion-rise group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 px-4 py-3 transition-colors', !compact && 'sm:px-6',
-        selected ? 'bg-surface-2' : 'hover:bg-surface-2/50')}>
+      className={cn('motion-rise group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-l-2 px-4 py-3 transition-colors', !compact && 'sm:px-6',
+        selected ? 'border-l-accent bg-surface-2' : 'border-l-transparent hover:bg-surface-2/50')}>
       <p className="min-w-0 truncate text-sm">
         <span className="font-medium text-ink">{trade.instrument}</span>
         {trade.timeframe && <span className="ml-1.5 text-muted">{trade.timeframe}</span>}

@@ -1,14 +1,13 @@
 import { safeRedirectPath, validateDisplayName, validateEmail, validatePassword } from '@drienova/shared';
-import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
-import { Logo } from '@/components/brand';
 import { Button } from '@/components/ui/button';
 import { Checkbox, TextField } from '@/components/ui/field';
-import { Notice } from '@/components/ui/misc';
-import { isStaff, useAuth } from '@/lib/auth';
-import { db, isConfigured } from '@/lib/supabase';
+import { LoadingBlock, Notice } from '@/components/ui/misc';
+import { homeForRole, isStaff, useAuth } from '@/lib/auth';
+import { callFunction, db, isConfigured } from '@/lib/supabase';
 
 /**
  * Decorative backdrop for the sign-in pages: soft accent light, a faint grid and a quiet rising line.
@@ -37,19 +36,15 @@ function AuthShell({ title, subtitle, children, footer }: {
   title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   return (
-    <div className="relative isolate flex min-h-[calc(100dvh-3.5rem-1px)] items-center justify-center overflow-hidden bg-gradient-to-b from-bg to-surface-2/50 px-4 py-10 sm:py-14">
+    <div className="relative isolate flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden bg-gradient-to-b from-bg to-surface-2/50 px-4 py-10 md:items-center md:py-14">
       <AuthBackdrop />
-      <div className="relative w-full max-w-[460px] rounded-2xl border border-line/80 bg-surface/90 p-6 shadow-2xl shadow-accent/10 backdrop-blur-xl sm:p-10">
-        <Logo />
-        <h1 className="mt-7 text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
-        {subtitle && <p className="mt-1.5 text-muted">{subtitle}</p>}
+      <div className="relative w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-2xl shadow-accent/10 sm:p-10">
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight sm:text-[34px]">{title}</h1>
+        {subtitle && <p className="mt-2 leading-relaxed text-muted">{subtitle}</p>}
         <ConfigNotice />
         <div className="mt-6">{children}</div>
         {footer && <div className="mt-6 text-center text-sm text-muted">{footer}</div>}
-        <p className="mt-8 flex items-center justify-center gap-1.5 text-xs text-muted">
-          <Lock aria-hidden className="size-3.5" /> Secure, members-only access
-        </p>
-        <nav aria-label="Policies" className="mt-2 flex justify-center gap-4 text-xs">
+        <nav aria-label="Policies" className="mt-6 flex justify-center gap-4 text-sm">
           <Link to="/legal/terms" className="text-muted underline-offset-4 hover:text-ink hover:underline">Terms</Link>
           <Link to="/legal/privacy" className="text-muted underline-offset-4 hover:text-ink hover:underline">Privacy</Link>
         </nav>
@@ -67,29 +62,34 @@ function Divider({ children }: { children: ReactNode }) {
   );
 }
 
+function focusFirstInvalid(form: Element) {
+  requestAnimationFrame(() => {
+    form.querySelector<HTMLElement>('[aria-invalid="true"], input:invalid, textarea:invalid, select:invalid')?.focus();
+  });
+}
+
 function PasswordField({ label, value, onChange, error, autoComplete, hint, enterKeyHint = 'done' }: {
   label: string; value: string; onChange: (v: string) => void; error?: string | null;
   autoComplete: 'current-password' | 'new-password'; hint?: string; enterKeyHint?: 'done' | 'next' | 'go';
 }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative">
-      <TextField label={label} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)}
-        error={error} autoComplete={autoComplete} hint={hint} required
-        // Stable name/id lets password managers save and fill; padding keeps text clear of the toggle.
-        name={autoComplete} enterKeyHint={enterKeyHint} style={{ paddingRight: '3rem' }} />
-      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}
-        className="absolute right-1 top-[30px] inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink">
-        {show ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
-      </button>
-    </div>
+    <TextField label={label} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)}
+      error={error} autoComplete={autoComplete} hint={hint} required
+      // Stable name lets password managers save and fill; trailing slot keeps toggle vertically centered.
+      name={autoComplete} enterKeyHint={enterKeyHint}
+      trailing={
+        <button type="button" onClick={() => setShow((s) => !s)} aria-label={`${show ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink pointer-coarse:size-10">
+          {show ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
+        </button>
+      } />
   );
 }
 
-/** Email and password sign-in, shared by the member and the admin login. */
-function SignInForm({ onSignedIn }: { onSignedIn: (uid: string) => Promise<string | null> }) {
+function SignInForm({ initialEmail = '' }: { initialEmail?: string }) {
   const { refresh } = useAuth();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,12 +104,6 @@ function SignInForm({ onSignedIn }: { onSignedIn: (uid: string) => Promise<strin
     if (err || !data.user) {
       setBusy(false);
       return setError(err?.message === 'Invalid login credentials' ? 'That email and password do not match an account.' : (err?.message ?? 'Sign-in failed. Try again.'));
-    }
-    const refused = await onSignedIn(data.user.id);
-    if (refused) {
-      await db().auth.signOut();
-      setBusy(false);
-      return setError(refused);
     }
     await refresh();
     setBusy(false);
@@ -127,46 +121,111 @@ function SignInForm({ onSignedIn }: { onSignedIn: (uid: string) => Promise<strin
   );
 }
 
+function signInReturnPath(value: string | null) {
+  const path = safeRedirectPath(value, '');
+  if (!path) return null;
+  try {
+    const url = new URL(path, window.location.origin);
+    const pathname = decodeURI(url.pathname);
+    if (url.origin !== window.location.origin || /^\/(admin\/)?login\/*$/i.test(pathname)) return null;
+    return safeRedirectPath(`${url.pathname}${url.search}${url.hash}`, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+function roleSafeNext(path: string | null, staff: boolean) {
+  if (!path) return null;
+  const adminRoute = /^\/admin(\/|\?|#|$)/.test(path);
+  if (staff) return adminRoute ? path : null;
+  return adminRoute ? null : path;
+}
+
 export function LoginPage() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { userId } = useAuth();
-  const next = safeRedirectPath(params.get('next'));
-  useEffect(() => { if (userId) navigate(next, { replace: true }); }, [userId, next, navigate]);
+  const { state } = useLocation();
+  const { loading, userId, roles } = useAuth();
+  const requestedPath = signInReturnPath(params.get('next'));
+  const staff = isStaff(roles);
+  const next = roleSafeNext(requestedPath, staff) ?? homeForRole(roles);
+  if (isConfigured && loading) {
+    return <AuthShell title="Sign in to DrieNova"><LoadingBlock label="Checking your session" /></AuthShell>;
+  }
+  if (userId) return <Navigate to={next} replace />;
+  const signup = requestedPath ? `/signup?next=${encodeURIComponent(requestedPath)}` : '/signup';
 
   return (
-    <AuthShell title="Sign in to your account" subtitle="Access your courses, the journal and the community."
+    <AuthShell title="Sign in to DrieNova"
       footer={<>
         <Divider>New to DrieNova?</Divider>
         <Link to="/apply" className="mt-3 inline-block font-medium text-accent-text underline-offset-4 hover:underline">Request an invitation</Link>
-        <span className="mt-2 block">Have an invitation? <Link to={`/signup?next=${encodeURIComponent(next)}`} className="font-medium text-accent-text underline-offset-4 hover:underline">Create your account</Link></span>
+        <span className="mt-2 block">Have an invitation? <Link to={signup} className="font-medium text-accent-text underline-offset-4 hover:underline">Create your account</Link></span>
+        <span className="mt-2 block">Using a temporary password? Open the setup link you received.</span>
       </>}>
-      <SignInForm onSignedIn={async () => null} />
+      <SignInForm initialEmail={typeof state?.email === 'string' ? state.email : undefined} />
     </AuthShell>
   );
 }
 
-/**
- * Staff sign-in, separate from the member login. Accounts without an admin role are signed out again
- * here; the portal itself is still guarded by RequireAdmin and, in the database, by is_admin() (MFA).
- */
-export function AdminLoginPage() {
+export function LegacyAdminLogin() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const { userId, roles, loading } = useAuth();
-  const nextParam = safeRedirectPath(params.get('next'));
-  const next = nextParam.startsWith('/admin') ? nextParam : '/admin';
-  useEffect(() => { if (!loading && userId && isStaff(roles)) navigate(next, { replace: true }); }, [loading, userId, roles, next, navigate]);
+  const next = signInReturnPath(params.get('next')) ?? '/admin';
+  return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+}
 
-  async function checkStaff(uid: string) {
-    const { data, error } = await db().from('user_roles').select('role').eq('user_id', uid);
-    if (error) return 'Could not check your access. Try again.';
-    return (data ?? []).some((r) => r.role === 'admin' || r.role === 'owner') ? null : 'This account does not have admin access. Members sign in on the main sign-in page.';
+export function ActivateAccountPage() {
+  const [params] = useSearchParams();
+  const setup = params.get('setup');
+  const hasSetupLink = Boolean(setup && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(setup));
+  const { refresh } = useAuth();
+  const navigate = useNavigate();
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [activatedEmail, setActivatedEmail] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !hasSetupLink) return;
+    const message = validatePassword(password)
+      ?? (password !== confirmation ? 'The new passwords do not match.' : null)
+      ?? (password === current ? 'Choose a password different from the temporary one.' : null);
+    if (message) { setError(message); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await callFunction<{ email: string }>('activate-account', {
+        setup_id: setup, current_password: current, new_password: password, confirm_password: confirmation,
+      });
+      setActivatedEmail(result.email);
+      setCurrent(''); setPassword(''); setConfirmation('');
+      const signIn = await db().auth.signInWithPassword({ email: result.email, password });
+      if (signIn.data.session) {
+        await refresh();
+        navigate('/login', { replace: true });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Account setup failed. Try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <AuthShell title="Admin sign in" subtitle="For DrieNova staff. Two-step verification is required after sign-in.">
-      <SignInForm onSignedIn={checkStaff} />
+    <AuthShell title={activatedEmail ? 'Password set' : 'Activate your account'}
+      subtitle={hasSetupLink && !activatedEmail ? 'Use the temporary password you received, then choose your own password.' : undefined}>
+      {!hasSetupLink ? <Notice kind="error">Open the full setup link from your administrator.</Notice> : activatedEmail ? <>
+        <Notice kind="success">{busy ? 'Signing you in…' : 'Sign in with your new password to continue.'}</Notice>
+        {!busy && <Link className="mt-4 inline-block text-sm font-semibold text-accent-text hover:underline" to="/login" state={{ email: activatedEmail }}>Go to sign in</Link>}
+      </> : <form className="space-y-4" onSubmit={submit}>
+        <PasswordField label="Current temporary password" value={current} onChange={setCurrent} autoComplete="current-password" />
+        <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" hint="Use at least 10 characters." />
+        <PasswordField label="Confirm new password" value={confirmation} onChange={setConfirmation} autoComplete="new-password" />
+        {error && <Notice kind="error">{error}</Notice>}
+        <Button type="submit" size="lg" loading={busy} disabled={!isConfigured} className="w-full">Set password</Button>
+      </form>}
     </AuthShell>
   );
 }
@@ -193,7 +252,10 @@ export function SignupPage() {
       risk: form.risk ? null : 'Confirm you have read the risk disclosure to continue.',
     };
     setErrors(next_);
-    if (Object.values(next_).some(Boolean)) return;
+    if (Object.values(next_).some(Boolean)) {
+      focusFirstInvalid(e.currentTarget);
+      return;
+    }
     setBusy(true);
     setServerError(null);
     // A friendly early answer; the database checks the code again (and any email lock) when the account is created.
@@ -253,7 +315,9 @@ export function SignupPage() {
 }
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState('');
+  const { email: signedInEmail, loading } = useAuth();
+  const [draft, setEmail] = useState('');
+  const email = signedInEmail ?? draft;
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -262,16 +326,22 @@ export function ForgotPasswordPage() {
     const err = validateEmail(email);
     if (err) return setError(err);
     setBusy(true);
-    await db().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+    const result = await db().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
     setBusy(false);
+    if (result.error) {
+      setError('Could not send the reset link. Wait a moment and try again.');
+      return;
+    }
     setSent(true); // Same message whether or not the account exists.
   }
   return (
     <AuthShell title="Reset your password">
-      {sent ? <Notice kind="success">If an account exists for {email}, a reset link is on its way.</Notice> : (
+      {loading ? <LoadingBlock /> : sent ? <Notice kind="success">If an account exists for {email}, a reset link is on its way.</Notice> : (
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <TextField label="Email" type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} error={error}
-            autoComplete="username" spellCheck={false} enterKeyHint="send" required />
+          {signedInEmail ? <p className="text-sm text-muted wrap-anywhere">Send a password reset link to <strong>{signedInEmail}</strong>.</p> :
+            <TextField label="Email" type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} error={error}
+              autoComplete="username" spellCheck={false} enterKeyHint="send" required />}
+          {signedInEmail && error && <Notice kind="error">{error}</Notice>}
           <Button type="submit" className="w-full" loading={busy} disabled={!isConfigured}>Send reset link</Button>
         </form>
       )}
@@ -281,6 +351,7 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
+  const { roles } = useAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -292,7 +363,7 @@ export function ResetPasswordPage() {
     const { error: updateError } = await db().auth.updateUser({ password });
     setBusy(false);
     if (updateError) return setError(updateError.message);
-    navigate('/dashboard', { replace: true });
+    navigate(homeForRole(roles), { replace: true });
   }
   return (
     <AuthShell title="Choose a new password">
@@ -319,16 +390,29 @@ export function MfaPage() {
 
   useEffect(() => {
     if (!isConfigured || !userId) return;
-    (async () => {
-      const { data } = await db().auth.mfa.listFactors();
-      const verified = data?.totp.find((f) => f.status === 'verified');
-      if (verified) return setFactorId(verified.id);
-      const { data: enrolled, error: enrollError } = await db().auth.mfa.enroll({ factorType: 'totp', friendlyName: `DrieNova ${new Date().toISOString().slice(0, 10)}` });
-      if (enrollError) return setError(enrollError.message);
-      setFactorId(enrolled.id);
-      setQr(enrolled.totp.qr_code);
-      setSecret(enrolled.totp.secret);
-    })();
+    let active = true;
+    async function prepareFactor() {
+      try {
+        const { data, error: listError } = await db().auth.mfa.listFactors();
+        if (!active) return;
+        if (listError) { setError(listError.message); return; }
+        const verified = data?.totp.find((factor) => factor.status === 'verified');
+        if (verified) { setFactorId(verified.id); return; }
+        const { data: enrolled, error: enrollError } = await db().auth.mfa.enroll({ factorType: 'totp', friendlyName: `DrieNova ${new Date().toISOString().slice(0, 10)}` });
+        if (!active) return;
+        if (!enrolled?.id || !enrolled.totp?.qr_code) {
+          setError(enrollError?.message ?? 'Could not start two-step verification. Reload to try again.');
+          return;
+        }
+        setFactorId(enrolled.id);
+        setQr(enrolled.totp.qr_code);
+        setSecret(enrolled.totp.secret);
+      } catch {
+        if (active) setError('Could not start two-step verification. Reload to try again.');
+      }
+    }
+    void prepareFactor();
+    return () => { active = false; };
   }, [userId]);
 
   async function verify(e: FormEvent) {

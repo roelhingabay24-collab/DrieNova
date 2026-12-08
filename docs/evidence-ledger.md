@@ -10,6 +10,21 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-07: Staff operations and member workflows
+
+- The staff queue requests one set of counters. Payment and community lists load summaries, then fetch private receipts and post contents when staff open a row. A refund updates the order, access and audit records together. A journal outcome and the trade closure also commit together.
+- Plan course changes apply to current and future memberships on that plan. Changes keep separate purchases independent. Expired setups can be replaced without asking staff for the verified email again.
+- Local verification recorded 138 Vitest passes and 101 Playwright passes with one intentional duplicate screenshot skip. Browser tests used synthetic data at 1366 × 900 and 390 × 844. Standards, type checking, production build, token contrast and both Edge Function checks passed.
+- The production entry JavaScript chunk measured approximately 699 kB minified and 209 kB gzipped, down from approximately 740 kB and 219 kB in the previous build. Vite still reports its large chunk warning.
+- Hosted account activation, receipt upload and download, test transfers, refunds and media playback await the staging check in the deployment guide.
+
+## 2026-12-07: Staff navigation, admin dialogs and account setup
+
+- Shared sign-in, staff area switching, paged admin lists, plan creation and invitation setup are implemented in the workspace.
+- The browser sweep recorded 93 passes and one intentional skip. After correcting activation to reuse the verified email, eight browser regression checks passed. The activation screenshots show the three password fields and the test verifies the subsequent MFA enrollment.
+- The full local Vitest sweep passed 136 tests. The three affected PGlite test files passed all 20 tests after the activation correction. Deno checked both Edge Functions. The standards, production build and contrast checks passed.
+- Hosted migrations, `activate-account` deployment, real confirmation email and real media uploads remain unverified.
+
 ## 2026-12-06: Admin MFA switch (off before release) and role invitations
 
 - **Owner decision:** turn off the admin two-step requirement until release. Recommended against first, then built as a database switch: `private.security_config.admin_mfa_required` (migration `20261206001200`), read by `is_admin()`, `is_owner()` and the app's `RequireAdmin` through `public.admin_mfa_required()`. Ships **off**. A missing row counts as required. No API role can change it.

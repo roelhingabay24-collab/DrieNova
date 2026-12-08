@@ -1,8 +1,9 @@
 import { formatDateTime, limits, validateBody, type CommunityComment, type CommunityMedia, type CommunityPost } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, ImageOff, MessageCircle, Pencil, Pin, Reply, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Flag, ImageOff, MessageCircle, Pencil, Pin, Reply, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/feedback';
 import { TextArea } from '@/components/ui/field';
 import { Badge, LoadingBlock } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
@@ -105,13 +106,72 @@ function CommentForm({ label, initial = '', submitLabel, onSubmit, onCancel, bus
     if (!v) { onSubmit(body.trim()); if (!initial) setBody(''); }
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-      <TextArea label={label} value={body} onChange={(e) => setBody(e.target.value)} error={error} maxLength={limits.commentBody.max} rows={2} className="flex-1" />
-      <div className="flex gap-2">
-        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="secondary" loading={busy}>{submitLabel}</Button>
+    <form onSubmit={submit} className="space-y-2">
+      <TextArea label={label} value={body} onChange={(e) => setBody(e.target.value)} error={error} maxLength={limits.commentBody.max} rows={2} />
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" variant="secondary" size="sm" loading={busy}>{submitLabel}</Button>
       </div>
     </form>
+  );
+}
+
+function ConfirmDeleteDialog({ onCancel, onConfirm, busy }: { onCancel: () => void; onConfirm: () => void; busy: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); if (!busy) onCancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
+      className="motion-pop m-auto w-[min(420px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/40 backdrop:bg-black/55">
+      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+        <h3 id={titleId} className="text-base font-semibold">Delete comment</h3>
+        <button type="button" aria-label="Close dialog" disabled={busy} onClick={onCancel}
+          className="grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-ink pointer-coarse:size-11">
+          <X aria-hidden className="size-4" />
+        </button>
+      </div>
+      <div className="p-5 text-sm text-muted">Delete this comment? Any replies to it will also be deleted.</div>
+      <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="danger" size="sm" loading={busy} onClick={onConfirm}>Delete</Button>
+      </div>
+    </dialog>
+  );
+}
+
+function ReportCommentDialog({ onCancel, onSubmit, busy }: { onCancel: () => void; onSubmit: (reason: string) => void; busy: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal(); }, []);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = reason.trim();
+    if (trimmed.length < 3) { setError('Describe the issue in at least 3 characters.'); return; }
+    onSubmit(trimmed.slice(0, 1000));
+  }
+  return (
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); if (!busy) onCancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
+      className="motion-pop m-auto w-[min(480px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/40 backdrop:bg-black/55">
+      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+        <h3 id={titleId} className="text-base font-semibold">Report comment</h3>
+        <button type="button" aria-label="Close dialog" disabled={busy} onClick={onCancel}
+          className="grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-ink pointer-coarse:size-11">
+          <X aria-hidden className="size-4" />
+        </button>
+      </div>
+      <form onSubmit={submit} className="space-y-4 p-5" noValidate>
+        <TextArea label="What is wrong with this comment?" value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }}
+          error={error} maxLength={1000} rows={3} hint="3–1,000 characters. Sent privately to the mentor for review." required autoFocus />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button type="submit" variant="primary" size="sm" loading={busy}>Submit report</Button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
@@ -124,8 +184,11 @@ const linkBtn = 'inline-flex min-h-7 cursor-pointer items-center gap-1 rounded p
 export function CommentThread({ post, staffIds, moderate = false }: { post: CommunityPost; staffIds: Set<string>; moderate?: boolean }) {
   const { userId } = useAuth();
   const qc = useQueryClient();
+  const toast = useToast();
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reportingId, setReportingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const key = ['comments', post.id];
 
@@ -166,18 +229,22 @@ export function CommentThread({ post, staffIds, moderate = false }: { post: Comm
     onError: fail,
   });
 
-  async function remove(id: string) {
-    if (!window.confirm('Delete this comment? Replies to it are deleted too.')) return;
-    const { error } = await db().from('comments').delete().eq('id', id);
-    if (error) return fail(error);
-    refresh();
-  }
-  async function report(id: string) {
-    const reason = window.prompt('What is wrong with this comment? (3–1000 characters)');
-    if (!reason || reason.trim().length < 3) return;
-    const { error } = await db().from('reports').insert({ reporter_id: userId, target_type: 'comment', target_id: id, reason: reason.trim().slice(0, 1000) });
-    setNotice(error ? friendlyError(error) : 'Reported. The mentor will review it.');
-  }
+  const removeMut = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db().from('comments').delete().eq('id', id);
+      if (error) throw error;
+    },
+    onSuccess: () => { setDeletingId(null); toast.success('Comment deleted'); refresh(); },
+    onError: (e) => { setDeletingId(null); fail(e); },
+  });
+  const reportMut = useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
+      const { error } = await db().from('reports').insert({ reporter_id: userId, target_type: 'comment', target_id: id, reason });
+      if (error) throw error;
+    },
+    onSuccess: () => { setReportingId(null); setNotice('Reported. The mentor will review it.'); toast.success('Comment reported'); },
+    onError: (e) => { setReportingId(null); fail(e); },
+  });
 
   const all = comments.data ?? [];
   const top = all.filter((c) => !c.parent_id);
@@ -214,10 +281,10 @@ export function CommentThread({ post, staffIds, moderate = false }: { post: Comm
                 <button type="button" className={linkBtn} onClick={() => setEditing(c.id)}><Pencil aria-hidden className="size-3" /> Edit</button>
               )}
               {(mine || moderate) && (
-                <button type="button" className={linkBtn} onClick={() => remove(c.id)}><Trash2 aria-hidden className="size-3" /> Delete</button>
+                <button type="button" className={linkBtn} onClick={() => setDeletingId(c.id)}><Trash2 aria-hidden className="size-3" /> Delete</button>
               )}
               {!mine && !moderate && (
-                <button type="button" className={linkBtn} onClick={() => report(c.id)}><Flag aria-hidden className="size-3" /> Report</button>
+                <button type="button" className={linkBtn} onClick={() => setReportingId(c.id)}><Flag aria-hidden className="size-3" /> Report</button>
               )}
               {moderate && !mine && (c.moderation_status === 'visible'
                 ? <ReasonAction label="Hide" busy={moderateMut.isPending} onConfirm={(reason) => moderateMut.mutate({ id: c.id, status: 'hidden', reason })} />
@@ -249,26 +316,29 @@ export function CommentThread({ post, staffIds, moderate = false }: { post: Comm
       {comments.isPending ? <LoadingBlock label="Loading comments" /> : comments.isError ? (
         <p className="text-sm text-muted">Comments could not be loaded. {friendlyError(comments.error)}</p>
       ) : top.length === 0 ? (
-        <p className="text-sm text-muted">No comments yet.</p>
+        (post.comments_enabled || moderate) ? <p className="text-sm text-muted">No comments yet.</p> : null
       ) : (
         <ul className="space-y-4" aria-label="Comments">
           {top.map((c) => item(c, 0))}
         </ul>
       )}
       {notice && <p role="status" className="mt-3 text-sm text-muted">{notice}</p>}
-      <div className="mt-4">
+      <div className={top.length === 0 && !post.comments_enabled && !moderate ? '' : 'mt-4'}>
         {post.comments_enabled || moderate
           ? <CommentForm label="Write a comment" submitLabel="Comment" busy={add.isPending && !replyTo} onSubmit={(body) => add.mutate({ body, parent: null })} />
           : <p className="flex items-center gap-1.5 text-sm text-muted"><MessageCircle aria-hidden className="size-4" /> Comments are turned off for this post.</p>}
       </div>
+      {deletingId && <ConfirmDeleteDialog busy={removeMut.isPending} onCancel={() => setDeletingId(null)} onConfirm={() => removeMut.mutate(deletingId)} />}
+      {reportingId && <ReportCommentDialog busy={reportMut.isPending} onCancel={() => setReportingId(null)} onSubmit={(reason) => reportMut.mutate({ id: reportingId, reason })} />}
     </div>
   );
 }
 
 /** Ids of staff accounts, to label mentor comments. Readable to members through the public staff view. */
-export function useStaffIds() {
+export function useStaffIds(enabled = true) {
   return useQuery({
     queryKey: ['community-staff'],
+    enabled,
     staleTime: 10 * 60_000,
     queryFn: async () => {
       const { data } = await db().rpc('community_staff_ids');

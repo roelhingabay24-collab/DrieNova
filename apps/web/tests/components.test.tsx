@@ -1,8 +1,9 @@
 import type { TradePost } from '@drienova/shared';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { TradeTicket } from '@/features/trades/TradeTicket';
 import { Button } from '@/components/ui/button';
+import { ConfirmProvider, ToastProvider, useConfirm, useToast } from '@/components/ui/feedback';
+import { TradeTicket } from '@/features/trades/TradeTicket';
 
 afterEach(cleanup);
 
@@ -30,6 +31,7 @@ describe('TradeTicket', () => {
     expect(screen.getByText('Target 1').nextSibling?.textContent).toBe('62000');
     expect(screen.getByText('Target 2').nextSibling?.textContent).toBe('60000');
     expect(screen.getByText('Stop').nextSibling?.textContent).toBe('66000');
+    expect(screen.getByText('Reward : risk').nextSibling?.textContent).toBe('1.0 : 1');
   });
 
   it('renders rationale as plain text (no HTML injection)', () => {
@@ -57,5 +59,48 @@ describe('Button', () => {
     const btn = screen.getByRole('button', { name: 'Pay' }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(btn.getAttribute('aria-busy')).toBe('true');
+  });
+});
+
+describe('Feedback primitives', () => {
+  it('shows and dismisses an accessible toast notification', () => {
+    function Trigger() {
+      const toast = useToast();
+      return <button type="button" onClick={() => toast.success('Saved changes', 'Details updated.')}>Trigger toast</button>;
+    }
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger toast' }));
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByText('Saved changes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(screen.queryByText('Saved changes')).toBeNull();
+  });
+
+  it('resolves ConfirmProvider promises via a custom themed dialog', async () => {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+      HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
+    }
+    let result: boolean | null = null;
+    function Trigger() {
+      const confirm = useConfirm();
+      return (
+        <button type="button" onClick={() => {
+          void confirm({
+            title: 'Discard unsaved changes?',
+            description: 'Closing now will discard edits.',
+            confirmLabel: 'Discard changes',
+            cancelLabel: 'Keep editing',
+          }).then((ok) => { result = ok; });
+        }}>Ask confirm</button>
+      );
+    }
+    render(<ConfirmProvider><Trigger /></ConfirmProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask confirm' }));
+    expect(screen.getByText('Discard unsaved changes?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await Promise.resolve();
+    expect(result).toBe(true);
+    expect(screen.queryByText('Discard unsaved changes?')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 
 export type Aal = 'aal1' | 'aal2';
@@ -23,12 +24,14 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(Boolean(supabase));
   const [roles, setRoles] = useState<AuthState['roles']>([]);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [aal, setAal] = useState<{ current: Aal; next: Aal }>({ current: 'aal1', next: 'aal1' });
   const [adminMfaRequired, setAdminMfaRequired] = useState(true);
+  const lastUserId = useRef<string | null>(null);
 
   const loadDetails = useCallback(async (s: Session | null) => {
     if (!supabase || !s) {
@@ -56,15 +59,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      setSession(data.session);
       await loadDetails(data.session);
-      if (active) setLoading(false);
+      if (!active) return;
+      lastUserId.current = data.session?.user.id ?? null;
+      setSession(data.session);
+      setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       // Defer Supabase calls out of the auth callback (supabase-js guidance). The session is published
       // only after roles and MFA level have loaded, so route guards never see a signed-in user with
       // stale roles (which used to bounce a fresh admin sign-in from /admin to /dashboard).
       setTimeout(() => {
+        const nextUserId = next?.user.id ?? null;
+        if (lastUserId.current !== nextUserId) {
+          qc.clear();
+          lastUserId.current = nextUserId;
+        }
         void loadDetails(next).finally(() => { if (active) setSession(next); });
       }, 0);
     });
@@ -72,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadDetails]);
+  }, [loadDetails, qc]);
 
   const value = useMemo<AuthState>(() => ({
     loading,
@@ -88,13 +98,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh: async () => {
       if (!supabase) return;
       const { data } = await supabase.auth.getSession();
+      const nextUserId = data.session?.user.id ?? null;
+      if (lastUserId.current !== nextUserId) {
+        qc.clear();
+        lastUserId.current = nextUserId;
+      }
       await loadDetails(data.session);
       setSession(data.session);
     },
     signOut: async () => {
       await supabase?.auth.signOut();
+      lastUserId.current = null;
+      qc.clear();
+      setSession(null);
+      setRoles([]);
+      setDisplayName(null);
+      setAal({ current: 'aal1', next: 'aal1' });
     },
-  }), [loading, session, displayName, roles, aal, adminMfaRequired, loadDetails]);
+  }), [loading, session, displayName, roles, aal, adminMfaRequired, loadDetails, qc]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -106,3 +127,5 @@ export function useAuth(): AuthState {
 }
 
 export const isStaff = (roles: AuthState['roles']) => roles.includes('admin') || roles.includes('owner');
+
+export const homeForRole = (roles: AuthState['roles']) => (isStaff(roles) ? '/admin' : '/dashboard');

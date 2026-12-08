@@ -105,6 +105,7 @@ export function CandleChart({ candles, position, notes = [], digits = 4, label, 
     { price: position.entry, fill: '#5d6b82', text: 'Entry' },
     { price: position.stop, fill: 'var(--chart-down)', text: 'Stop' },
   ] : [];
+  const tagYs = [y(last.c), ...tags.map((t) => y(t.price))];
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className={`block h-auto w-full select-none ${className}`}
@@ -112,12 +113,16 @@ export function CandleChart({ candles, position, notes = [], digits = 4, label, 
       <rect width={W} height={H} fill="var(--chart-bg)" />
       <defs><clipPath id={clip}><rect x="0" y="0" width={plotW} height={H} /></clipPath></defs>
 
-      {grid.map((g) => (
-        <g key={g}>
-          <line x1="0" x2={plotW} y1={y(g)} y2={y(g)} stroke="var(--chart-grid)" strokeWidth="1" />
-          <text x={plotW + 8} y={y(g) + 4} fontSize="11" fill="var(--chart-text)">{fmt(g)}</text>
-        </g>
-      ))}
+      {grid.map((g) => {
+        const gy = y(g);
+        const overlapsTag = tagYs.some((ty) => Math.abs(ty - gy) < 17);
+        return (
+          <g key={g}>
+            <line x1="0" x2={plotW} y1={gy} y2={gy} stroke="var(--chart-grid)" strokeWidth="1" />
+            {!overlapsTag && <text x={plotW + 8} y={gy + 4} fontSize="11" fill="var(--chart-text)">{fmt(g)}</text>}
+          </g>
+        );
+      })}
       {Array.from({ length: Math.floor(candles.length / 10) }, (_, i) => (i + 1) * 10).map((i) => (
         <line key={i} x1={x(i)} x2={x(i)} y1="0" y2={H} stroke="var(--chart-grid)" strokeWidth="1" />
       ))}

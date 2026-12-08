@@ -67,11 +67,11 @@ function HeroChart() {
   return (
     <figure className="motion-rise relative overflow-hidden rounded-xl border border-black/10 bg-chart-bg shadow-2xl shadow-[#0d1521]/25 dark:border-white/10 dark:shadow-black/40"
       style={{ ['--i' as string]: 2 }}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.07] px-4 py-2.5 text-[13px] text-[#c4cddb]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.07] px-4 py-2.5 text-[13px] text-chart-muted">
         <span className="font-semibold text-white">EUR/USD</span>
         <span className="text-chart-text">4H</span>
-        <span className="rounded bg-[#22b07d]/15 px-1.5 py-0.5 text-xs font-medium text-[#3fd39c]">Long · open</span>
-        <span className="ml-auto rounded border border-white/15 px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-chart-text">Journal example</span>
+        <span className="rounded bg-chart-up/15 px-1.5 py-0.5 text-xs font-medium text-chart-up-text">Long · open</span>
+        <span className="ml-auto rounded border border-white/15 px-2 py-0.5 text-xs font-medium text-chart-text">Journal example</span>
       </div>
       <CandleChart candles={heroCandles} position={heroPosition}
         notes={[{ at: 22, price: 1.0801, text: 'Sweep of the Asian low', place: 'below' }]}
@@ -79,8 +79,8 @@ function HeroChart() {
       <figcaption className="grid grid-cols-2 gap-px border-t border-white/[0.07] bg-white/[0.07] font-mono text-[12px] sm:grid-cols-4">
         {[
           ['Entry', heroPosition.entry.toFixed(4), 'text-white'],
-          ['Target', heroPosition.target.toFixed(4), 'text-[#3fd39c]'],
-          ['Stop', heroPosition.stop.toFixed(4), 'text-[#ff7b7f]'],
+          ['Target', heroPosition.target.toFixed(4), 'text-chart-up-text'],
+          ['Stop', heroPosition.stop.toFixed(4), 'text-chart-down-text'],
           ['Reward : risk', `${rr.toFixed(1)} : 1`, 'text-white'],
         ].map(([k, v, tone]) => (
           <div key={k} className="bg-chart-bg px-4 py-2.5">
@@ -149,29 +149,29 @@ function MembershipBand() {
   const plans = usePlans();
   const plan = plans.data?.[0];
   return (
-    <section aria-labelledby="membership" className="border-y border-line bg-chart-bg text-[#e3e8ef]">
+    <section aria-labelledby="membership" className="border-y border-line bg-chart-bg text-chart-ink dark:bg-surface">
       <Container className="grid gap-10 py-20 lg:grid-cols-[1fr_auto] lg:items-end">
         <div className="max-w-2xl">
-          <p className="text-[13px] font-medium text-[#82a6ff]">Membership</p>
+          <p className="text-[13px] font-medium text-chart-accent">Membership</p>
           <h2 id="membership" className="font-display mt-3 text-3xl font-semibold sm:text-4xl">The journal, the community and the courses, together.</h2>
-          <ul className="mt-6 grid gap-2.5 text-[15px] text-[#b6c1d2] sm:grid-cols-2">
+          <ul className="mt-6 grid gap-2.5 text-[15px] text-chart-muted sm:grid-cols-2">
             {['New journal entries on market days', 'Every outcome posted, wins and losses', 'Private member community', 'Courses included in the plan', 'No auto-renew: you choose when to extend', 'Pay by bank transfer or QR'].map((t) => (
-              <li key={t} className="flex gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-[#3fd39c]" />{t}</li>
+              <li key={t} className="flex gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-chart-up-text" />{t}</li>
             ))}
           </ul>
         </div>
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-6 lg:min-w-80">
           {plan ? (
             <>
-              <p className="text-sm text-[#b6c1d2]">{plan.name}</p>
+              <p className="text-sm text-chart-muted">{plan.name}</p>
               <p className="font-display mt-1 text-5xl font-semibold tabular text-white">{formatPrice(plan.price_minor)}</p>
-              <p className="mt-1 text-sm text-[#b6c1d2]">for {plan.duration_days} days</p>
+              <p className="mt-1 text-sm text-chart-muted">for {plan.duration_days} days</p>
             </>
           ) : (
-            <p className="text-sm text-[#b6c1d2]">Plans are announced soon.</p>
+            <p className="text-sm text-chart-muted">Plans are announced soon.</p>
           )}
           <ButtonLink to="/pricing" size="lg" className="nudge-arrow mt-5 w-full">See membership <ArrowRight aria-hidden className="size-4" /></ButtonLink>
-          <p className="mt-3 text-xs text-[#8d9ab0]">For invited members. Access opens once your payment is confirmed.</p>
+          <p className="mt-3 text-xs text-chart-text">For invited members. Access opens once your payment is confirmed.</p>
         </div>
       </Container>
     </section>

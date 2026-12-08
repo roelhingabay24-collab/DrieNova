@@ -33,12 +33,18 @@ function FieldShell({ label, hint, error, required, children, className }: Field
   );
 }
 
-type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null };
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; trailing?: ReactNode };
 
-export function TextField({ label, hint, error, className, required, ...rest }: InputProps) {
+export function TextField({ label, hint, error, className, required, trailing, ...rest }: InputProps) {
   return (
     <FieldShell label={label} hint={hint} error={error} required={required} className={className}>
-      {({ id, describedBy, invalid }) => (
+      {({ id, describedBy, invalid }) => trailing ? (
+        <div className="relative">
+          <input id={id} aria-describedby={describedBy} aria-invalid={invalid} required={required}
+            className={cn(control, 'min-h-11 pr-11 sm:min-h-9')} {...rest} />
+          <div className="absolute inset-y-0 right-0 flex items-center pr-1">{trailing}</div>
+        </div>
+      ) : (
         <input id={id} aria-describedby={describedBy} aria-invalid={invalid} required={required}
           className={cn(control, 'min-h-11 sm:min-h-9')} {...rest} />
       )}

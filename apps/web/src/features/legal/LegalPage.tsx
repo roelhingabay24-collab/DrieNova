@@ -1,18 +1,20 @@
+import { useContext } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
-import { EmptyState, Notice, PageHeader } from '@/components/ui/misc';
+import { AppShellContext, EmptyState, Notice, PageHeader } from '@/components/ui/misc';
 import { Container } from '@/layouts/Layouts';
 import { LEGAL_UPDATED, legalAliases, legalDocs, legalNav } from './content';
 
 const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 export function LegalPage() {
+  const inApp = useContext(AppShellContext);
   const { doc = 'terms' } = useParams();
   if (legalAliases[doc]) return <Navigate to={`/legal/${legalAliases[doc]}`} replace />;
   const page = legalDocs[doc];
-  if (!page) return <Container className="py-12"><EmptyState title="Page not found" /></Container>;
-  return (
-    <Container className="max-w-3xl py-12">
-      <PageHeader eyebrow="Legal" title={page.title}>{page.summary}</PageHeader>
+  if (!page) return inApp ? <EmptyState title="Page not found" /> : <Container className="py-12"><EmptyState title="Page not found" /></Container>;
+
+  const body = (
+    <div className={inApp ? 'max-w-3xl pb-8' : ''}>
       {page.draft && (
         <Notice kind="warn" title="Draft" className="mb-8">
           This document is a draft pending review by a Philippine lawyer. It is not yet in force.
@@ -34,6 +36,21 @@ export function LegalPage() {
           <Link key={n.doc} to={`/legal/${n.doc}`} className="text-muted hover:text-ink">{n.label}</Link>
         ))}
       </nav>
+    </div>
+  );
+
+  if (inApp) {
+    return (
+      <>
+        <PageHeader eyebrow="Legal" title={page.title}>{page.summary}</PageHeader>
+        {body}
+      </>
+    );
+  }
+  return (
+    <Container className="max-w-3xl py-12">
+      <PageHeader eyebrow="Legal" title={page.title}>{page.summary}</PageHeader>
+      {body}
     </Container>
   );
 }

@@ -1,33 +1,74 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ChevronLeft, Lock, PlayCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { Card, EmptyState, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
+import { useToast } from '@/components/ui/feedback';
+import { AppShellContext, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { useCourse, useCourseAccess } from '@/features/catalog/queries';
 import { openSignedMedia } from '@/features/trades/queries';
+import { answers, useLessonPractice, type Answer, type Practice } from './lessonPractice';
 
 const SAVE_EVERY_SECONDS = 15;
 
+function KnowledgeCheck({ practice }: { practice: Practice }) {
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [checked, setChecked] = useState(false);
+  const correct = answer === practice.correct_option;
+  return (
+    <Card className="mt-6 p-4 sm:p-5">
+      <h2 className="mb-3 font-semibold">Knowledge check</h2>
+      <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (answer) setChecked(true); }}>
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-medium wrap-anywhere">{practice.question}</legend>
+          {answers.map((key) => {
+            const selected = answer === key;
+            const tone = checked && selected
+              ? (correct ? 'border-long bg-long-soft/60 text-ink' : 'border-short bg-short-soft/60 text-ink')
+              : selected ? 'border-accent bg-accent-soft/40 text-ink' : 'border-line hover:bg-surface-2/50';
+            return (
+              <label key={key} className={cn('flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors', tone)}>
+                <input type="radio" name="practice-answer" value={key} checked={selected}
+                  onChange={() => { setAnswer(key); setChecked(false); }} />
+                <span className="wrap-anywhere">{practice[key]}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+        {checked && <Notice kind={correct ? 'success' : 'info'} title={correct ? 'Correct' : 'Try another answer'}>{correct ? practice.explanation : 'Review the lesson and make another selection.'}</Notice>}
+        <Button type="submit" size="sm" variant="secondary" disabled={!answer || checked}>Check answer</Button>
+      </form>
+    </Card>
+  );
+}
+
 export function LessonPlayerPage() {
+  const inApp = useContext(AppShellContext);
   const { slug, lessonId } = useParams();
   const { userId } = useAuth();
   const qc = useQueryClient();
+  const toast = useToast();
   const course = useCourse(slug);
   const access = useCourseAccess(course.data?.id, userId);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
-  const [completed, setCompleted] = useState(false);
+  const [savedLesson, setSavedLesson] = useState<string | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
   const lessons = course.data?.chapters.flatMap((c) => c.lessons) ?? [];
   const index = lessons.findIndex((l) => l.id === lessonId);
   const lesson = index >= 0 ? lessons[index] : undefined;
+  const prevLesson = index > 0 ? lessons[index - 1] : undefined;
   const nextLesson = index >= 0 ? lessons[index + 1] : undefined;
   const canWatch = Boolean(lesson && (lesson.is_preview || access.data?.has_access));
+  const canWatchPrev = Boolean(prevLesson && (prevLesson.is_preview || access.data?.has_access));
+  const canWatchNext = Boolean(nextLesson && (nextLesson.is_preview || access.data?.has_access));
+  const courseId = course.data?.id;
+  const check = useLessonPractice(lessonId, isConfigured && canWatch);
 
   const media = useQuery({
     queryKey: ['media', 'lesson', lessonId, userId],
@@ -38,42 +79,56 @@ export function LessonPlayerPage() {
   });
 
   const progress = useQuery({
-    queryKey: ['progress', lessonId, userId],
-    enabled: isConfigured && Boolean(userId && lessonId) && canWatch,
+    queryKey: ['course-lesson-progress', userId, courseId],
+    enabled: isConfigured && Boolean(userId && courseId) && canWatch,
     queryFn: async () => {
-      const { data } = await db().from('lesson_progress').select('position_seconds, completed_at').eq('user_id', userId!).eq('lesson_id', lessonId!).maybeSingle();
-      return data as { position_seconds: number; completed_at: string | null } | null;
+      const { data, error } = await db().from('lesson_progress')
+        .select('lesson_id,position_seconds,completed_at,lessons!inner(chapters!inner(course_id))')
+        .eq('user_id', userId!).eq('lessons.chapters.course_id', courseId!);
+      if (error) throw error;
+      return new Map(data.map((row) => [row.lesson_id, { seconds: Number(row.position_seconds), completed: Boolean(row.completed_at) }]));
     },
   });
-
-  useEffect(() => setCompleted(Boolean(progress.data?.completed_at)), [progress.data]);
+  const completed = Boolean(lessonId && (savedLesson === lessonId || progress.data?.get(lessonId)?.completed));
+  useEffect(() => { lastSaved.current = 0; setProgressError(null); }, [lessonId]);
 
   const save = useCallback(async (position: number, complete = false) => {
     if (!userId || !lessonId) return;
-    await db().from('lesson_progress').upsert(
+    const { error } = await db().from('lesson_progress').upsert(
       { user_id: userId, lesson_id: lessonId, position_seconds: Math.floor(position), ...(complete ? { completed_at: new Date().toISOString() } : {}) },
       { onConflict: 'user_id,lesson_id' },
     );
-    if (complete) {
-      setCompleted(true);
-      void qc.invalidateQueries({ queryKey: ['library'] });
+    if (error) {
+      if (complete) setProgressError('Could not save your completion. Try again.');
+      return;
     }
-  }, [userId, lessonId, qc]);
+    if (complete) {
+      setProgressError(null);
+      setSavedLesson(lessonId);
+      toast.success('Lesson completed');
+      void qc.invalidateQueries({ queryKey: ['library'] });
+      void qc.invalidateQueries({ queryKey: ['course-lesson-progress', userId, courseId] });
+    }
+  }, [userId, lessonId, qc, courseId, toast]);
 
-  if (course.isPending && course.fetchStatus !== 'idle') return <Container className="py-10"><LoadingBlock label="Loading lesson" /></Container>;
-  if (course.isError) return <Container className="py-10"><ErrorNotice error={course.error} /></Container>;
-  if (!course.data || !lesson) return <Container className="py-10"><EmptyState title="Lesson not found" action={<ButtonLink to="/courses" variant="secondary">Back to courses</ButtonLink>} /></Container>;
+  const wrap = (node: React.ReactNode) => (inApp ? <div className="py-6">{node}</div> : <Container className="py-10">{node}</Container>);
+  if (course.isPending && course.fetchStatus !== 'idle') return wrap(<LoadingBlock label="Loading lesson" />);
+  if (course.isError) return wrap(<ErrorNotice error={course.error} />);
+  if (!course.data || !lesson) return wrap(<EmptyState title="Lesson not found" action={<ButtonLink to="/courses" variant="secondary">Back to courses</ButtonLink>} />);
 
-  return (
-    <Container className="grid gap-8 py-8 lg:grid-cols-[1fr_300px]">
-      <div>
-        <Link to={`/courses/${slug}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
-          <ChevronLeft aria-hidden className="size-4" /> {course.data.title}
-        </Link>
-        <div className="aspect-video overflow-hidden rounded-xl border border-line bg-ink">
-          {!canWatch ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-bg">
-              <Lock aria-hidden className="size-8" />
+  const body = (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0">
+        {!inApp && (
+          <Link to={`/courses/${slug}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
+            <ChevronLeft aria-hidden className="size-4" /> {course.data.title}
+          </Link>
+        )}
+        <div className="aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
+          {!canWatch && access.isError ? <div className="grid h-full place-items-center p-4"><ErrorNotice error={access.error} onRetry={() => void access.refetch()} /></div> :
+          !canWatch && userId && access.isPending ? <div className="grid h-full place-items-center p-6"><LoadingBlock label="Checking course access" /></div> : !canWatch ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink">
+              <Lock aria-hidden className="size-8 text-muted" />
               <p className="font-semibold">This lesson is part of the full course.</p>
               <ButtonLink to={`/courses/${slug}`}>{userId ? 'Get the course' : 'See the course'}</ButtonLink>
             </div>
@@ -88,9 +143,9 @@ export function LessonPlayerPage() {
               playsInline
               preload="metadata"
               controlsList="nodownload"
-              className="size-full"
+              className="size-full bg-black"
               onLoadedMetadata={(e) => {
-                const start = progress.data?.position_seconds ?? 0;
+                const start = progress.data?.get(lesson.id)?.seconds ?? 0;
                 if (start > 5 && start < e.currentTarget.duration - 5) e.currentTarget.currentTime = start;
               }}
               onTimeUpdate={(e) => {
@@ -115,22 +170,29 @@ export function LessonPlayerPage() {
               <track kind="captions" />
             </video>
           ) : (
-            <div className="flex h-full items-center justify-center text-bg/70" role="status">Preparing video…</div>
+            <div className="flex h-full items-center justify-center text-sm text-muted" role="status">Preparing video…</div>
           )}
         </div>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold">{lesson.title}</h1>
+            {inApp
+              ? <h2 className="text-2xl font-semibold">{lesson.title}</h2>
+              : <h1 className="text-3xl font-semibold">{lesson.title}</h1>}
             {lesson.summary && <p className="mt-2 max-w-2xl text-muted">{lesson.summary}</p>}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {prevLesson && canWatchPrev && <ButtonLink to={`/courses/${slug}/lessons/${prevLesson.id}`} variant="ghost">Previous</ButtonLink>}
             {userId && canWatch && !completed && (
               <Button variant="secondary" onClick={() => void save(videoRef.current?.currentTime ?? 0, true)}>Mark complete</Button>
             )}
             {completed && <p className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-long"><CheckCircle2 aria-hidden className="size-5" /> Completed</p>}
-            {nextLesson && <ButtonLink to={`/courses/${slug}/lessons/${nextLesson.id}`}>Next lesson</ButtonLink>}
+            {nextLesson && canWatchNext && <ButtonLink to={`/courses/${slug}/lessons/${nextLesson.id}`}>Next lesson</ButtonLink>}
+            {nextLesson && !canWatchNext && canWatch && <ButtonLink to={`/courses/${slug}`}>See course access</ButtonLink>}
           </div>
         </div>
+        {progressError && <Notice kind="error" className="mt-4">{progressError}</Notice>}
+        {canWatch && check.data && <KnowledgeCheck key={lesson.id} practice={check.data} />}
+        {canWatch && check.isError && <div className="mt-4"><ErrorNotice error={check.error} onRetry={() => void check.refetch()} /></div>}
         {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Create an account to save your progress.</Notice>}
       </div>
 
@@ -138,7 +200,10 @@ export function LessonPlayerPage() {
         <Card className="overflow-hidden">
           {course.data.chapters.map((ch) => (
             <div key={ch.id}>
-              <p className="border-b border-line bg-surface-2 px-4 py-2 text-sm font-semibold text-muted">{ch.title}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
+                <h2 className="text-sm font-semibold">{ch.title}</h2>
+                {progress.data && ch.lessons.length > 0 && <span className="text-xs text-muted tabular-nums">{ch.lessons.filter((l) => l.id === savedLesson || progress.data.get(l.id)?.completed).length}/{ch.lessons.length} complete</span>}
+              </div>
               <ol>
                 {ch.lessons.map((l) => {
                   const open = l.is_preview || access.data?.has_access;
@@ -148,7 +213,9 @@ export function LessonPlayerPage() {
                       {open ? (
                         <Link to={`/courses/${slug}/lessons/${l.id}`} aria-current={current ? 'page' : undefined}
                           className={cn('flex min-h-11 items-center gap-2 px-4 py-2 text-sm hover:bg-surface-2', current && 'bg-accent-soft font-semibold text-accent-text')}>
-                          <PlayCircle aria-hidden className="size-4 shrink-0" /> {l.title}
+                          {l.id === savedLesson || progress.data?.get(l.id)?.completed
+                            ? <CheckCircle2 aria-label="Completed" className="size-4 shrink-0 text-long" />
+                            : <PlayCircle aria-hidden className="size-4 shrink-0" />} {l.title}
                         </Link>
                       ) : (
                         <span className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm text-muted"><Lock aria-hidden className="size-4 shrink-0" /> {l.title}<span className="sr-only">(locked)</span></span>
@@ -161,6 +228,17 @@ export function LessonPlayerPage() {
           ))}
         </Card>
       </aside>
-    </Container>
+    </div>
   );
+
+  if (inApp) {
+    return (
+      <>
+        <PageHeader eyebrow={course.data.title} title={lesson.title}
+          actions={<ButtonLink to={`/courses/${slug}`} variant="ghost" size="sm"><ChevronLeft aria-hidden className="size-4" />Course home</ButtonLink>} />
+        <div className="pb-8">{body}</div>
+      </>
+    );
+  }
+  return <Container className="py-8">{body}</Container>;
 }

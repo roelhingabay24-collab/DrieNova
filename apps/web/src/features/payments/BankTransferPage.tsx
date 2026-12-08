@@ -1,9 +1,10 @@
 import { formatDateTime, formatMinor } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, CalendarClock, ChevronRight, Clock, Crown, Info, UploadCloud, Zap } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { useToast } from '@/components/ui/feedback';
 import { TextArea, TextField } from '@/components/ui/field';
 import { EmptyState, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
@@ -110,6 +111,7 @@ export function BankTransferPage() {
   const { orderId = '' } = useParams();
   const { userId } = useAuth();
   const qc = useQueryClient();
+  const toast = useToast();
   const key = ['bank-transfer', orderId];
 
   const data = useQuery({
@@ -138,7 +140,16 @@ export function BankTransferPage() {
   const [paidOn, setPaidOn] = useState(todayInManila);
   const [remarks, setRemarks] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
+
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const submit = useMutation({
     mutationFn: async (account: string) => {
@@ -154,7 +165,14 @@ export function BankTransferPage() {
       });
       if (error) throw new Error(paymentError(error.message));
     },
-    onSuccess: () => { setReference(''); setRemarks(''); setFile(null); void qc.invalidateQueries({ queryKey: key }); },
+    onSuccess: () => {
+      setReference(''); setRemarks(''); setFile(null);
+      toast.success('Proof of payment submitted', 'We will notify you once verified.');
+      void qc.invalidateQueries({ queryKey: key });
+      for (const name of ['member-purchase-status', 'plan-orders', 'admin-payments', 'admin-overview']) {
+        void qc.invalidateQueries({ queryKey: [name] });
+      }
+    },
   });
 
   if (data.isError) return <ErrorNotice error={data.error} onRetry={() => data.refetch()} />;
@@ -171,7 +189,7 @@ export function BankTransferPage() {
   const chosenId = accountId ?? accounts[0]?.id ?? null;
   const chosen = accounts.find((a) => a.id === chosenId) ?? null;
   const reviewEta = guidance?.review_eta ?? 'Within 1 business day';
-  const step = phase === 'submitted' ? 4 : file ? 3 : accountId ? 2 : 1;
+  const step = phase === 'submitted' ? 4 : (file || reference.trim().length > 0) ? 3 : chosen ? 2 : 1;
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -183,13 +201,19 @@ export function BankTransferPage() {
       remarks: remarks.trim().length > 500 ? 'Keep remarks to 500 characters.' : null,
     };
     setErrors(next);
-    if (Object.values(next).some(Boolean) || !chosen) return;
+    if (Object.values(next).some(Boolean) || !chosen) {
+      const formEl = e.currentTarget;
+      requestAnimationFrame(() => {
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
     submit.mutate(chosen.id);
   }
 
   const summary = (
     <aside aria-label="Order summary" className="lg:sticky lg:top-20 lg:self-start">
-      <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+      <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
         <div className="flex items-start gap-3">
           <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
             {isPlan ? <Crown className="size-6" /> : <BookOpen className="size-6" />}
@@ -300,15 +324,28 @@ export function BankTransferPage() {
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor="receipt" className="text-sm font-medium">Receipt proof <span className="text-short" aria-hidden>*</span></label>
-                      <label htmlFor="receipt" className={cn('flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-surface-2/40 p-4 text-center text-sm hover:border-accent',
-                        errors.file ? 'border-short' : 'border-line')}>
-                        <UploadCloud aria-hidden className="size-6 text-accent-text" />
-                        {file ? <span className="max-w-full truncate font-medium text-ink">{file.name}</span> : <span className="font-medium text-ink">Upload receipt</span>}
+                      <span className="text-sm font-medium">Receipt proof <span className="text-short" aria-hidden>*</span></span>
+                      <label htmlFor="receipt"
+                        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                        onDragLeave={() => setDragging(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setDragging(false);
+                          const dropped = e.dataTransfer.files?.[0];
+                          if (dropped) { setFile(dropped); setErrors((prev) => ({ ...prev, file: null })); }
+                        }}
+                        className={cn('relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed bg-surface-2/40 p-4 text-center text-sm transition-colors hover:border-accent has-[:focus-visible]:border-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40',
+                          dragging ? 'border-accent bg-accent-soft/30' : errors.file ? 'border-short' : 'border-line')}>
+                        <input id="receipt" type="file" accept={TYPES.join(',')} className="sr-only" required aria-invalid={Boolean(errors.file)}
+                          aria-describedby={errors.file ? 'receipt-error' : undefined} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setErrors((prev) => ({ ...prev, file: null })); }} />
+                        {previewUrl ? (
+                          <img src={previewUrl} alt="Selected receipt preview" className="max-h-20 rounded border border-line object-contain" />
+                        ) : (
+                          <UploadCloud aria-hidden className="size-6 text-accent-text" />
+                        )}
+                        {file ? <span className="max-w-full truncate font-medium text-ink">{file.name}</span> : <span className="font-medium text-ink">Upload or drop receipt</span>}
                         <span className="text-xs text-muted">PNG, JPG, WebP or PDF (max 5 MB)</span>
                       </label>
-                      <input id="receipt" type="file" accept={TYPES.join(',')} className="sr-only" required aria-invalid={Boolean(errors.file)}
-                        aria-describedby={errors.file ? 'receipt-error' : undefined} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                       {errors.file && <p id="receipt-error" role="alert" className="text-sm text-short">{errors.file}</p>}
                     </div>
                     <TextArea label="Remarks (optional)" name="remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={500} rows={4}

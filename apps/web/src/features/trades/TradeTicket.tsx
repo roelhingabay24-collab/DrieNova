@@ -36,6 +36,17 @@ export function Direction({ direction, className }: { direction: TradePost['dire
   );
 }
 
+function rewardRisk(trade: Pick<TradePost, 'direction' | 'entry_price' | 'target_prices' | 'stop_price'>) {
+  const entry = trade.entry_price ? Number(trade.entry_price) : NaN;
+  const target = trade.target_prices[0] ? Number(trade.target_prices[0]) : NaN;
+  const stop = trade.stop_price ? Number(trade.stop_price) : NaN;
+  if (!Number.isFinite(entry) || !Number.isFinite(target) || !Number.isFinite(stop)) return null;
+  const risk = trade.direction === 'long' ? entry - stop : stop - entry;
+  const reward = trade.direction === 'long' ? target - entry : entry - target;
+  if (risk <= 0 || reward <= 0) return null;
+  return `${(reward / risk).toFixed(1)} : 1`;
+}
+
 /**
  * The trade ticket: DrieNova's signature element. A bordered panel with the call's levels in
  * monospace and a visibility bar that shows how much of the feed window is left.
@@ -52,6 +63,7 @@ export function TradeTicket({
   index?: number;
 }) {
   const window = tradeWindow(trade.published_at, trade.expires_at, now);
+  const rr = rewardRisk(trade);
   const titleId = `trade-${trade.id}`;
 
   return (
@@ -80,6 +92,7 @@ export function TradeTicket({
           <Level key={i} label={trade.target_prices.length > 1 ? `Target ${i + 1}` : 'Target'} value={t} tone="long" />
         ))}
         <Level label="Stop" value={trade.stop_price} tone="short" />
+        {rr && <Level label="Reward : risk" value={rr} />}
       </dl>
 
       <div className="px-5 py-4">

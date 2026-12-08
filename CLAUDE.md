@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-DrieNova is a trading-education, membership and community platform. It is a React SPA (Cloudflare Pages) on hosted Supabase (Postgres with RLS, Auth with TOTP MFA, private Storage, one Deno edge function). It is serverless and free-tier first.
+DrieNova is a trading-education, membership and community platform. Cloudflare serves the React SPA. Hosted Supabase provides Postgres with row-level security, Auth with TOTP MFA, private Storage and Deno Edge Functions.
 
 ## Engineering standards and gates
 
@@ -63,7 +63,7 @@ How Playwright runs:
 - `apps/web`: the SPA.
 - `packages/shared` (`@drienova/shared`): money, time, access-window and validation logic and shared types, used by the web app and the tests.
 - `supabase/migrations`: applied in filename order; each new file builds on the earlier ones.
-- `supabase/functions/get-signed-media`: the only edge function.
+- `supabase/functions`: media signing and temporary-password account activation. Keep service-role credentials inside Edge Functions.
 - `docs/`: architecture, security, database, deployment, operations, ADRs in `docs/decisions/`, and `evidence-ledger.md`.
 
 **Backend shape:**
@@ -88,8 +88,8 @@ How Playwright runs:
 - Pinned posts are listed first, then newest; comments never reorder posts.
 
 **Frontend (`apps/web/src`):**
-- `app/router.tsx` has three route trees: public, member (`RequireAuth`) and admin (`RequireAdmin`, which needs staff plus aal2). The admin and member trees have separate layouts (`layouts/Layouts.tsx`) and are lazy-loaded. The member UI must not link to the admin portal.
-- Members sign in at `/login`; staff sign in at `/admin/login`, which refuses non-staff. The two share `SignInForm` in `features/auth/AuthPages.tsx`.
+- `app/router.tsx` has guest (`RequireGuest`), catalog (`CatalogLayout`), learner (`RequireMember`), and admin (`RequireAdmin`) trees. Do not add a UI workspace/POV switcher; staff stay strictly in `/admin/*` (with `/admin/account`), learners stay strictly in the learner shell (including `/courses/*`), and signed-in users cannot return to `/`. Keep role, active-account and MFA enforcement in Postgres (ADR 0009).
+- Use `/login` for shared sign-in. Preserve the requested internal route. Staff open `/admin` by default. Support `/admin/login` as a legacy redirect.
 - Code is organized by feature under `features/<domain>/`, usually with a `queries.ts` holding TanStack Query hooks and column lists, plus pages.
 - The `@` import alias points to `src`. Shared UI lives in `components/ui` and `components/brand.tsx` (`Logo`, `LogoMark`, `RiskNote`).
 - Use `db()` from `lib/supabase.ts`. It throws `NotConfiguredError` when no backend is set. Server error codes are mapped to plain text by `friendlyError`.

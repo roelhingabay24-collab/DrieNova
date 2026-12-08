@@ -1,14 +1,14 @@
 import { formatPrice } from '@drienova/shared';
-import { BookOpen, Check, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
-import { Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { AppShellContext, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
-import { db } from '@/lib/supabase';
+import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { useCheckout } from '@/features/checkout/useCheckout';
 import { CourseCover } from '@/components/chart/CourseCover';
@@ -17,7 +17,36 @@ import { CourseCard } from './CourseCard';
 import { courseStats, formatDuration, formatRunTime, useCourse, useCourseAccess, useCourses, usePlans } from './queries';
 
 export function CatalogPage() {
+  const inApp = useContext(AppShellContext);
   const courses = useCourses();
+  const grid = (
+    <>
+      <ConfigNotice />
+      {courses.isError ? <ErrorNotice error={courses.error} onRetry={() => courses.refetch()} /> :
+       courses.isPending && courses.fetchStatus !== 'idle' ? <LoadingBlock label="Loading courses" /> :
+       !courses.data?.length ? (
+        <EmptyState icon={<BookOpen className="size-8" />} title="No courses published yet">
+          Courses appear here as soon as they are published.
+        </EmptyState>
+      ) : (
+        <ul className={`grid gap-5 sm:grid-cols-2 ${courses.data.length >= 3 ? 'lg:grid-cols-3' : 'lg:max-w-4xl'}`}>
+          {courses.data.map((c, i) => <li key={c.id}><CourseCard course={c} index={i} headingLevel={2} /></li>)}
+        </ul>
+      )}
+    </>
+  );
+
+  if (inApp) {
+    return (
+      <>
+        <PageHeader eyebrow="Courses" title="Course catalog" actions={<ButtonLink to="/learn" variant="secondary" size="sm">Your courses</ButtonLink>}>
+          One-time purchase, yours to keep. Every course includes free preview lessons.
+        </PageHeader>
+        <div className="pb-8">{grid}</div>
+      </>
+    );
+  }
+
   return (
     <>
       <section className="border-b border-line bg-surface">
@@ -27,20 +56,7 @@ export function CatalogPage() {
           <p className="mt-3 max-w-2xl text-[17px] text-muted">One-time purchase, yours to keep. Every course has free preview lessons you can watch without an account.</p>
         </Container>
       </section>
-      <Container className="py-12">
-        <ConfigNotice />
-        {courses.isError ? <ErrorNotice error={courses.error} onRetry={() => courses.refetch()} /> :
-         courses.isPending && courses.fetchStatus !== 'idle' ? <LoadingBlock label="Loading courses" /> :
-         !courses.data?.length ? (
-          <EmptyState icon={<BookOpen className="size-8" />} title="No courses published yet">
-            Courses appear here as soon as they are published.
-          </EmptyState>
-        ) : (
-          <ul className={`grid gap-5 sm:grid-cols-2 ${courses.data.length >= 3 ? 'lg:grid-cols-3' : 'lg:max-w-4xl'}`}>
-            {courses.data.map((c, i) => <li key={c.id}><CourseCard course={c} index={i} headingLevel={2} /></li>)}
-          </ul>
-        )}
-      </Container>
+      <Container className="py-12">{grid}</Container>
     </>
   );
 }
@@ -55,6 +71,7 @@ function PromoField({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 export function CourseDetailPage() {
+  const inApp = useContext(AppShellContext);
   const { slug } = useParams();
   const { userId } = useAuth();
   const course = useCourse(slug);
@@ -70,16 +87,32 @@ export function CourseDetailPage() {
       return ((data ?? []) as unknown as { plans: { name: string; enabled: boolean } | null }[]).filter((r) => r.plans?.enabled).map((r) => r.plans!.name);
     },
   });
+  const completedLessons = useQuery({
+    queryKey: ['course-completed-lessons', userId, course.data?.id],
+    enabled: isConfigured && Boolean(userId && course.data?.id),
+    queryFn: async () => {
+      const { data, error } = await db().from('lesson_progress')
+        .select('lesson_id, completed_at, lessons!inner(chapters!inner(course_id))')
+        .eq('user_id', userId!).eq('lessons.chapters.course_id', course.data!.id).not('completed_at', 'is', null);
+      if (error) throw error;
+      return new Set((data ?? []).map((row) => row.lesson_id as string));
+    },
+  });
 
-  if (course.isError) return <Container className="py-12"><ErrorNotice error={course.error} onRetry={() => course.refetch()} /></Container>;
-  if (course.isPending && course.fetchStatus !== 'idle') return <Container className="py-12"><LoadingBlock label="Loading course" /></Container>;
+  const wrap = (node: React.ReactNode) => (inApp ? <div className="py-6">{node}</div> : <Container className="py-12">{node}</Container>);
+  if (course.isError) return wrap(<ErrorNotice error={course.error} onRetry={() => course.refetch()} />);
+  if (course.isPending && course.fetchStatus !== 'idle') return wrap(<LoadingBlock label="Loading course" />);
   if (!course.data) {
-    return <Container className="py-12"><ConfigNotice /><EmptyState title="Course not found" action={<ButtonLink to="/courses" variant="secondary">Back to courses</ButtonLink>}>It may have been unpublished or the link is mistyped.</EmptyState></Container>;
+    return wrap(<><ConfigNotice /><EmptyState title="Course not found" action={<ButtonLink to="/courses" variant="secondary">Back to courses</ButtonLink>}>It may have been unpublished or the link is mistyped.</EmptyState></>);
   }
 
   const c = course.data;
   const hasAccess = access.data?.has_access ?? false;
   const lessons = c.chapters.flatMap((ch) => ch.lessons);
+  const doneSet = completedLessons.data ?? new Set<string>();
+  const doneCount = lessons.filter((l) => doneSet.has(l.id)).length;
+  const nextLesson = lessons.find((l) => !doneSet.has(l.id)) ?? lessons[0];
+  const pct = lessons.length > 0 ? Math.round((doneCount / lessons.length) * 100) : 0;
   const stats = courseStats(c.chapters);
   const run = formatRunTime(stats.seconds);
   const firstPreview = lessons.find((l) => l.is_preview);
@@ -91,7 +124,22 @@ export function CourseDetailPage() {
         {hasAccess ? (
           <>
             <p className="flex items-center gap-2 font-semibold text-long"><Check aria-hidden className="size-5" /> In your library</p>
-            <ButtonLink to={`/courses/${c.slug}/lessons/${lessons[0]?.id ?? ''}`} className="mt-4 w-full" size="lg">Start learning</ButtonLink>
+            {lessons.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span>Course progress</span>
+                  <span className="tabular">{doneCount} of {lessons.length} complete ({pct}%)</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Course completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                  <div className="motion-fill h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            )}
+            {nextLesson && (
+              <ButtonLink to={`/courses/${c.slug}/lessons/${nextLesson.id}`} className="mt-4 w-full" size="lg">
+                {doneCount > 0 && doneCount < lessons.length ? 'Resume learning' : doneCount === lessons.length && lessons.length > 0 ? 'Review course' : 'Start learning'}
+              </ButtonLink>
+            )}
           </>
         ) : (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'course', productId: c.id, promoCode: promo || undefined }); }}>
@@ -123,18 +171,92 @@ export function CourseDetailPage() {
     </div>
   );
 
+  const curriculumBody = (
+    <div className={inApp ? 'min-w-0' : 'lg:col-start-1 lg:row-start-1 lg:pr-6'}>
+      {c.description && (
+        <section aria-labelledby="about">
+          <h2 id="about" className="text-xl font-semibold">About this course</h2>
+          <div className="mt-3 max-w-2xl whitespace-pre-line leading-relaxed text-muted">{c.description}</div>
+        </section>
+      )}
+
+      <section aria-labelledby="curriculum" className={c.description ? 'mt-10' : ''}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="curriculum" className="text-xl font-semibold">Curriculum</h2>
+          <p className="text-sm text-muted">{stats.lessons} lessons{run && <> · {run}</>}</p>
+        </div>
+        <div className="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
+          {c.chapters.map((ch, i) => {
+            const chStats = courseStats([ch]);
+            const chDone = ch.lessons.filter((l) => doneSet.has(l.id)).length;
+            return (
+              <details key={ch.id} open={i === 0} className="group border-b border-line last:border-0">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                  <span className="flex-1 font-medium">{ch.title}</span>
+                  <span className="text-[13px] tabular text-muted">
+                    {hasAccess && ch.lessons.length > 0 ? `${chDone}/${ch.lessons.length} complete · ` : ''}
+                    {chStats.lessons} {chStats.lessons === 1 ? 'lesson' : 'lessons'}{formatRunTime(chStats.seconds) && <> · {formatRunTime(chStats.seconds)}</>}
+                  </span>
+                </summary>
+                <ol className="border-t border-line">
+                  {ch.lessons.map((l) => {
+                    const open = hasAccess || l.is_preview;
+                    const done = doneSet.has(l.id);
+                    const row = (
+                      <span className="flex min-h-11 items-center gap-3 px-5 py-2 pl-12 text-sm">
+                        {done ? <CheckCircle2 aria-label="Completed" className="size-4 shrink-0 text-long" />
+                          : open ? <PlayCircle aria-hidden className="size-4 shrink-0 text-accent-text" />
+                          : <Lock aria-hidden className="size-4 shrink-0 text-muted" />}
+                        <span className="flex-1">{l.title}</span>
+                        {l.is_preview && !hasAccess && <span className="text-[13px] font-medium text-accent-text">Preview</span>}
+                        {formatDuration(l.duration_seconds) && <span className="font-mono text-xs text-muted tabular">{formatDuration(l.duration_seconds)}</span>}
+                        {!open && <span className="sr-only">(locked)</span>}
+                      </span>
+                    );
+                    return (
+                      <li key={l.id}>
+                        {open ? <Link to={`/courses/${c.slug}/lessons/${l.id}`} className="block transition-colors hover:bg-surface-2">{row}</Link> : row}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </details>
+            );
+          })}
+        </div>
+      </section>
+      <RiskNote className="mt-10 max-w-2xl" />
+    </div>
+  );
+
+  if (inApp) {
+    return (
+      <>
+        <PageHeader eyebrow="Courses" title={c.title}
+          actions={<ButtonLink to="/learn" variant="ghost" size="sm">Your courses</ButtonLink>}>
+          {c.summary}
+        </PageHeader>
+        <div className="grid gap-8 pb-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {curriculumBody}
+          <aside className="lg:sticky lg:top-16 lg:self-start">{buyBox}</aside>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <section className="bg-chart-bg text-[#e3e8ef]">
+      <section className="border-b border-line bg-chart-bg text-chart-ink dark:bg-surface">
         <Container className="grid gap-8 py-10 md:py-14 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="lg:pr-6">
-            <nav aria-label="Breadcrumb" className="text-sm text-[#8d9ab0]"><Link to="/courses" className="hover:text-white">Courses</Link> <span aria-hidden>›</span> <span aria-current="page" className="text-[#c4cddb]">{c.title}</span></nav>
+            <nav aria-label="Breadcrumb" className="text-sm text-chart-text"><Link to="/courses" className="hover:text-white">Courses</Link> <span aria-hidden>›</span> <span aria-current="page" className="text-chart-muted">{c.title}</span></nav>
             <h1 className="font-display mt-4 text-4xl font-semibold leading-[1.05] text-white sm:text-5xl">{c.title}</h1>
-            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-[#b6c1d2]">{c.summary}</p>
-            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#c4cddb]">
-              <li className="flex items-center gap-1.5"><BookOpen aria-hidden className="size-4 text-[#82a6ff]" />{stats.chapters} {stats.chapters === 1 ? 'chapter' : 'chapters'}, {stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}</li>
-              {run && <li className="flex items-center gap-1.5"><Clock aria-hidden className="size-4 text-[#82a6ff]" />{run} of video</li>}
-              {stats.previews > 0 && <li className="flex items-center gap-1.5"><PlayCircle aria-hidden className="size-4 text-[#82a6ff]" />{stats.previews} free {stats.previews === 1 ? 'preview' : 'previews'}</li>}
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-chart-muted">{c.summary}</p>
+            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-chart-muted">
+              <li className="flex items-center gap-1.5"><BookOpen aria-hidden className="size-4 text-chart-accent" />{stats.chapters} {stats.chapters === 1 ? 'chapter' : 'chapters'}, {stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}</li>
+              {run && <li className="flex items-center gap-1.5"><Clock aria-hidden className="size-4 text-chart-accent" />{run} of video</li>}
+              {stats.previews > 0 && <li className="flex items-center gap-1.5"><PlayCircle aria-hidden className="size-4 text-chart-accent" />{stats.previews} free {stats.previews === 1 ? 'preview' : 'previews'}</li>}
             </ul>
           </div>
         </Container>
@@ -142,56 +264,7 @@ export function CourseDetailPage() {
 
       <Container className="grid gap-10 pb-16 pt-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         <aside className="lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1 lg:-mt-64 lg:self-start">{buyBox}</aside>
-
-        <div className="lg:col-start-1 lg:row-start-1 lg:pr-6">
-          {c.description && (
-            <section aria-labelledby="about">
-              <h2 id="about" className="text-xl font-semibold">About this course</h2>
-              <div className="mt-3 max-w-2xl whitespace-pre-line leading-relaxed text-muted">{c.description}</div>
-            </section>
-          )}
-
-          <section aria-labelledby="curriculum" className="mt-10">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="curriculum" className="text-xl font-semibold">Curriculum</h2>
-              <p className="text-sm text-muted">{stats.lessons} lessons{run && <> · {run}</>}</p>
-            </div>
-            <div className="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
-              {c.chapters.map((ch, i) => {
-                const chStats = courseStats([ch]);
-                return (
-                  <details key={ch.id} open={i === 0} className="group border-b border-line last:border-0">
-                    <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
-                      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-                      <span className="flex-1 font-medium">{ch.title}</span>
-                      <span className="text-[13px] text-muted">{chStats.lessons} {chStats.lessons === 1 ? 'lesson' : 'lessons'}{formatRunTime(chStats.seconds) && <> · {formatRunTime(chStats.seconds)}</>}</span>
-                    </summary>
-                    <ol className="border-t border-line">
-                      {ch.lessons.map((l) => {
-                        const open = hasAccess || l.is_preview;
-                        const row = (
-                          <span className="flex min-h-11 items-center gap-3 px-5 py-2 pl-12 text-sm">
-                            {open ? <PlayCircle aria-hidden className="size-4 shrink-0 text-accent-text" /> : <Lock aria-hidden className="size-4 shrink-0 text-muted" />}
-                            <span className="flex-1">{l.title}</span>
-                            {l.is_preview && !hasAccess && <span className="text-[13px] font-medium text-accent-text">Preview</span>}
-                            {formatDuration(l.duration_seconds) && <span className="font-mono text-xs text-muted tabular">{formatDuration(l.duration_seconds)}</span>}
-                            {!open && <span className="sr-only">(locked)</span>}
-                          </span>
-                        );
-                        return (
-                          <li key={l.id}>
-                            {open ? <Link to={`/courses/${c.slug}/lessons/${l.id}`} className="block transition-colors hover:bg-surface-2">{row}</Link> : row}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </details>
-                );
-              })}
-            </div>
-          </section>
-          <RiskNote className="mt-10 max-w-2xl" />
-        </div>
+        {curriculumBody}
       </Container>
     </>
   );
@@ -200,7 +273,7 @@ export function CourseDetailPage() {
 export function PricingPage() {
   const plans = usePlans();
   const checkout = useCheckout();
-  const [promo, setPromo] = useState('');
+  const [promos, setPromos] = useState<Record<string, string>>({});
   return (
     <Container className="py-12">
       <PageHeader eyebrow="Membership" title="The journal, the community and the courses">
@@ -212,22 +285,26 @@ export function PricingPage() {
        plans.isPending && plans.fetchStatus !== 'idle' ? <LoadingBlock label="Loading plans" /> :
        !plans.data?.length ? <EmptyState title="Membership opens soon">Plans will be listed here once enabled.</EmptyState> : (
         <div className="grid gap-4 md:grid-cols-2">
-          {plans.data.map((p) => (
-            <Card key={p.id} className="flex flex-col p-6">
-              <h2 className="text-2xl font-semibold">{p.name}</h2>
-              <p className="font-display mt-2 text-4xl font-semibold tabular">{formatPrice(p.price_minor)}<span className="font-sans text-base font-normal text-muted"> / {p.duration_days} days</span></p>
-              {p.description && <p className="mt-3 text-sm text-muted">{p.description}</p>}
-              <ul className="mt-5 flex-1 space-y-2 text-sm">
-                {p.includes_trade_feed && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> The mentor’s trading journal (each entry visible for 30 days)</li>}
-                {p.includes_community && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Member community</li>}
-                <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Courses included in the plan, while active</li>
-              </ul>
-              <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'plan', productId: p.id, promoCode: promo || undefined }); }}>
-                <PromoField value={promo} onChange={setPromo} />
-                <Button type="submit" size="lg" className="w-full" loading={checkout.isPending && checkout.variables?.productId === p.id}>Get {p.duration_days} days</Button>
-              </form>
-            </Card>
-          ))}
+          {plans.data.map((p) => {
+            const promo = promos[p.id] ?? '';
+            return (
+              <Card key={p.id} className="flex flex-col p-6">
+                <h2 className="text-2xl font-semibold">{p.name}</h2>
+                <p className="font-display mt-2 text-4xl font-semibold tabular">{formatPrice(p.price_minor)}<span className="font-sans text-base font-normal text-muted"> / {p.duration_days} days</span></p>
+                {p.description && <p className="mt-3 text-sm text-muted">{p.description}</p>}
+                <ul className="mt-5 flex-1 space-y-2 text-sm">
+                  {p.includes_trade_feed && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> The mentor’s trading journal (each entry visible for 30 days)</li>}
+                  {p.includes_community && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Member community</li>}
+                  <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> Membership videos</li>
+                  {p.courseTitles.length > 0 && <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> <span>Courses while active<span className="mt-0.5 block text-muted">{p.courseTitles.join(', ')}</span></span></li>}
+                </ul>
+                <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'plan', productId: p.id, promoCode: promo || undefined }); }}>
+                  <PromoField value={promo} onChange={(value) => setPromos((prev) => ({ ...prev, [p.id]: value }))} />
+                  <Button type="submit" size="lg" className="w-full" loading={checkout.isPending && checkout.variables?.productId === p.id}>Get {p.duration_days} days</Button>
+                </form>
+              </Card>
+            );
+          })}
         </div>
       )}
       {checkout.isError && <Notice kind="error" className="mt-4">{(checkout.error as Error).message}</Notice>}

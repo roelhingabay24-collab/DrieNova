@@ -74,7 +74,7 @@ export function MembershipPage() {
   // Start of the current unbroken run of periods (renewals extend it).
   const activeSince = live ? rows.filter((r) => !r.revoked_at && new Date(r.starts_at).getTime() <= now).reduce<string | null>((acc, r) => (!acc || r.starts_at < acc ? r.starts_at : acc), null) : null;
   const daysLeft = summary.activeUntil ? Math.max(0, Math.ceil((new Date(summary.activeUntil).getTime() - now) / 86_400_000)) : 0;
-  const currentPlan = plans.data?.find((p) => p.id === current?.plan_id) ?? null;
+  const currentPlan = current?.plans ?? null;
   const includedCourses = (current?.plans?.plan_courses ?? []).map((pc) => pc.courses?.title).filter(Boolean) as string[];
   const open = orders.data?.find((o) => o.status === 'pending');
   const st = STATE[summary.state]!;
@@ -156,10 +156,16 @@ export function MembershipPage() {
             {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} /> : (
               <ul className="mt-4 space-y-2">
                 {plans.data.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
-                    <span className="text-sm"><span className="font-medium">{p.name}</span><span className="block text-muted">{formatPrice(p.price_minor)} · {p.duration_days} days</span></span>
-                    <Button size="sm" variant={live ? 'secondary' : 'primary'} loading={checkout.isPending && checkout.variables?.productId === p.id}
-                      onClick={() => checkout.mutate({ kind: 'plan', productId: p.id })}>{live || summary.state === 'expired' ? 'Renew' : 'Join'}</Button>
+                  <li key={p.id} className="rounded-lg border border-line px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm"><span className="font-medium">{p.name}</span><span className="block text-muted">{formatPrice(p.price_minor)} · {p.duration_days} days</span></span>
+                      <Button size="sm" variant={live ? 'secondary' : 'primary'} loading={checkout.isPending && checkout.variables?.productId === p.id}
+                        onClick={() => checkout.mutate({ kind: 'plan', productId: p.id })}>{live || summary.state === 'expired' ? 'Renew' : 'Join'}</Button>
+                    </div>
+                    <details className="mt-2 border-t border-line pt-2">
+                      <summary className="cursor-pointer text-sm font-medium text-accent-text">Included benefits</summary>
+                      <div className="pt-2"><Benefits plan={p} courses={p.courseTitles} /></div>
+                    </details>
                   </li>
                 ))}
               </ul>

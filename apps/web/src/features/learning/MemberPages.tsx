@@ -1,5 +1,5 @@
-import { formatDate } from '@drienova/shared';
-import { ArrowRight, BookOpen, CandlestickChart } from 'lucide-react';
+import { formatDate, formatMinor } from '@drienova/shared';
+import { ArrowRight, BookOpen, CandlestickChart, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ButtonLink } from '@/components/ui/button';
@@ -7,6 +7,7 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/comp
 import { useAuth } from '@/lib/auth';
 import { TradeRow, type TradeWithUpdates } from '@/features/trades/TradeList';
 import { useRecentTrades } from '@/features/trades/queries';
+import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { useLibrary, useMemberships, type LibraryCourse } from './queries';
 
 function Progress({ value, label }: { value: number; label: string }) {
@@ -18,17 +19,28 @@ function Progress({ value, label }: { value: number; label: string }) {
   );
 }
 
-/** A course as a row: title and source on top, progress underneath. */
+/** A course as a Coursera-style learning row: title, source, progress bar, and direct Resume action. */
 function CourseRow({ c, index = 0, wide = false }: { c: LibraryCourse; index?: number; wide?: boolean }) {
   const ratio = c.lessonCount ? c.completed / c.lessonCount : 0;
+  const resumeTo = c.nextLessonId ? `/courses/${c.slug}/lessons/${c.nextLessonId}` : `/courses/${c.slug}`;
+  const resumeLabel = c.completed > 0 && c.completed < c.lessonCount ? 'Resume' : c.completed >= c.lessonCount && c.lessonCount > 0 ? 'Review' : 'Start';
   return (
-    <Link to={`/courses/${c.slug}`} style={{ ['--i' as string]: index }}
-      className={`motion-rise grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-2/50 ${wide ? 'sm:px-6' : ''}`}>
-      <p className="truncate text-sm font-medium">{c.title}</p>
-      <Badge tone={c.source === 'purchase' ? 'neutral' : 'accent'}>{c.source === 'purchase' ? 'Owned' : 'With membership'}</Badge>
-      <Progress value={ratio} label={`${c.title} progress`} />
-      <span className="text-xs tabular text-muted">{c.completed} of {c.lessonCount} lessons complete</span>
-    </Link>
+    <div style={{ ['--i' as string]: index }}
+      className={`motion-rise flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-2/40 sm:flex-row sm:items-center sm:justify-between ${wide ? 'sm:px-6' : ''}`}>
+      <Link to={`/courses/${c.slug}`} className="min-w-0 flex-1 space-y-2 rounded-md outline-offset-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="truncate text-sm font-medium text-ink">{c.title}</p>
+          <Badge tone={c.source === 'purchase' ? 'neutral' : 'accent'} className="shrink-0">{c.source === 'purchase' ? 'Owned' : 'With membership'}</Badge>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <Progress value={ratio} label={`${c.title} progress`} />
+          <span className="text-xs tabular text-muted">{c.completed} of {c.lessonCount} lessons complete</span>
+        </div>
+      </Link>
+      <ButtonLink to={resumeTo} size="sm" variant={c.completed > 0 && c.completed < c.lessonCount ? 'primary' : 'secondary'} className="shrink-0 self-start sm:self-center">
+        <Play aria-hidden className="size-3.5" /> {resumeLabel}
+      </ButtonLink>
+    </div>
   );
 }
 
@@ -82,6 +94,9 @@ export function DashboardPage() {
   const { displayName } = useAuth();
   const library = useLibrary();
   const trades = useRecentTrades(3);
+  const payments = useMemberOrders({ size: 1, pendingOnly: true });
+  const open = payments.data?.rows[0];
+  const payment = open && memberPaymentState(open);
   const today = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   return (
     <>
@@ -91,8 +106,8 @@ export function DashboardPage() {
         <p className="mt-1 text-sm text-muted">{today}</p>
       </div>
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-8">
-          <Panel id="continue" title="Continue learning">
+        <div className="contents min-w-0 lg:block lg:space-y-8">
+          <div className="order-1"><Panel id="continue" title="Continue learning">
             {library.isError ? <div className="p-4"><ErrorNotice error={library.error} onRetry={() => library.refetch()} /></div> :
              library.isPending ? <div className="p-4"><LoadingBlock label="Loading your courses" /></div> :
              library.data.length === 0 ? (
@@ -102,9 +117,9 @@ export function DashboardPage() {
                 </EmptyState>
               </div>
             ) : library.data.map((c, i) => <CourseRow key={c.id} c={c} index={i} />)}
-          </Panel>
+          </Panel></div>
 
-          <Panel id="recent" title="Latest journal entries"
+          <div className="order-3"><Panel id="recent" title="Latest journal entries"
             action={<Link to="/trades" className="nudge-arrow inline-flex min-h-8 items-center gap-1 text-[13px] text-muted hover:text-ink">Open journal <ArrowRight aria-hidden className="size-3.5" /></Link>}>
             {trades.isError ? <div className="p-4"><ErrorNotice error={trades.error} onRetry={() => trades.refetch()} /></div> :
              trades.isPending ? <div className="p-4"><LoadingBlock label="Loading journal entries" /></div> :
@@ -117,9 +132,20 @@ export function DashboardPage() {
                 <TradeRow trade={t} to={`/trades?post=${t.id}`} index={i} compact />
               </article>
             ))}
-          </Panel>
+          </Panel></div>
         </div>
-        <MembershipPanel />
+        <div className="order-2 space-y-6 lg:sticky lg:top-4 lg:self-start">
+          {(payments.isError || (open && payment)) && <Panel id="payment" title="Payment to follow up">
+            <div className="space-y-3 p-4">
+              {payments.isError ? <ErrorNotice error={payments.error} onRetry={() => void payments.refetch()} /> : open && payment && <>
+                <div className="flex flex-wrap items-center gap-2"><Badge tone={payment.tone}>{payment.label}</Badge><span className="text-sm tabular-nums">{formatMinor(open.total_minor)}</span></div>
+                <p className="text-sm">{open.order_items?.[0]?.title_snapshot ?? 'Order'}</p>
+                <ButtonLink size="sm" variant="secondary" to={`/checkout/${open.id}`}>{payment.action}</ButtonLink>
+              </>}
+            </div>
+          </Panel>}
+          <MembershipPanel />
+        </div>
       </div>
     </>
   );

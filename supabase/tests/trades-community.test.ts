@@ -118,6 +118,28 @@ describe('community (admin-led)', () => {
     as(db, asUser(uid), (tx) => tx.query<{ id: string }>(
       `insert into public.comments (post_id, author_id, body, parent_id) values ($1, $2, $3, $4) returning id`, [postId, uid, body, parent]));
 
+  it('delivers reply notices to opted-in recipients only and keeps preferences and notices private', async () => {
+    const post = await adminPost('Notification fixture');
+    const parent = (await comment(member, post, 'Question')).rows[0]!.id;
+    await as(db, adminCtx(), (tx) => tx.query(
+      "insert into public.comments (post_id, author_id, body, parent_id) values ($1, $2, 'Before opt-in', $3)", [post, admin, parent],
+    ));
+    const notices = (uid: string) => as(db, asUser(uid), (tx) => tx.query(
+      "select payload from public.notifications where type = 'comment_reply' and payload->>'post_id' = $1", [post],
+    ));
+    expect((await notices(member)).rows).toEqual([]);
+    await as(db, asUser(member), (tx) => tx.query(
+      'insert into public.notification_preferences (replies) values (true) on conflict (user_id) do update set replies = excluded.replies',
+    ));
+    expect((await as(db, asUser(visitor), (tx) => tx.query('select * from public.notification_preferences where user_id = $1', [member]))).rows).toEqual([]);
+    await comment(member, post, 'Adding context myself', parent);
+    const { rows: [reply] } = await as(db, adminCtx(), (tx) => tx.query<{ id: string }>(
+      "insert into public.comments (post_id, author_id, body, parent_id) values ($1, $2, 'After opt-in', $3) returning id", [post, admin, parent],
+    ));
+    expect((await notices(member)).rows).toEqual([{ payload: { post_id: post, comment_id: reply!.id } }]);
+    expect((await notices(visitor)).rows).toEqual([]);
+  });
+
   it('members cannot create posts, even as themselves', async () => {
     const own = await failure(as(db, asUser(member), (tx) =>
       tx.query(`insert into public.community_posts (author_id, body, published_at) values ($1, 'My post', now())`, [member])));

@@ -162,6 +162,8 @@ for (const f of files) {
     if (d >= 0) fail(`${f}:${lineOf(body, d)}`, 'dangerouslySetInnerHTML is prohibited (XSS)');
     const s = body.search(/service_role/);
     if (s >= 0) fail(`${f}:${lineOf(body, s)}`, 'service_role must never appear in browser code');
+    const pop = body.search(/\bwindow\.(confirm|alert|prompt)\s*\(/);
+    if (pop >= 0) fail(`${f}:${lineOf(body, pop)}`, 'native browser confirm/alert/prompt is prohibited; use ConfirmProvider or ToastProvider');
   }
   if (/(\.test|\.spec)\.(ts|tsx)$/.test(f) || f.includes('/tests/')) {
     const o = body.search(/\b(it|test|describe)\.only\(/);

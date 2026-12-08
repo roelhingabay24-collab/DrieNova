@@ -29,26 +29,27 @@ Components use only the semantic utilities. Raw hex values never appear in compo
 
 | Role | Purpose | Light | Dark (default) |
 |---|---|---|---|
-| `bg` | App frame behind the panel | `#f4f4f5` | `#0d0d0f` |
-| `surface` / `surface-2` | Content panel / hover, selection, inset | `#ffffff` / `#f0f0f2` | `#151517` / `#1e1e21` |
-| `ink` / `muted` | Primary and secondary text | `#18181b` / `#5f5f69` | `#e6e6e9` / `#8e8e99` |
-| `line` | Borders and row dividers | `#e4e4e7` | `#26262b` |
-| `accent` / `accent-ink` / `accent-soft` / `accent-text` | Actions, focus, links, selection | `#5a49d6` / `#fff` / `#eeecfc` / `#4a3ac2` | `#6c5cf0` / `#fff` / `#221f38` / `#a89dff` |
-| `long` / `long-soft` | Long, profit, target | `#127548` / `#e3f4eb` | `#4cc38a` / `#13261d` |
-| `short` / `short-soft` | Short, loss, stop, destructive | `#bf2f2a` / `#fcebea` | `#f47a71` / `#2c1716` |
+| `bg` | App frame behind the panel | `#f4f6f9` | `#0a0e15` |
+| `surface` / `surface-2` | Content panel / hover, selection, inset | `#ffffff` / `#edf0f4` | `#111722` / `#19212e` |
+| `ink` / `muted` | Primary and secondary text | `#0d1521` / `#566173` | `#e3e8ef` / `#8794a8` |
+| `line` | Borders and row dividers | `#dde2e9` | `#222b39` |
+| `accent` / `accent-ink` / `accent-soft` / `accent-text` | Actions, focus, links, selection | `#1d5cf0` / `#fff` / `#e7eefe` / `#1a4fcf` | `#2962ff` / `#fff` / `#14213d` / `#82a6ff` |
+| `long` / `long-soft` | Long, profit, target | `#0b7a52` / `#e1f4ec` | `#26c08a` / `#0f2a21` |
+| `short` / `short-soft` | Short, loss, stop, destructive | `#c42a33` / `#fdeaec` | `#f6656b` / `#2e1519` |
 | `warn` / `warn-soft` | Expiring, needs attention | `#8a5800` / `#fdf3dc` | `#e3b34f` / `#2a2212` |
+| `chart-*` | Dark chart canvas & text roles (`bg`, `grid`, `ink`, `muted`, `text`, `accent`, `up`, `up-text`, `down`, `down-text`) | `#0e1624` canvas | `#0b111b` canvas |
 
-Neutrals are near-grey with no tint; the only colour is the violet accent and the long/short/warn signals. The design-lab concepts in `features/design-lab/lab.css` keep their own value sets for reference.
+Neutrals are cool slate-grey; the only colour is the TradingView blue accent and the long/short/warn signals. The design-lab concepts in `features/design-lab/lab.css` keep their own value sets for reference.
 
-**Contrast, measured:** `npm run check:contrast` checks 144 text-on-background pairs across the product palette and all five concepts, in light and dark. Every pair is at least **4.64:1**; the WCAG 2.2 AA requirement for body text is 4.5:1. CI runs this check.
+**Contrast, measured:** `npm run check:contrast` checks every text-on-background pair across the product palette (including chart canvas tokens) and all five concepts, in light and dark. Every pair is at least **4.64:1**; the WCAG 2.2 AA requirement for body text is 4.5:1. CI runs this check.
 
 ## 3. Typography
 
-| Role | Current (provisional) | Rules |
+| Role | Current | Rules |
 |---|---|---|
-| Body / UI | Inter Variable | 16px base, line-height 1.6. Inputs are at least 16px (this prevents iOS zoom). |
+| Body / UI | Inter Variable | 16px base, line-height 1.55. Inputs are at least 16px on mobile (this prevents iOS zoom). |
 | Data | JetBrains Mono Variable | Use it **only** for prices, levels, instrument codes and times. Never for labels. |
-| Display | Bricolage Grotesque Variable | Use it for the logo and the h1 only. Remove it if the chosen concept doesn't call for it. |
+| Display | Archivo Variable (118% width) | Use it for display headings (`h1`/`h2`/`h3`). |
 
 - **Type scale:** 12 / 14 / 16 / 18 / 20 / 24 / 30 / 36 / 48. Text smaller than 12px is allowed only for axis ticks.
 - **Weights:** 400 for body, 500 for labels, 600 for headings and emphasis. Use 700 only for the logo.
@@ -148,5 +149,4 @@ Light and dark are designed together, not by inverting colours.
 ## 10. Open items
 
 1. The admin trade and content screens still use the earlier card layout. They work, but are denser and less consistent than the member side.
-2. Community still uses `window.confirm` and `prompt` for delete and report. Replace them with dialogs.
-3. Decide whether to copy in shadcn/ui primitives (dialog, popover, combobox) or keep the hand-built ones.
+2. Decide whether to copy in shadcn/ui primitives (dialog, popover, combobox) or keep the hand-built ones.

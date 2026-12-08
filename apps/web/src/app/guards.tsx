@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { LoadingBlock, Notice } from '@/components/ui/misc';
-import { isStaff, useAuth } from '@/lib/auth';
+import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { isConfigured } from '@/lib/supabase';
 
 function FullPageLoading() {
@@ -20,24 +20,45 @@ export function ConfigNotice() {
   );
 }
 
-/** UX guard only. Data access is enforced by Postgres RLS whatever the UI shows. */
+/** Guest-only routes (landing, onboarding, invitation request): signed-in users go straight to their workspace. */
+export function RequireGuest({ children }: { children: ReactNode }) {
+  const { loading, userId, roles } = useAuth();
+  if (isConfigured && loading) return <FullPageLoading />;
+  if (userId) return <Navigate to={homeForRole(roles)} replace />;
+  return <>{children}</>;
+}
+
+/** UX guard for signed-in utility routes shared by any role (e.g. MFA, password reset). */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { loading, userId } = useAuth();
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
-  if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   return <>{children}</>;
 }
 
+/** Learner workspace guard: requires a signed-in member and keeps staff strictly inside the Admin portal. */
+export function RequireMember({ children }: { children: ReactNode }) {
+  const { loading, userId, roles } = useAuth();
+  const location = useLocation();
+  if (!isConfigured) return <ConfigNotice />;
+  if (loading) return <FullPageLoading />;
+  if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
+  if (isStaff(roles)) return <Navigate to="/admin" replace />;
+  return <>{children}</>;
+}
+
+/** Admin portal guard: requires a staff role and an aal2 MFA session when required by the database. */
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { loading, userId, roles, aal, adminMfaRequired } = useAuth();
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
-  if (!userId) return <Navigate to={`/admin/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
+  if (!userId) return <Navigate to={`/login?next=${next}`} replace />;
   if (!isStaff(roles)) return <Navigate to="/dashboard" replace />;
   // While the database switch requires MFA, admin capability needs an aal2 session; send admins to verify first.
-  if (adminMfaRequired && aal !== 'aal2') return <Navigate to={`/mfa?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (adminMfaRequired && aal !== 'aal2') return <Navigate to={`/mfa?next=${next}`} replace />;
   return <>{children}</>;
 }

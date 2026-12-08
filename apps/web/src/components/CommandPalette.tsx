@@ -77,11 +77,18 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
   );
 }
 
-/** Opens on ⌘K / Ctrl+K anywhere, except while typing in a field. */
+/** Opens on ⌘K / Ctrl+K anywhere, except while typing in an editable field (unless the palette is open). */
 export function useCommandShortcut(setOpen: (v: boolean | ((o: boolean) => boolean)) => void) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        const target = e.target as HTMLElement | null;
+        const inField = Boolean(target?.closest('input, textarea, select, [contenteditable="true"]'));
+        const inDialog = Boolean(target?.closest('dialog[aria-label="Command menu"]'));
+        if (inField && !inDialog) return;
+        e.preventDefault();
+        setOpen((o) => !o);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -1,15 +1,29 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 import { LoadingBlock } from '@/components/ui/misc';
-import { AdminLayout, MemberLayout, PublicLayout } from '@/layouts/Layouts';
-import { AdminLoginPage, ForgotPasswordPage, LoginPage, MfaPage, ResetPasswordPage, SignupPage } from '@/features/auth/AuthPages';
-import { CatalogPage, CourseDetailPage, NotFoundPage, PricingPage } from '@/features/catalog/CatalogPages';
-import { LegalPage } from '@/features/legal/LegalPage';
-import { RequestInvitationPage } from '@/features/invitations/RequestInvitationPage';
-import { LandingPage } from '@/features/catalog/LandingPage';
-import { RequireAdmin, RequireAuth } from './guards';
+import { RouteErrorFallback } from '@/components/ui/error-boundary';
+import { AdminLayout, CatalogLayout, LegalLayout, MemberLayout, PublicLayout } from '@/layouts/Layouts';
+import { isStaff, useAuth } from '@/lib/auth';
+import { isConfigured } from '@/lib/supabase';
+import { RequireAdmin, RequireAuth, RequireGuest, RequireMember } from './guards';
 
-// Route-level code splitting: visitors never download member or admin code.
+// Route-level code splitting: visitors never download member or admin code, and signed-in users skip landing.
+const LandingPage = lazy(() => import('@/features/catalog/LandingPage').then((m) => ({ default: m.LandingPage })));
+const auth = () => import('@/features/auth/AuthPages');
+const ActivateAccountPage = lazy(() => auth().then((m) => ({ default: m.ActivateAccountPage })));
+const LegacyAdminLogin = lazy(() => auth().then((m) => ({ default: m.LegacyAdminLogin })));
+const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
+const LoginPage = lazy(() => auth().then((m) => ({ default: m.LoginPage })));
+const MfaPage = lazy(() => auth().then((m) => ({ default: m.MfaPage })));
+const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
+const SignupPage = lazy(() => auth().then((m) => ({ default: m.SignupPage })));
+const catalog = () => import('@/features/catalog/CatalogPages');
+const CatalogPage = lazy(() => catalog().then((m) => ({ default: m.CatalogPage })));
+const CourseDetailPage = lazy(() => catalog().then((m) => ({ default: m.CourseDetailPage })));
+const NotFoundPage = lazy(() => catalog().then((m) => ({ default: m.NotFoundPage })));
+const PricingPage = lazy(() => catalog().then((m) => ({ default: m.PricingPage })));
+const LegalPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalPage })));
+const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
 const member = () => import('@/features/learning/MemberPages');
 const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
 const LearningPage = lazy(() => member().then((m) => ({ default: m.LearningPage })));
@@ -37,10 +51,19 @@ const VideoPlayerPage = lazy(() => import('@/features/videos/VideoPlayerPage').t
 const MembershipPage = lazy(() => import('@/features/membership/MembershipPage').then((m) => ({ default: m.MembershipPage })));
 const AdminCommunityPage = lazy(() => import('@/features/admin/AdminCommunity').then((m) => ({ default: m.AdminCommunityPage })));
 const AdminInvitationsPage = lazy(() => import('@/features/admin/AdminInvitations').then((m) => ({ default: m.AdminInvitationsPage })));
+const AdminAccountPage = lazy(() => import('@/features/admin/AdminAccountPage').then((m) => ({ default: m.AdminAccountPage })));
 const AdminPlansPage = lazy(() => payments().then((m) => ({ default: m.AdminPlansPage })));
 const BankTransferPage = lazy(() => import('@/features/payments/BankTransferPage').then((m) => ({ default: m.BankTransferPage })));
 
 const s = (node: ReactNode) => <Suspense fallback={<div className="p-6"><LoadingBlock /></div>}>{node}</Suspense>;
+
+/** Public pricing for guests; signed-in learners go to /membership and staff to /admin/plans. */
+function PricingRoute() {
+  const { loading, userId, roles } = useAuth();
+  if (isConfigured && loading) return <div className="mx-auto max-w-3xl p-8"><LoadingBlock label="Checking your session" /></div>;
+  if (userId) return <Navigate to={isStaff(roles) ? '/admin/plans' : '/membership'} replace />;
+  return s(<PricingPage />);
+}
 
 // Design exploration (sample data only). Excluded from production builds unless VITE_DESIGN_LAB=true.
 // The lazy() sits inside the constant-folded branch so production drops the chunk and its fonts.
@@ -55,25 +78,40 @@ export const router = createBrowserRouter([
   ...designLab,
   {
     element: <PublicLayout />,
+    errorElement: <RouteErrorFallback />,
     children: [
-      { index: true, element: <LandingPage /> },
-      { path: 'courses', element: <CatalogPage /> },
-      { path: 'courses/:slug', element: <CourseDetailPage /> },
-      { path: 'courses/:slug/lessons/:lessonId', element: s(<LessonPlayerPage />) },
-      { path: 'pricing', element: <PricingPage /> },
-      { path: 'legal/:doc', element: <LegalPage /> },
-      { path: 'apply', element: <RequestInvitationPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'admin/login', element: <AdminLoginPage /> },
-      { path: 'signup', element: <SignupPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <RequireAuth><ResetPasswordPage /></RequireAuth> },
-      { path: 'mfa', element: <RequireAuth><MfaPage /></RequireAuth> },
-      { path: '*', element: <NotFoundPage /> },
+      { index: true, element: <RequireGuest>{s(<LandingPage />)}</RequireGuest> },
+      { path: 'pricing', element: <PricingRoute /> },
+      { path: 'apply', element: <RequireGuest>{s(<RequestInvitationPage />)}</RequireGuest> },
+      { path: 'login', element: s(<LoginPage />) },
+      { path: 'admin/login', element: s(<LegacyAdminLogin />) },
+      { path: 'activate-account', element: <RequireGuest>{s(<ActivateAccountPage />)}</RequireGuest> },
+      { path: 'signup', element: <RequireGuest>{s(<SignupPage />)}</RequireGuest> },
+      { path: 'forgot-password', element: s(<ForgotPasswordPage />) },
+      { path: 'reset-password', element: <RequireAuth>{s(<ResetPasswordPage />)}</RequireAuth> },
+      { path: 'mfa', element: <RequireAuth>{s(<MfaPage />)}</RequireAuth> },
+      { path: '*', element: s(<NotFoundPage />) },
     ],
   },
   {
-    element: <RequireAuth><MemberLayout /></RequireAuth>,
+    element: <CatalogLayout />,
+    errorElement: <RouteErrorFallback />,
+    children: [
+      { path: 'courses', element: s(<CatalogPage />) },
+      { path: 'courses/:slug', element: s(<CourseDetailPage />) },
+      { path: 'courses/:slug/lessons/:lessonId', element: s(<LessonPlayerPage />) },
+    ],
+  },
+  {
+    element: <LegalLayout />,
+    errorElement: <RouteErrorFallback />,
+    children: [
+      { path: 'legal/:doc', element: s(<LegalPage />) },
+    ],
+  },
+  {
+    element: <RequireMember><MemberLayout /></RequireMember>,
+    errorElement: <RouteErrorFallback />,
     children: [
       { path: 'dashboard', element: s(<DashboardPage />) },
       { path: 'learn', element: s(<LearningPage />) },
@@ -89,6 +127,7 @@ export const router = createBrowserRouter([
   {
     path: 'admin',
     element: <RequireAdmin><AdminLayout /></RequireAdmin>,
+    errorElement: <RouteErrorFallback />,
     children: [
       { index: true, element: s(<AdminOverviewPage />) },
       { path: 'courses', element: s(<AdminCoursesPage />) },
@@ -105,6 +144,7 @@ export const router = createBrowserRouter([
       { path: 'revenue', element: s(<AdminRevenuePage />) },
       { path: 'audit', element: s(<AdminAuditPage />) },
       { path: 'settings', element: s(<AdminSettingsPage />) },
+      { path: 'account', element: s(<AdminAccountPage />) },
     ],
   },
 ]);

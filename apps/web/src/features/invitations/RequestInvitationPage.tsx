@@ -32,7 +32,13 @@ export function RequestInvitationPage() {
       about: form.about.length > 1000 ? messages.about_too_long! : null,
     };
     setErrors(next);
-    if (Object.values(next).some(Boolean)) return;
+    if (Object.values(next).some(Boolean)) {
+      const formEl = e.currentTarget;
+      requestAnimationFrame(() => {
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
     setBusy(true);
     setServerError(null);
     const { error } = await db().rpc('request_invitation', { p_full_name: name, p_email: form.email.trim(), p_about: form.about.trim() });

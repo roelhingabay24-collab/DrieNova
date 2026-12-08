@@ -13,7 +13,7 @@ export function CourseCard({ course, index = 0, headingLevel = 3 }: { course: Co
     <Link to={`/courses/${course.slug}`} style={{ ['--i' as string]: index }}
       className="motion-rise lift group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm shadow-black/[0.03] hover:border-muted/40 hover:shadow-md">
       <div className="relative aspect-[16/9] overflow-hidden">
-        <CourseCover slug={course.slug} className="transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
+        <CourseCover slug={course.slug} className="transition-transform duration-200 ease-out group-hover:scale-[1.02]" />
         {stats.previews > 0 && (
           <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
             <PlayCircle aria-hidden className="size-3.5" /> Free preview

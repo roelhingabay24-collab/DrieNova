@@ -25,7 +25,9 @@ const pd = { ...pl, ...parse(prod, '.dark') };
 for (const [name, t] of [['product light', pl], ['product dark', pd]]) {
   for (const [k, a, b] of [['ink/bg', 'ink', 'bg'], ['muted/bg', 'muted', 'bg'], ['muted/surface', 'muted', 'surface'], ['muted/surface-2', 'muted', 'surface-2'],
     ['accent-ink/accent', 'accent-ink', 'accent'], ['accent-text/surface', 'accent-text', 'surface'], ['accent-text/accent-soft', 'accent-text', 'accent-soft'],
-    ['long/surface', 'long', 'surface'], ['short/surface', 'short', 'surface'], ['long/long-soft', 'long', 'long-soft'], ['short/short-soft', 'short', 'short-soft'], ['warn/warn-soft', 'warn', 'warn-soft']])
+    ['long/surface', 'long', 'surface'], ['short/surface', 'short', 'surface'], ['long/long-soft', 'long', 'long-soft'], ['short/short-soft', 'short', 'short-soft'], ['warn/warn-soft', 'warn', 'warn-soft'],
+    ['chart-ink/chart-bg', 'chart-ink', 'chart-bg'], ['chart-muted/chart-bg', 'chart-muted', 'chart-bg'], ['chart-text/chart-bg', 'chart-text', 'chart-bg'],
+    ['chart-accent/chart-bg', 'chart-accent', 'chart-bg'], ['chart-up-text/chart-bg', 'chart-up-text', 'chart-bg'], ['chart-down-text/chart-bg', 'chart-down-text', 'chart-bg']])
     rows.push([name, k, cr(t[a], t[b])]);
 }
 const lab = readFileSync(labPath, 'utf8');

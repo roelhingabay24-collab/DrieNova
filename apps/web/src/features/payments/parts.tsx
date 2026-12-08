@@ -1,6 +1,7 @@
 import { formatMinor } from '@drienova/shared';
 import { Check, Copy, Landmark, Smartphone } from 'lucide-react';
 import { useState } from 'react';
+import { useToast } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { db } from '@/lib/supabase';
 
@@ -37,9 +38,14 @@ export function MethodLogo({ account, size = 'md', src: override }: { account: P
 /** Copy button with a visible label and a spoken confirmation. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
+  const toast = useToast();
   return (
     <button type="button" aria-label={`Copy ${label}`}
-      onClick={() => void navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}
+      onClick={() => void navigator.clipboard?.writeText(value).then(() => {
+        setDone(true);
+        toast.success(`Copied ${label}`);
+        setTimeout(() => setDone(false), 1500);
+      })}
       className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-muted transition-colors hover:border-muted/60 hover:text-ink pointer-coarse:h-10">
       {done ? <Check aria-hidden className="size-3.5 text-long" /> : <Copy aria-hidden className="size-3.5" />}
       <span aria-hidden>{done ? 'Copied' : 'Copy'}</span>
@@ -62,8 +68,8 @@ export function TransferDetails({ account, amountMinor, code, qrSrc, logoSrc }: 
     { label: 'Reference code', value: code, mono: true },
   ];
   return (
-    <div className="rounded-xl border border-line bg-surface-2/40 p-3 sm:p-4">
-      <div className={cn('grid gap-4', qr && 'sm:grid-cols-[200px_minmax(0,1fr)]')}>
+    <div className="@container rounded-xl border border-line bg-surface-2/40 p-3 @[30rem]:p-4">
+      <div className={cn('grid gap-4', qr && '@[34rem]:grid-cols-[200px_minmax(0,1fr)]')}>
         {qr && (
           <figure className="flex flex-col items-center gap-2 rounded-lg border border-line bg-white p-3">
             <img src={qr} alt={`QR code for paying ${account.label}`} width={176} height={176} className="size-44 object-contain" />
@@ -72,14 +78,14 @@ export function TransferDetails({ account, amountMinor, code, qrSrc, logoSrc }: 
             </figcaption>
           </figure>
         )}
-        <dl className="divide-y divide-line self-center rounded-lg border border-line bg-surface">
+        <dl className="@container min-w-0 divide-y divide-line self-center rounded-lg border border-line bg-surface">
           {rows.map((r) => (
-            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2 sm:flex">
-              <dt className="col-start-1 text-xs text-muted sm:w-32 sm:shrink-0 sm:text-sm">{r.label}</dt>
-              <dd className={cn('col-start-1 row-start-2 min-w-0 break-words sm:flex-1', r.mono && 'font-mono tabular', r.strong ? 'text-lg font-semibold text-accent-text' : 'font-medium')}>
+            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 @[28rem]:flex">
+              <dt className="col-start-1 text-xs text-muted @[28rem]:w-32 @[28rem]:shrink-0 @[28rem]:text-sm">{r.label}</dt>
+              <dd className={cn('col-start-1 row-start-2 min-w-0 break-words @[28rem]:flex-1', r.mono && 'font-mono tabular', r.strong ? 'text-lg font-semibold text-accent-text' : 'font-medium text-ink')}>
                 {r.display ?? r.value}
               </dd>
-              <div className="col-start-2 row-span-2 row-start-1"><CopyButton value={r.value} label={r.label.toLowerCase()} /></div>
+              <div className="col-start-2 row-span-2 row-start-1 shrink-0"><CopyButton value={r.value} label={r.label.toLowerCase()} /></div>
             </div>
           ))}
         </dl>
