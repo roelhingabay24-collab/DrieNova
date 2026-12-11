@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { env } from './http.ts';
 
 /** Service-role client. Bypasses RLS: use only after the caller has been authorized. */

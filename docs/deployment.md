@@ -47,14 +47,18 @@ ALLOWED_ORIGINS=https://drienova.drienova.workers.dev
 ```
 
 ```bash
-npx supabase secrets set --env-file supabase/functions/.env
-npx supabase functions deploy get-signed-media --use-api
-npx supabase functions deploy activate-account --use-api
+npx supabase secrets set --project-ref YOUR-PROJECT-REF --env-file supabase/functions/.env
+npx supabase functions deploy get-signed-media --project-ref YOUR-PROJECT-REF --use-api
+npx supabase functions deploy activate-account --project-ref YOUR-PROJECT-REF --use-api
 ```
+
+Replace `YOUR-PROJECT-REF` with the intended project in every command. `ALLOWED_ORIGINS` must contain the exact browser origin (scheme, hostname and port when present), without a path or trailing slash; comma-separate multiple origins.
 
 Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
-Apply migrations through `20261208002000` and redeploy `activate-account` before publishing the web build with username account setup. **Invitations → Set up account** issues a username and one-time temporary password for a member. The recipient uses **Sign in** and chooses a new password before Auth issues a member session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
+Apply migrations through `20261208002000` and redeploy `activate-account` before publishing the web build with username account setup. In **Invitations → Set up account**, enter a member username and generate a temporary password. **Copy setup details** copies the username and temporary password for you to share directly. The member enters them on the live **Sign in** page and chooses a new password before Auth issues a session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
+
+Use [live DrieNova sign-in](https://drienova.drienova.workers.dev/login) for invitations created in production. A local preview that points to production can render the sign-in form, but its browser origin cannot reach account activation. To test first sign-in on localhost, point the preview to a test Supabase project and allow that exact localhost origin on the test project.
 
 Existing email-based setups can finish through their original setup link or enter their email and temporary password on **Sign in** after the update. Regular signup links follow the configured Auth email-confirmation policy. If Invitations shows **Account setup needs a database update**, apply the pending migrations in order, redeploy `activate-account`, and refresh the page.
 
@@ -122,7 +126,9 @@ This runs inside the database, so it needs no edge function, secret or edge-func
 5. After the deploy:
    - Open `/login`, confirm **Sign in** is enabled, and check the browser console for CSP violations.
    - Sign up, sign in, open a preview lesson, and make a test checkout.
-   - Run `npm run smoke -- https://drienova.drienova.workers.dev` to check the routes, assets and security headers.
+   - Run `npm run smoke -- https://drienova.drienova.workers.dev --supabase-url https://ttjnhjytdtgvjigudwom.supabase.co` to check routes, assets, security headers and both function preflights. Use the matching site and project for staging. Omitting `--supabase-url` runs site checks only.
+
+The function smoke checks require HTTP 204, the exact requesting origin, POST/OPTIONS, authorization/apikey/content-type/x-client-info headers and `Vary: Origin`. Function redirects fail. Requests time out after ten seconds. Exit codes are 0 for success, 1 for failed checks and 2 for invalid arguments. A passing preflight proves reachability and CORS only; it does not prove the deployed revision, gateway JWT enforcement, migrations, activation, authorization, signing or playback. No keys or credentials are needed.
 
 ## 9. Verify account setup, checkout and playback
 
@@ -130,7 +136,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 
 | Workflow | Pass condition |
 |---|---|
-| Invitation and activation | A member can sign up with a regular invitation. A prepared account uses the setup link, temporary password and new password fields. A replaced setup stops working, and the new credential activates only once. |
+| Invitation and activation | A member can sign up with a regular invitation or use a username and temporary password at Sign in. Existing setup links still open the password form. A replaced setup stops working, and the new credential activates only once. |
 | Staff routes | An owner reaches Overview and the queues. A member is routed to their dashboard and cannot call staff operations. Verify the configured MFA policy with the test staff account. |
 | Payment review | Submit an authorized test transfer and open its receipt from the review dialog. Check that rejecting it shows the reason to the member and that approving the resubmitted proof opens the purchased item. |
 | Refund | After a full test refund is sent, record it once. Review the order status and audit entry. Confirm that access from that order ends and another order still works. |
@@ -139,7 +145,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 ## 10. Rollback
 
 - **Web:** in the Cloudflare Worker's **Deployments** tab, roll back to a known-good version.
-- **Functions:** check out the previous commit and run `functions deploy get-signed-media --use-api` again.
+- **Functions:** restore the known-good source for each affected function and deploy it explicitly to the intended project: `npx supabase functions deploy get-signed-media --project-ref YOUR-PROJECT-REF --use-api` and/or `npx supabase functions deploy activate-account --project-ref YOUR-PROJECT-REF --use-api`. Keep function/RPC compatibility, rerun both preflights and repeat the affected staging workflow.
 - **Database:** migrations are forward-only. Write a new corrective migration. Before any risky migration, take a manual backup, because **Free does not include point-in-time recovery**.
 
   Do **not** use `supabase db dump` for this: it runs `pg_dump` inside a Docker container. Install the PostgreSQL 17 *client tools* instead, which need no Docker or server install. Use the session-pooler connection string from Dashboard → Connect:

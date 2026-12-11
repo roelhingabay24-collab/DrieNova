@@ -94,6 +94,10 @@ Every interactive component has these states:
 | Skeleton / LoadingBlock | `misc.tsx` | Show a skeleton once loading takes more than 300ms. Skeletons keep the space reserved, so nothing shifts. |
 | EmptyState | `misc.tsx` | Says what is missing and offers one next action. |
 | PageHeader | `misc.tsx` | Title and actions. **Fix needed:** its `eyebrow` currently renders uppercase tracked mono text, a known AI tell. Change it to a sentence-case muted label when the concept is applied. |
+| AsyncContent | `components/ui/async-content.tsx` | Composes the loading skeleton, empty state, safe recovery message and ready content for an enabled data query. |
+| EditorDialog | `features/admin/shared.tsx` | Native modal with `title`, optional visible `description`, `onDismiss`, and optional `busy` and `dirty` states. |
+| FilterGroup | `components/ui/filter-group.tsx` | Controlled buttons with a group label, typed options and `aria-pressed` for the active filter. |
+| MediaCardLink | `components/ui/media-card-link.tsx` | One linked preview and title. `compact` fits mixed video grids. `surface` fits course grids. |
 | TradeTicket | `features/trades/TradeTicket.tsx` | The signature component, provisional. It shows levels in the data face, direction with an arrow and a word, a feed-window meter, and updates in a log. |
 | Logo, ThemeToggle, RiskNote | `components/brand.tsx` | RiskNote ("education only, not financial advice") appears wherever a call is shown. |
 
@@ -110,6 +114,44 @@ Every interactive component has these states:
   - **Success:** an inline Notice, or a toast with `aria-live="polite"` that never steals focus.
   - **Not entitled:** explain why, and link to Pricing.
   - **Expired from the feed:** say that the call left the feed after 30 days.
+
+### Shared component APIs
+
+Feature modules own queries, filters, permissions and product wording. Shared components own layout and interaction semantics. Keep URL state in the page so filters survive reload and browser navigation.
+
+```tsx
+<AsyncContent
+  query={requests}
+  loadingLabel="Loading invitation requests"
+  errorMessage="Check your connection and try loading requests again."
+  onRetry={() => requests.refetch()}
+  empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting" /> : null}
+>
+  {(rows) => <RequestRows rows={rows} />}
+</AsyncContent>
+```
+
+`query` needs `data`, `isError` and `isFetching`. Pass it only where the query is enabled. `undefined` means the first response is still missing. An empty renderer returns an element only after data arrives, and returns `null` to show the regular content. Loaded results stay visible while a refresh runs. Set `retainDataOnError` only when the feature verifies a temporary failure and can safely show the last result. Permission errors should hide cached records. Use public recovery copy for `errorMessage`.
+
+```tsx
+<EditorDialog
+  title="Set up a member"
+  description="The member will choose a password at first sign-in."
+  onDismiss={close}
+  busy={saving}
+>
+  <MemberSetupForm />
+</EditorDialog>
+
+<FilterGroup label="Video categories" options={categories} value={filter} onChange={setFilter} />
+
+<MediaCardLink to="/courses/risk-first" media={<CourseCover slug="risk-first" />}
+  title="Risk First" headingLevel={2} variant="surface">
+  <p>Position sizing and trade review</p>
+</MediaCardLink>
+```
+
+Give dialogs a short description when users need context before acting. Keep field errors beside the relevant inputs. Use normal buttons for filters and a single link for each card. Place separate buttons outside the card link. Keep authorization and form submission in the feature layer.
 
 ## 6. Themes
 

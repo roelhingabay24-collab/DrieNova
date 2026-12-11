@@ -1,11 +1,14 @@
 import { formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoCategory } from '@drienova/shared';
 import { Bookmark, Check, Lock, PlayCircle, Search } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
-import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
+import { AsyncContent } from '@/components/ui/async-content';
+import { FilterGroup } from '@/components/ui/filter-group';
+import { MediaCardLink } from '@/components/ui/media-card-link';
+import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { thumbUrl, useBookmarks, useVideoProgress, useVideos, type Progress } from './queries';
+import { thumbUrl, useBookmarks, useVideoProgress, useVideos, VideoLibraryReadError, type Progress } from './queries';
 
 const SINGULAR: Record<VideoCategory, string> = {
   tutorial: 'Tutorial', strategy: 'Strategy', highlight: 'Highlight', market_review: 'Market review',
@@ -35,9 +38,7 @@ function Thumb({ video, progress }: { video: Video; progress?: Progress }) {
 function VideoCard({ video, progress, saved }: { video: Video; progress?: Progress; saved: boolean }) {
   return (
     <li>
-      <Link to={`/videos/${video.id}`} className="group block rounded-lg outline-offset-4">
-        <Thumb video={video} progress={progress} />
-        <p className="mt-2.5 line-clamp-2 text-sm font-medium leading-snug group-hover:underline">{video.title}</p>
+      <MediaCardLink to={`/videos/${video.id}`} title={video.title} media={<Thumb video={video} progress={progress} />}>
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <span>{[formatMinutes(video.duration_seconds), categoryLabel(video.category)].filter(Boolean).join(' · ')}</span>
           {saved && <span className="inline-flex items-center gap-0.5"><Bookmark aria-hidden className="size-3 fill-current" /> Saved</span>}
@@ -47,7 +48,7 @@ function VideoCard({ video, progress, saved }: { video: Video; progress?: Progre
             : progress?.completed_at ? <><Check aria-hidden className="size-3 text-long" /> Watched</>
             : video.access === 'all_members' ? 'Free for members' : null}
         </p>
-      </Link>
+      </MediaCardLink>
     </li>
   );
 }
@@ -56,6 +57,7 @@ type Filter = 'all' | 'saved' | VideoCategory;
 
 export function VideoLibraryPage() {
   const videos = useVideos();
+  const transientVideoError = videos.error instanceof VideoLibraryReadError && videos.error.status >= 500 && videos.error.status < 600;
   const progress = useVideoProgress();
   const { saved } = useBookmarks();
   const [params, setParams] = useSearchParams();
@@ -98,15 +100,7 @@ export function VideoLibraryPage() {
       </PageHeader>
 
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <nav aria-label="Video categories" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:min-w-0 lg:flex-1 lg:flex-wrap lg:overflow-visible">
-          {tabs.map((t) => (
-            <button key={t.value} type="button" onClick={() => setFilter(t.value)} aria-pressed={filter === t.value}
-              className={cn('min-h-8 shrink-0 cursor-pointer rounded-md px-2.5 text-[13px] transition-colors pointer-coarse:min-h-10',
-                filter === t.value ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:text-ink')}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        <FilterGroup label="Video categories" options={tabs} value={filter} onChange={setFilter} className="lg:flex-1" />
         <label className="relative block lg:w-64 lg:shrink-0">
           <span className="sr-only">Search videos</span>
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
@@ -115,33 +109,33 @@ export function VideoLibraryPage() {
         </label>
       </div>
 
-      {videos.isError ? <ErrorNotice error={videos.error} onRetry={() => videos.refetch()} /> :
-       videos.isPending ? <LoadingBlock label="Loading videos" /> : (
-        <>
-          {filter === 'all' && !query && resume.length > 0 && (
-            <section aria-labelledby="resume" className="mb-10">
-              <h2 id="resume" className="mb-3 text-sm font-semibold">Continue watching</h2>
-              <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
-                {resume.map((v) => <VideoCard key={v.id} video={v} progress={progress.data?.get(v.id)} saved={saved.has(v.id)} />)}
-              </ul>
-            </section>
-          )}
-          {list.length === 0 ? (
-            <EmptyState icon={<PlayCircle className="size-7" />}
-              action={query ? <button type="button" onClick={() => setQ('')} className="min-h-10 text-sm font-semibold text-accent-text underline">Clear search</button> : undefined}
-              title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : (videos.data?.length ?? 0) === 0 ? 'No videos yet' : 'No videos in this category yet'}>
-              {query ? 'Try another word, or clear the search.' : filter === 'saved' ? 'Use Save on any video to keep it here.' : 'New videos appear here as soon as they are published.'}
-            </EmptyState>
-          ) : (
+      <AsyncContent query={videos} loadingLabel="Loading videos" errorMessage="Check your connection and try loading the video library again."
+        onRetry={() => videos.refetch()} retainDataOnError={transientVideoError} empty={(data) => list.length > 0 ? null : (
+          <EmptyState icon={<PlayCircle className="size-7" />}
+            action={query ? <button type="button" onClick={() => setQ('')} className="min-h-11 text-sm font-semibold text-accent-text underline">Clear search</button> : undefined}
+            title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : data.length === 0 ? 'No videos yet' : 'No videos in this category yet'}>
+            {query ? 'Try another word, or clear the search.' : filter === 'saved' ? 'Use Save on any video to keep it here.' : 'New videos appear here as soon as they are published.'}
+          </EmptyState>
+        )}>
+        {() => (
+          <>
+            {filter === 'all' && !query && resume.length > 0 && (
+              <section aria-labelledby="resume" className="mb-10">
+                <h2 id="resume" className="mb-3 text-sm font-semibold">Continue watching</h2>
+                <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
+                  {resume.map((v) => <VideoCard key={v.id} video={v} progress={progress.data?.get(v.id)} saved={saved.has(v.id)} />)}
+                </ul>
+              </section>
+            )}
             <section aria-labelledby="all-videos">
               <h2 id="all-videos" className="sr-only">Videos</h2>
               <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-3" aria-label="Videos">
                 {list.map((v) => <VideoCard key={v.id} video={v} progress={progress.data?.get(v.id)} saved={saved.has(v.id)} />)}
               </ul>
             </section>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </AsyncContent>
     </>
   );
 }

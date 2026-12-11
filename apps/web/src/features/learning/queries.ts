@@ -67,10 +67,12 @@ export function useLibrary() {
       }
       const ids = [...byId.keys()];
       if (ids.length) {
-        const [{ data: lessons }, { data: progress }] = await Promise.all([
+        const [{ data: lessons, error: lessonsError }, { data: progress, error: progressError }] = await Promise.all([
           db().from('lessons').select('id, sort_order, chapters!inner(course_id, sort_order)').in('chapters.course_id', ids).eq('status', 'published'),
           db().from('lesson_progress').select('lesson_id, completed_at').eq('user_id', userId!).not('completed_at', 'is', null),
         ]);
+        if (lessonsError) throw lessonsError;
+        if (progressError) throw progressError;
         const done = new Set((progress ?? []).map((p) => p.lesson_id as string));
         const ordered = [...((lessons ?? []) as unknown as { id: string; sort_order?: number; chapters: { course_id: string; sort_order?: number } }[])]
           .sort((a, b) => (a.chapters.sort_order ?? 0) - (b.chapters.sort_order ?? 0) || (a.sort_order ?? 0) - (b.sort_order ?? 0));

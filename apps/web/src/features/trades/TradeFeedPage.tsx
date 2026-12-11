@@ -477,7 +477,12 @@ export function TradeFeedPage() {
        feed.isPending ? <LoadingBlock label="Loading journal entries" /> :
        trades.length === 0 ? (
         filtered && (active || allTrades.length > 0) ? (
-          <EmptyState icon={<CandlestickChart />} title="No matching journal entries" action={<Button variant="secondary" onClick={() => setParams({})}>Clear filters</Button>} />
+          <EmptyState icon={<CandlestickChart />} title={feed.hasNextPage ? 'No matching loaded journal entries' : 'No matching journal entries'} action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {feed.hasNextPage && <Button loading={feed.isFetchingNextPage} onClick={() => feed.fetchNextPage()}>Load older posts</Button>}
+              <Button variant="secondary" onClick={() => setParams({})}>Clear filters</Button>
+            </div>
+          } />
         ) : active ? (
           <EmptyState icon={<CandlestickChart />} title="No journal entries right now">New entries appear here as soon as they are published.</EmptyState>
         ) : (

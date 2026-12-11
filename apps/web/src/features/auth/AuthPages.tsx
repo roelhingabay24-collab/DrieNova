@@ -1,4 +1,5 @@
 import { safeRedirectPath, validateDisplayName, validateEmail, validatePassword } from '@drienova/shared';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -106,18 +107,27 @@ function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: strin
     setError(null);
     const address = signInEmail(email);
     try {
+      let setupUnavailable = false;
       if (/^Aa1![a-f0-9]{32}$/.test(password)) {
         const setup = { login_email: address, current_password: password };
-        const result = await callFunction<{ ready: boolean }>('activate-account', { ...setup, check_only: true }).catch(() => null);
-        if (result?.ready) {
+        const { data: setupResult, error: setupError } = await db().functions.invoke<{ ready: boolean }>('activate-account', {
+          body: { ...setup, check_only: true },
+        });
+        if (setupResult?.ready) {
           onFirstSignIn(setup);
           return;
         }
+        setupUnavailable = Boolean(setupError && !(setupError instanceof FunctionsHttpError && setupError.context.status === 400));
       }
       const { data, error: err } = await db().auth.signInWithPassword({ email: address, password });
       if (err || !data.user) {
-        setError(err?.code === 'invalid_credentials' || err?.message === 'Invalid login credentials'
-          ? 'Those sign-in details do not match an account.' : (err?.message ?? 'Sign-in failed. Try again.'));
+        const credentialRejected = err?.code === 'invalid_credentials' || err?.message === 'Invalid login credentials';
+        if (credentialRejected) {
+          setError(setupUnavailable ? 'Temporary password setup is unavailable. Try again or contact your administrator.'
+            : 'Those sign-in details do not match an account.');
+        } else {
+          setError(err?.message ?? 'Sign-in failed. Try again.');
+        }
         return;
       }
       await refresh();

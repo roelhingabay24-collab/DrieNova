@@ -10,6 +10,25 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-11: App review, release checks and localhost activation
+
+- Four sequential agents covered architecture, implementation, review and optimization. See `output/drienova-production-readiness/plan.md`, `review.md` and `optimization.md` for scope, retained risks and the measured smoke improvement.
+- The journal now lets members load older posts when the first page has no rows for the selected status. Home and Courses now offer retry when lesson or progress reads fail instead of reporting zero progress. Before and after screenshots were inspected at 1366 × 900 and 390 × 844. A mobile control initially sat under the bottom navigation and was moved into the empty state. The final visual harness passed 48 journal and 56 learning assertions.
+- Final local checks passed for `npm.cmd test` (205 tests, including 40 smoke tests), 24 focused Playwright cases, type checking, production build, both Edge Function typechecks and all 156 contrast pairs. `npm.cmd run ci` remained blocked by two existing inline scripts in `output/leor-morph/viewer.html`. Protected standards updates remain open.
+- The live site and `activate-account` passed the new smoke checks. A browser request with a synthetic username reached activation and got the expected invalid-credential response. The production project rejected preflights from localhost and the local app is configured to use that production project. Real invitations should be opened on the live site. No real credential or production account was used in the verification.
+- Hosted `get-signed-media` still returned `404`. Hosted activation with a real invitation, controlled MFA rollout, and private media playback remain unverified. These app changes have not been deployed.
+
+## 2026-12-09: First sign-in and Edge Function origins
+
+- Production `activate-account` returned HTTP 204 to requests from the live Cloudflare app and localhost without an `Access-Control-Allow-Origin` header. The browser blocks those requests until the Edge Function's `ALLOWED_ORIGINS` includes the exact app origin.
+- The sign-in form now reports a temporary-password service failure after Auth rejects the fallback sign-in. Desktop and mobile Playwright checks verified that distinction, ordinary credential rejection, and a successful password sign-in during a simulated service outage.
+
+## 2026-12-09: Username-based member setup
+
+- Staff can issue a member username and temporary password from Invitations. The recipient enters them on Sign in. Supabase Auth receives the chosen password only after the setup credential is verified and the new password passes validation.
+- Local checks passed for 146 Vitest tests, the production build, both Edge Function typechecks, and eight focused Playwright cases. Desktop and mobile screenshots were inspected. The deployment bundle applied migrations 16–20, preserved MFA, and succeeded on repeat in PGlite.
+- Production migration, Edge Function deployment and hosted sign-in remain unverified.
+
 ## 2026-12-08: Reset a pending account setup
 
 - Staff can reset a pending temporary password from the invitation row. The database revokes the selected setup and issues its replacement in one transaction, preserving the recipient and role.
@@ -260,7 +279,7 @@ Defects found during this phase and fixed:
 | 3 | Concurrent promotion-cap race | PGlite has one connection | Parallel checkouts against the hosted DB |
 | 4 | Deployed CSP and security headers | Nothing has been deployed | deployment.md §8.6 |
 | 5 | Screen readers (NVDA, VoiceOver), real touch devices, forced colours | No such tools in this environment | Manual pass after the concept is chosen |
-| 6 | Edge function count on Free (sources say 25 or 100) | Sources conflict | Check the dashboard; we use only 1 |
+| 6 | Edge function count on Free (sources say 25 or 100) | Sources conflict | Check the dashboard; we use 2 Edge Functions |
 | 7 | Whether scheduled calls prevent the Free inactivity pause | Undocumented | Observe on the deployed project |
 | 9 | Admin MFA switch is off (pre-release owner decision) | Turned off on purpose before release | Run the `update private.security_config ...` line in deployment.md §6 before real members join |
 | 8 | Independent security review | The owner asked for no agents | A human reviewer, or an agent if the owner later allows it |

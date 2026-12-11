@@ -5,16 +5,16 @@ Version 0.1 (2026-12-06). Requirements source: `DrieNova_Architecture_MVP.md`, s
 ## 1. Shape
 
 ```
-Browser (React SPA on Cloudflare Pages, CSP script-src 'self')
+Browser (React SPA on Cloudflare Workers static assets, CSP script-src 'self')
   │  supabase-js (PKCE auth, anon key, user JWT)
   ├──► Supabase PostgREST ──► Postgres: RLS deny-by-default + narrow grants + audited RPCs
-  ├──► Supabase Auth (email/password, TOTP MFA; admin requires aal2)
+  ├──► Supabase Auth (email/password, TOTP MFA; admin requires aal2 when configured)
   └──► Edge Functions (Deno)
          get-signed-media    user/anon JWT → authorize_media RPC → short-lived signed URL
          activate-account   setup link + temporary password → private verification → create the verified Auth account
 
 Payments: start_bank_transfer RPC → buyer transfers to an owner account → uploads proof
-          (submit_payment_proof) → admin approves with MFA (review_payment) → grant.
+          (submit_payment_proof) → admin approves under configured MFA policy (review_payment) → grant.
           pg_cron runs expire_stale_orders every 15 minutes. No payment gateway.
 ```
 
@@ -62,7 +62,7 @@ Payments: start_bank_transfer RPC → buyer transfers to an owner account → up
 | Risk | Mitigation and status |
 |---|---|
 | Supabase Free pauses a project after a week of inactivity | Documented. It is **not verified** whether scheduled function calls count as activity. Owner decision needed: upgrade before launch, or accept manual restores. |
-| A transfer is approved against the wrong bank statement line | Payment code in the transfer note, unique reference numbers and receipt hashes, exact-amount check, MFA-only review, audit trail. |
+| A transfer is approved against the wrong bank statement line | Payment code in the transfer note, unique reference numbers and receipt hashes, exact-amount check, configured MFA policy, audit trail. |
 | The promotion-cap race is tested on a single connection only | The row lock is in place. A real concurrency test against hosted Postgres is still to do. |
 | Signed URLs can be shared for their lifetime (300s by default) | Short TTL. No DRM; this is accepted for an MVP. |
 | Losing the last owner account | `owner_set_role` refuses to remove the last owner. The bootstrap SQL is in `deployment.md`. |

@@ -6,12 +6,51 @@ const email = `${username}@accounts.drienova.invalid`;
 const temporary = 'Aa1!0123456789abcdef0123456789abcdef';
 const permanent = 'new-member-password';
 
+test('sign-in distinguishes an unavailable setup service from rejected credentials', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockSupabase(page);
+  let unavailable = false;
+  let activeAccount = false;
+  await page.route('**/functions/v1/activate-account', (route) => unavailable
+    ? route.abort()
+    : route.fulfill({ status: 400, json: { message: 'The temporary password is invalid or has expired.' } }));
+  await page.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => activeAccount
+    ? route.fulfill({ json: fixtureSession({ member: true }) }) : route.fulfill({
+    status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' },
+  }));
+
+  await page.goto('/login');
+  await page.getByLabel(/^Email or username/).fill(username);
+  await page.locator('input[autocomplete="current-password"]').fill(temporary);
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await signIn.click();
+  await expect(page.getByText('Those sign-in details do not match an account.')).toBeVisible();
+  await page.screenshot({ path: `output/first-sign-in-diagnostics/rejected-${info.project.name}.png`, scale: 'css' });
+
+  unavailable = true;
+  await signIn.click();
+  await expect(signIn).toBeEnabled();
+  await page.screenshot({ path: `output/first-sign-in-diagnostics/unavailable-${info.project.name}.png`, scale: 'css' });
+  await expect(page.getByText('Temporary password setup is unavailable. Try again or contact your administrator.')).toBeVisible({ timeout: 3000 });
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  activeAccount = true;
+  await signIn.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test('staff prepare a username and the recipient must change the temporary password at sign-in', async ({ page, browser }, info) => {
   const viewport = info.project.name === 'mobile' ? { width: 390, height: 844 } : { width: 1366, height: 900 };
-  const shot = (name: string) => `output/username-account-setup/${name}-${info.project.name}.png`;
+  const shot = (name: string) => info.outputPath(`${name}-${info.project.name}.png`);
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockSupabase(page, { signedIn: true, admin: true, aal: 'aal2' });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (value: string) => sessionStorage.setItem('fixture-copied-setup', value) },
+  }));
   await page.route('**/rest/v1/rpc/admin_prepare_username_account', (route) => {
     expect(route.request().postDataJSON()).toEqual({ p_username: 'Member-One' });
     return route.fulfill({ json: { setup_id: 'fixture-user', email, display_name: username, role: 'member', expires_at: '2099-01-01T00:00:00Z', temporary_password: temporary } });
@@ -56,8 +95,13 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(dialog.getByLabel(/^Username/)).toBeVisible({ timeout: 3000 });
     await dialog.getByLabel(/^Username/).fill('Member-One');
     await dialog.getByRole('button', { name: 'Generate temporary password' }).click();
+    await expect(page.getByRole('dialog', { name: 'Account setup ready' }))
+      .toHaveAccessibleDescription(/Share the username and temporary password/);
     await expect(page.getByText(temporary, { exact: true })).toBeVisible();
     await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Copy setup details' }).click();
+    expect(await page.evaluate(() => sessionStorage.getItem('fixture-copied-setup')))
+      .toBe(`Username: ${username}\nTemporary password: ${temporary}`);
     await page.getByRole('button', { name: 'Done' }).click();
 
     await recipient.getByLabel(/^Email or username/).fill('Member-One');
