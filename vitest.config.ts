@@ -15,7 +15,7 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          include: ['packages/shared/test/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts'],
+          include: ['packages/shared/test/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts', 'scripts/**/*.test.mjs'],
           environment: 'node',
         },
       },

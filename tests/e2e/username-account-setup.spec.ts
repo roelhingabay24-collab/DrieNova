@@ -6,6 +6,41 @@ const email = `${username}@accounts.drienova.invalid`;
 const temporary = 'Aa1!0123456789abcdef0123456789abcdef';
 const permanent = 'new-member-password';
 
+test('sign-in distinguishes an unavailable setup service from rejected credentials', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockSupabase(page);
+  let unavailable = false;
+  let activeAccount = false;
+  await page.route('**/functions/v1/activate-account', (route) => unavailable
+    ? route.abort()
+    : route.fulfill({ status: 400, json: { message: 'The temporary password is invalid or has expired.' } }));
+  await page.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => activeAccount
+    ? route.fulfill({ json: fixtureSession({ member: true }) }) : route.fulfill({
+    status: 400, json: { code: 'invalid_credentials', message: 'Invalid login credentials' },
+  }));
+
+  await page.goto('/login');
+  await page.getByLabel(/^Email or username/).fill(username);
+  await page.locator('input[autocomplete="current-password"]').fill(temporary);
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await signIn.click();
+  await expect(page.getByText('Those sign-in details do not match an account.')).toBeVisible();
+  await page.screenshot({ path: `output/first-sign-in-diagnostics/rejected-${info.project.name}.png`, scale: 'css' });
+
+  unavailable = true;
+  await signIn.click();
+  await expect(signIn).toBeEnabled();
+  await page.screenshot({ path: `output/first-sign-in-diagnostics/unavailable-${info.project.name}.png`, scale: 'css' });
+  await expect(page.getByText('Temporary password setup is unavailable. Try again or contact your administrator.')).toBeVisible({ timeout: 3000 });
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  activeAccount = true;
+  await signIn.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test('staff prepare a username and the recipient must change the temporary password at sign-in', async ({ page, browser }, info) => {
   const viewport = info.project.name === 'mobile' ? { width: 390, height: 844 } : { width: 1366, height: 900 };
   const shot = (name: string) => `output/username-account-setup/${name}-${info.project.name}.png`;

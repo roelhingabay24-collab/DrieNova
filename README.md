@@ -2,7 +2,7 @@
 
 DrieNova is a trading education, membership and community platform. It is **serverless and free-tier first**:
 
-- **Web:** a React 19 + TypeScript + Vite single-page app, served on Cloudflare Pages.
+- **Web:** a React 19 + TypeScript + Vite single-page app, served with Cloudflare Workers static assets.
 - **Data, auth and storage:** hosted Supabase (Postgres with row-level security, Auth with TOTP MFA, private Storage).
 - **Payments:** direct bank or e-wallet transfer to the owner's own accounts (with optional static QR images), verified by an admin. No payment gateway or other third-party payment service. Automatic verification options are in [ADR 0008](docs/decisions/0008-payment-verification-options.md).
 
@@ -14,7 +14,7 @@ No Docker is used anywhere: not to develop, not to test, not to deploy.
 apps/web/              React SPA (member, public and admin route trees)
 packages/shared/       Money, time, access-window and validation logic shared by web and tests
 supabase/migrations/   Schema, access (RLS + grants), RPCs, storage, hardening (applied in order)
-supabase/functions/    get-signed-media (Deno), the only edge function
+supabase/functions/    get-signed-media and activate-account (Deno)
 supabase/tests/        Database tests: real migrations in in-process Postgres (PGlite)
 tests/e2e/             Playwright UI tests (backend intercepted) and the design-lab review
 scripts/               check-contrast.mjs (WCAG contrast of every token pair)
@@ -52,7 +52,9 @@ Vite reads env files from the repository root. Members sign in at `/login`; staf
 | `npm run build` | Production build into `apps/web/dist` |
 | `npm run check:standards` | Policy gate from [ENGINEERING_STANDARDS.md](ENGINEERING_STANDARDS.md): secrets, env files, RLS, `search_path`, owner constraints |
 | `npm run ci` | standards gate, typecheck, test, contrast and build |
-| `npm run smoke -- <url>` | After a deploy: page, security headers and assets on the live site |
+| `npm run smoke -- <url>` | After a deploy: site routes, security headers and assets (site only) |
+
+`npm run smoke -- <site URL> --supabase-url <Supabase origin>` also checks credential-free OPTIONS preflights for both Edge Functions. It does not verify activation, JWT enforcement, entitlements or playback; see the separate staging gates in [deployment.md](docs/deployment.md).
 
 `npm install` also installs Git hooks from `.githooks/`: `pre-commit` runs the standards gate, and `pre-push` runs typecheck and tests.
 
