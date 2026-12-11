@@ -56,7 +56,7 @@ Replace `YOUR-PROJECT-REF` with the intended project in every command. `ALLOWED_
 
 Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
-Apply migrations through `20261208002000` and redeploy `activate-account` before publishing the web build with username account setup. **Invitations → Set up account** issues a username and one-time temporary password for a member. The recipient uses **Sign in** and chooses a new password before Auth issues a member session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
+Apply migrations through `20261208002000` and redeploy `activate-account` before publishing the web build with username account setup. In **Invitations → Set up account**, enter a member username and generate a temporary password. **Copy setup details** copies the username and temporary password for you to share directly. The member enters them on the live **Sign in** page and chooses a new password before Auth issues a session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
 
 Use [live DrieNova sign-in](https://drienova.drienova.workers.dev/login) for invitations created in production. A local preview that points to production can render the sign-in form, but its browser origin cannot reach account activation. To test first sign-in on localhost, point the preview to a test Supabase project and allow that exact localhost origin on the test project.
 
@@ -136,7 +136,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 
 | Workflow | Pass condition |
 |---|---|
-| Invitation and activation | A member can sign up with a regular invitation. A prepared account uses the setup link, temporary password and new password fields. A replaced setup stops working, and the new credential activates only once. |
+| Invitation and activation | A member can sign up with a regular invitation or use a username and temporary password at Sign in. Existing setup links still open the password form. A replaced setup stops working, and the new credential activates only once. |
 | Staff routes | An owner reaches Overview and the queues. A member is routed to their dashboard and cannot call staff operations. Verify the configured MFA policy with the test staff account. |
 | Payment review | Submit an authorized test transfer and open its receipt from the review dialog. Check that rejecting it shows the reason to the member and that approving the resubmitted proof opens the purchased item. |
 | Refund | After a full test refund is sent, record it once. Review the order status and audit entry. Confirm that access from that order ends and another order still works. |

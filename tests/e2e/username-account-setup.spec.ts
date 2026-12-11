@@ -43,10 +43,14 @@ test('sign-in distinguishes an unavailable setup service from rejected credentia
 
 test('staff prepare a username and the recipient must change the temporary password at sign-in', async ({ page, browser }, info) => {
   const viewport = info.project.name === 'mobile' ? { width: 390, height: 844 } : { width: 1366, height: 900 };
-  const shot = (name: string) => `output/username-account-setup/${name}-${info.project.name}.png`;
+  const shot = (name: string) => info.outputPath(`${name}-${info.project.name}.png`);
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockSupabase(page, { signedIn: true, admin: true, aal: 'aal2' });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (value: string) => sessionStorage.setItem('fixture-copied-setup', value) },
+  }));
   await page.route('**/rest/v1/rpc/admin_prepare_username_account', (route) => {
     expect(route.request().postDataJSON()).toEqual({ p_username: 'Member-One' });
     return route.fulfill({ json: { setup_id: 'fixture-user', email, display_name: username, role: 'member', expires_at: '2099-01-01T00:00:00Z', temporary_password: temporary } });
@@ -91,8 +95,13 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(dialog.getByLabel(/^Username/)).toBeVisible({ timeout: 3000 });
     await dialog.getByLabel(/^Username/).fill('Member-One');
     await dialog.getByRole('button', { name: 'Generate temporary password' }).click();
+    await expect(page.getByRole('dialog', { name: 'Account setup ready' }))
+      .toHaveAccessibleDescription(/Share the username and temporary password/);
     await expect(page.getByText(temporary, { exact: true })).toBeVisible();
     await expect(page.getByText(email, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Copy setup details' }).click();
+    expect(await page.evaluate(() => sessionStorage.getItem('fixture-copied-setup')))
+      .toBe(`Username: ${username}\nTemporary password: ${temporary}`);
     await page.getByRole('button', { name: 'Done' }).click();
 
     await recipient.getByLabel(/^Email or username/).fill('Member-One');

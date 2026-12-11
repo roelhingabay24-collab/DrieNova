@@ -7,6 +7,12 @@ export const VIDEO_COLUMNS = 'id, title, description, category, access, course_i
 
 export interface Progress { video_id: string; position_seconds: number; completed_at: string | null; updated_at: string }
 
+export class VideoLibraryReadError extends Error {
+  constructor(readonly status: number) {
+    super('The video library could not be loaded.');
+  }
+}
+
 /** Published, unexpired videos (RLS); each says whether the current member can watch it. */
 export function useVideos() {
   const { userId } = useAuth();
@@ -14,9 +20,9 @@ export function useVideos() {
     queryKey: ['videos', userId],
     enabled: isConfigured && Boolean(userId),
     queryFn: async () => {
-      const { data, error } = await db().from('videos').select(VIDEO_COLUMNS)
+      const { data, error, status } = await db().from('videos').select(VIDEO_COLUMNS)
         .not('publish_at', 'is', null).order('publish_at', { ascending: false }).limit(500);
-      if (error) throw error;
+      if (error) throw new VideoLibraryReadError(status);
       return data as unknown as Video[];
     },
   });

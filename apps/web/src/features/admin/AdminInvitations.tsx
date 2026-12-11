@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { AsyncContent } from '@/components/ui/async-content';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { SelectField, TextField } from '@/components/ui/field';
@@ -26,11 +27,11 @@ type AccountSetup = { setup_id: string; email: string; display_name: string; rol
 const setupUpdate = 'Account setup needs a database update';
 const roleUpdate = 'Admin invitations need a database update. You can create a member invitation.';
 const invitationColumns = 'id,email,note,expires_at,used_at,revoked_at';
+const staffSessionMessage = 'Sign in again with your staff account to load invitations.';
+const invitationLoadMessage = 'Check your connection and try loading invitations again.';
 
 function invitationLoadError(error: { code: string }) {
-  return new Error(error.code === '42501' || error.code === 'PGRST301'
-    ? 'Sign in again with your staff account to load invitations.'
-    : 'Check your connection and try loading invitations again.');
+  return new Error(error.code === '42501' || error.code === 'PGRST301' ? staffSessionMessage : invitationLoadMessage);
 }
 
 function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacement: InvitationRow | null; onDismiss: () => void; onPrepared: () => void }) {
@@ -40,18 +41,27 @@ function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacemen
   const [prepared, setPrepared] = useState<AccountSetup | null>(null);
   const preparedUsername = accountUsername(prepared?.email ?? null);
   const replacementUsername = accountUsername(replacement?.email ?? null);
+  const description = prepared ? <>
+    Share {preparedUsername ? 'the username and temporary password' : 'these details'} directly with {prepared.display_name}.
+    {' '}They’ll choose a new password at first sign-in. The temporary password is shown once and expires {formatDate(prepared.expires_at)}.
+  </> : replacement ? <>
+    Generate a new temporary password for <strong>{replacementUsername ?? replacement.email}</strong>.
+    {' '}The previous {replacementUsername ? 'temporary password' : 'link and temporary password'} will stop working.
+  </> : undefined;
 
   return (
-    <EditorDialog title={prepared ? 'Account setup ready' : replacement ? 'Replace account setup' : 'Set up an account'} onDismiss={onDismiss} busy={busy}>
+    <EditorDialog title={prepared ? 'Account setup ready' : replacement ? 'Replace account setup' : 'Set up an account'}
+      description={description} onDismiss={onDismiss} busy={busy}>
       {prepared ? <div className="space-y-4">
-        <p className="text-sm text-muted">Share these details directly with {prepared.display_name}. They’ll enter the temporary password on Sign in and choose a new password to continue. The temporary password is shown once and expires {formatDate(prepared.expires_at)}.</p>
         <dl className="grid gap-2 rounded-lg border border-line bg-surface-2 p-4 text-sm">
           <dt className="text-muted">{preparedUsername ? 'Username' : 'Sign-in email'}</dt><dd className="wrap-anywhere font-medium">{preparedUsername ?? prepared.email}</dd>
           <dt className="text-muted">Role</dt><dd className="capitalize">{prepared.role}</dd>
           <dt className="text-muted">Temporary password</dt><dd className="font-mono wrap-anywhere">{prepared.temporary_password}</dd>
         </dl>
         <div className="flex flex-wrap gap-2">
-          <CopyButton value={`Sign in to DrieNova at ${window.location.origin}/login\n${preparedUsername ? 'Username' : 'Email'}: ${preparedUsername ?? prepared.email}\nTemporary password: ${prepared.temporary_password}\nChoose a new password when prompted.`} label="Copy setup details" text="Copy setup details" />
+          <CopyButton label="Copy setup details" text="Copy setup details" value={preparedUsername
+            ? `Username: ${preparedUsername}\nTemporary password: ${prepared.temporary_password}`
+            : `Sign in to DrieNova at ${window.location.origin}/login\nEmail: ${prepared.email}\nTemporary password: ${prepared.temporary_password}\nChoose a new password when prompted.`} />
           <Button size="sm" variant="ghost" onClick={onDismiss}>Done</Button>
         </div>
       </div> : (
@@ -80,9 +90,10 @@ function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacemen
               : 'Could not prepare the account. Check your access and try again.');
           } finally { setBusy(false); }
         }}>
-          {replacement ? <p className="text-sm text-muted wrap-anywhere">Generate a new temporary password for <strong>{replacementUsername ?? replacement.email}</strong>. The previous link and temporary password will stop working.</p> :
+          {!replacement && (
             <TextField label="Username" maxLength={32} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false}
-              hint="The member will use this name and the temporary password to sign in." required />}
+              hint="The member will use this name and the temporary password to sign in." required />
+          )}
           {error && <Notice kind="error">{error}</Notice>}
           <Button type="submit" loading={busy}>Generate temporary password</Button>
         </form>
@@ -298,7 +309,7 @@ export function AdminInvitationsPage() {
         <Button size="sm" variant={setupUnavailable ? 'secondary' : 'primary'} disabled={setupUnavailable}
           onClick={() => { setReplacement(null); setEditor('setup'); }}>Set up account</Button>
       </>}>
-        Review requests, send signup links, or prepare accounts with a temporary password.
+        Create member sign-ins or manage signup invitations and requests.
       </PageHeader>
       {issued && <IssuedNotice issued={issued} onClose={() => setIssued(null)} />}
       {msg && !selected && <Notice kind="error" className="mb-4">{msg}</Notice>}
@@ -309,16 +320,19 @@ export function AdminInvitationsPage() {
 
         <div className="space-y-6">
           {view === 'requests' && <Section title="Requests to review">
-            {requests.isPending ? <LoadingBlock /> : requests.isError ? <ErrorNotice error={requests.error} onRetry={() => requests.refetch()} /> :
-             requestRows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : (
-              <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
-                {requestRows.map((r) => <tr key={r.id}>
-                  <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p></td>
-                  <td className="px-3 py-3 text-sm text-muted">{formatDate(r.created_at)}</td>
-                  <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} onClick={() => { setMsg(null); setSelected(r); }}>Review</Button></td>
-                </tr>)}
-              </Table>
-            )}
+            <AsyncContent query={requests} loadingLabel="Loading invitation requests" onRetry={() => requests.refetch()}
+              errorMessage={requests.error?.message === staffSessionMessage ? staffSessionMessage : invitationLoadMessage}
+              empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : null}>
+              {(rows) => (
+                <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
+                  {rows.slice(0, ADMIN_PAGE_SIZE).map((r) => <tr key={r.id}>
+                    <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p></td>
+                    <td className="px-3 py-3 text-sm text-muted">{formatDate(r.created_at)}</td>
+                    <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} onClick={() => { setMsg(null); setSelected(r); }}>Review</Button></td>
+                  </tr>)}
+                </Table>
+              )}
+            </AsyncContent>
           </Section>}
 
           {!requestView && <Section title={view === 'expiring' ? 'Setups expiring in 24 hours' : 'Issued invitations'}>
@@ -422,7 +436,8 @@ export function AdminInvitationsPage() {
         </EditorDialog>}
         {editor === 'setup' && <AccountSetupDialog replacement={replacement} onDismiss={() => setEditor(null)}
           onPrepared={() => { navigate('invitations'); refresh(); }} />}
-        {editor === 'invite' && <EditorDialog title="Issue an invitation" onDismiss={() => setEditor(null)} busy={create.isPending}>
+        {editor === 'invite' && <EditorDialog title="Issue an invitation" description="The recipient can use the invitation to create their own account."
+          onDismiss={() => setEditor(null)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} spellCheck={false}
               autoComplete="off" hint="Optional. If set, only this email can use the code." />
