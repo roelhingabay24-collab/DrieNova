@@ -10,6 +10,13 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-13: Cloudflare builds no longer depend on dashboard variables
+
+- Owner decision: commit the production project's public URL and `anon` key in `apps/web/vite.config.ts`. Two Cloudflare builds had failed with `Missing Cloudflare build variables` after values were reported as set; the build could not see them.
+- A build with `WORKERS_CI=1` and no Supabase variables or `.env` succeeded and embedded the production URL. With only `VITE_SUPABASE_URL` set it stopped with "Set both ... or neither". With both set to other values, those values were embedded and the production key was not.
+- `check:standards` now decodes JWTs. A fake `service_role` JWT in `vite.config.ts`, the real anon key in another file, and an `sb_secret_` key in `vite.config.ts` were each reported; the committed anon key alone passed.
+- Not verified: the Cloudflare build and the deployed site after merge.
+
 ## 2026-12-13: Scratch output untracked; Cloudflare build and temporary-password sign-in
 
 - `output/` is now gitignored and its 285 files tracked on `main` are removed from git; local copies stay on disk. With it out of scope, `npm run ci` passed locally: standards OK (199 files, 21 migrations), typecheck, 211 Vitest tests, 156 contrast pairs and the build.

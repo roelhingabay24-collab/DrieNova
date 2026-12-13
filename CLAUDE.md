@@ -99,7 +99,7 @@ How Playwright runs:
 **Environment:**
 - Vite reads env files from the repository root (`envDir` in `apps/web/vite.config.ts`).
 - There is no demo mode (removed 2026-12-06 by owner decision). Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app shows a "Backend not connected" notice.
-- Cloudflare deploys the web app as a Worker with static assets (`wrangler.jsonc`). Its build variables are set in the Cloudflare dashboard, not from `.env`.
+- Cloudflare deploys the web app as a Worker with static assets (`wrangler.jsonc`). Production builds without their own Supabase values use the public URL and anon key committed in `apps/web/vite.config.ts` (owner decision 2026-12-13), so Cloudflare needs no build variables. Setting both `VITE_SUPABASE_*` variables overrides them; setting only one fails the build. `check:standards` allows an anon-role JWT only in that file.
 
 ## Testing notes
 

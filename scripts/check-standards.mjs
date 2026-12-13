@@ -90,14 +90,23 @@ const SECRET_PATTERNS = [
   [/SERVICE_ROLE_KEY\s*[=:]\s*['"]?[A-Za-z0-9._-]{20,}/, 'service-role key value'],
   [/\bVITE_[A-Z0-9_]*(SERVICE_ROLE|SECRET)/, 'secret exposed through a VITE_ (browser) variable'],
 ];
+// The production build's public Supabase connection (owner decision 2026-12-13). Only a JWT whose
+// payload role is exactly "anon" is allowed, and only in this file; every other JWT still fails.
+const PUBLIC_KEY_FILE = 'apps/web/vite.config.ts';
+const jwtRole = (jwt) => {
+  try { return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')).role ?? null; } catch { return null; }
+};
 for (const f of files) {
   const name = basename(f);
   if (/^\.env/.test(name) && name !== '.env.example') fail(f, 'env files must never be committed; keep them gitignored');
   if (f === self || !TEXT_EXT.test(f) || f.endsWith('package-lock.json')) continue;
   const body = text(f);
   for (const [re, what] of SECRET_PATTERNS) {
-    const m = re.exec(body);
-    if (m) fail(`${f}:${lineOf(body, m.index)}`, `possible ${what}`);
+    for (const m of body.matchAll(new RegExp(re.source, 'g'))) {
+      if (what.startsWith('JSON Web Token') && f === PUBLIC_KEY_FILE && jwtRole(m[0]) === 'anon') continue;
+      fail(`${f}:${lineOf(body, m.index)}`, `possible ${what}`);
+      break;
+    }
   }
 }
 
