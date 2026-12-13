@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
   Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -146,6 +146,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
   { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
   { to: '/admin/trades', label: 'Journal', icon: CandlestickChart },
+  { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
   { to: '/admin/community', label: 'Community', icon: MessagesSquare },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
   { to: '/admin/plans', label: 'Plans', icon: CalendarClock },

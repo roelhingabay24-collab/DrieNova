@@ -124,9 +124,15 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(recipient).toHaveURL(/\/dashboard$/);
     expect({ changes, signIns }).toEqual({ changes: 1, signIns: 1 });
     await recipient.goto('/account');
-    await expect(recipient.getByRole('listitem').filter({ hasText: 'Signed in as' })).toContainText(username);
-    await expect(recipient.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/reset-password');
+    await expect(recipient.getByRole('listitem').filter({ hasText: 'Username' })).toContainText(username);
+    await recipient.getByRole('button', { name: 'Change password' }).click();
+    await expect(recipient.getByRole('dialog', { name: 'Change password' }).getByLabel(/^Current password/)).toBeVisible();
+    // Username accounts have no inbox, so no emailed reset link is offered.
+    await expect(recipient.getByRole('link', { name: 'Email me a reset link' })).toHaveCount(0);
     expect(await recipient.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    await recipient.screenshot({ path: shot('member-account-password'), scale: 'css' });
+    await recipient.getByRole('button', { name: 'Cancel' }).click();
+    await expect(recipient.getByRole('dialog', { name: 'Change password' })).toHaveCount(0);
     await recipient.screenshot({ path: shot('member-account'), scale: 'css' });
     expect(errors).toEqual([]);
   } finally {

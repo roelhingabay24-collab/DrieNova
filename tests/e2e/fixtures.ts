@@ -92,6 +92,16 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       ],
       orders: [{ id: 'o1', status: 'paid', subtotal_minor: 149900, discount_minor: 14990, total_minor: 134910, currency: 'PHP', created_at: iso(-12), paid_at: iso(-12), order_items: [{ title_snapshot: 'Price Action 101', product_kind: 'course' }] }],
       reports: [],
+      // SYNTHETIC chart library rows; can_view_chart mirrors the database rule (membership or staff).
+      chart_library: [
+        { id: 'chart-1', title: 'Liquidity sweep and reclaim', symbol: 'EUR/USD', timeframe: '1H', setup: 'reversal',
+          note: 'Price swept the session low, then closed back above it. The entry waits for the reclaim; the stop sits under the sweep.',
+          image_path: 'library/fixture-1.webp', lesson_id: 'l1', trade_id: 't1', published_at: iso(-1), created_at: iso(-1),
+          can_view_chart: Boolean(s.member || s.admin), lessons: { id: 'l1', title: 'Reading liquidity', chapters: { courses: { slug: courses[0]!.slug } } } },
+        { id: 'chart-2', title: 'Breakout and retest of the range high', symbol: 'BTCUSDT', timeframe: '4H', setup: 'breakout', note: '',
+          image_path: 'library/fixture-2.jpg', lesson_id: null, trade_id: null, published_at: iso(-3), created_at: iso(-3),
+          can_view_chart: Boolean(s.member || s.admin), lessons: null },
+      ],
       'rpc/my_course_access': { has_access: false, via_entitlement: false },
       'rpc/request_invitation': null,
       'rpc/check_invitation': false,

@@ -10,6 +10,30 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-14: Chart library (phase 1) and Account password dialog
+
+- New migration `20261214002200_chart_library.sql`: the `chart_library` table, the private `chart-library` bucket (2 MB, PNG/JPEG/WebP), `can_view_chart`, and the `authorize_media('library_chart')` branch (ADR 0010). It is applied in PGlite only. **Not yet on hosted Supabase; `get-signed-media` must be redeployed** for the new kind.
+- DB tests (8, PGlite, real migrations) check both sides of each rule:
+  - members list and sign published charts;
+  - accounts without a membership see them listed but cannot sign;
+  - an ended membership locks the image;
+  - drafts and scheduled charts are hidden from members;
+  - anonymous and suspended accounts are refused;
+  - only `aal2` admins can write;
+  - bad symbols, timeframes and paths are rejected;
+  - every app timeframe and setup is accepted;
+  - writes are audited.
+- Playwright (desktop and mobile, fixtures):
+  - the Journal tab and filters;
+  - no media requests while listing;
+  - the viewer with its note and lesson and journal links;
+  - download with a readable file name;
+  - the locked state with an upgrade link;
+  - admin upload: a 2400×1200 source came out at 2000×1000, the watermark corner differs from the flat background while the rest of the image is unchanged, and the symbol is normalised (` btc usdt ` saved as `BTCUSDT`).
+  - Screenshots inspected.
+- Account: password change moved into a dialog (current, new, confirm). The current password is checked by Supabase Auth sign-in before `updateUser`; a "Sign out other devices" row was added. A real password change against hosted Auth is unverified.
+- `npm run ci` passed: standards OK (207 files, 22 migrations), typecheck, 227 Vitest tests, contrast and build. Full Playwright: 141 passed, 1 skipped on purpose. `deno check` of both edge functions passed.
+
 ## 2026-12-13: Production journal 400, CSP font block, UI consistency
 
 - After the Cloudflare build variables were set, the live site served the current bundle. Home and the journal then failed in production with HTTP 400. A read-only request with the public key returned `42703 column trade_updates.chart_path does not exist`. The web build reads that column, but hosted Postgres lacks migration `20261208002100_trade_update_charts`. Tables from `…1700` and `…1800` and the `verify_signin_setup` function from `…2000` respond, so only `…2100` is missing. The fix is to apply that migration; no code change is needed. Applying it in production is pending owner approval.

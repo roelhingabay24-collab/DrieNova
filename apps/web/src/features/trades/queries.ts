@@ -53,6 +53,6 @@ export function useRecentTrades(limit = 3) {
   });
 }
 
-export async function openSignedMedia(kind: 'lesson' | 'trade_chart' | 'trade_update_chart' | 'video', id: string) {
+export async function openSignedMedia(kind: 'lesson' | 'trade_chart' | 'trade_update_chart' | 'video' | 'library_chart', id: string) {
   return callFunction<{ url: string; mediaType: string; expiresIn: number }>('get-signed-media', { kind, id });
 }

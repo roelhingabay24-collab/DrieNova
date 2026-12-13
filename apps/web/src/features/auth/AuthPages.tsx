@@ -1,12 +1,13 @@
 import { safeRedirectPath, validateDisplayName, validateEmail, validatePassword } from '@drienova/shared';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button } from '@/components/ui/button';
 import { Checkbox, TextField } from '@/components/ui/field';
 import { LoadingBlock, Notice } from '@/components/ui/misc';
+import { PasswordField } from '@/components/ui/password-field';
 import { signInEmail, validateUsername } from '@/lib/account-login';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { callFunction, db, isConfigured } from '@/lib/supabase';
@@ -68,25 +69,6 @@ function focusFirstInvalid(form: Element) {
   requestAnimationFrame(() => {
     form.querySelector<HTMLElement>('[aria-invalid="true"], input:invalid, textarea:invalid, select:invalid')?.focus();
   });
-}
-
-function PasswordField({ label, value, onChange, error, autoComplete, hint, enterKeyHint = 'done' }: {
-  label: string; value: string; onChange: (v: string) => void; error?: string | null;
-  autoComplete: 'current-password' | 'new-password'; hint?: string; enterKeyHint?: 'done' | 'next' | 'go';
-}) {
-  const [show, setShow] = useState(false);
-  return (
-    <TextField label={label} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)}
-      error={error} autoComplete={autoComplete} hint={hint} required
-      // Stable name lets password managers save and fill; trailing slot keeps toggle vertically centered.
-      name={autoComplete} enterKeyHint={enterKeyHint}
-      trailing={
-        <button type="button" onClick={() => setShow((s) => !s)} aria-label={`${show ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink pointer-coarse:size-10">
-          {show ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
-        </button>
-      } />
-  );
 }
 
 type FirstSignIn = { login_email: string; current_password: string };

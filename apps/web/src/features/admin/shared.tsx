@@ -31,9 +31,9 @@ export function Table({ caption, head, children }: { caption: string; head: stri
   );
 }
 
-export function EditorDialog({ title, description, onDismiss, children, busy = false, dirty = false, wide = false, footer }: {
+export function EditorDialog({ title, description, onDismiss, children, busy = false, dirty = false, wide = false, narrow = false, footer }: {
   title: string; description?: ReactNode; onDismiss: () => void; children: ReactNode;
-  busy?: boolean; dirty?: boolean; wide?: boolean; footer?: ReactNode;
+  busy?: boolean; dirty?: boolean; wide?: boolean; /** For short forms such as a password change. */ narrow?: boolean; footer?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -64,7 +64,7 @@ export function EditorDialog({ title, description, onDismiss, children, busy = f
   return (
     <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); void dismiss(); }}
-      className={`motion-pop m-auto max-h-none w-[calc(100%-1rem)] ${wide ? 'max-w-[64rem]' : 'max-w-[42rem]'} overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/55 sm:w-[calc(100%-2rem)]`}>
+      className={`motion-pop m-auto max-h-none w-[calc(100%-1rem)] ${wide ? 'max-w-[64rem]' : narrow ? 'max-w-[28rem]' : 'max-w-[42rem]'} overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/55 sm:w-[calc(100%-2rem)]`}>
       <div className="flex max-h-[calc(100dvh-1rem-2px)] flex-col sm:max-h-[calc(100dvh-2rem-2px)]">
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-4 py-2 sm:px-6">
           <h2 id={titleId} className="text-lg font-semibold tracking-tight wrap-anywhere sm:text-xl">{title}</h2>

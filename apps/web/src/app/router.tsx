@@ -45,6 +45,7 @@ const AdminAuditPage = lazy(() => ops().then((m) => ({ default: m.AdminAuditPage
 const AdminSettingsPage = lazy(() => ops().then((m) => ({ default: m.AdminSettingsPage })));
 const payments = () => import('@/features/admin/AdminPayments');
 const AdminPaymentsPage = lazy(() => payments().then((m) => ({ default: m.AdminPaymentsPage })));
+const AdminChartsPage = lazy(() => import('@/features/admin/AdminCharts').then((m) => ({ default: m.AdminChartsPage })));
 const AdminVideosPage = lazy(() => import('@/features/admin/AdminVideos').then((m) => ({ default: m.AdminVideosPage })));
 const VideoLibraryPage = lazy(() => import('@/features/videos/VideoLibraryPage').then((m) => ({ default: m.VideoLibraryPage })));
 const VideoPlayerPage = lazy(() => import('@/features/videos/VideoPlayerPage').then((m) => ({ default: m.VideoPlayerPage })));
@@ -137,6 +138,7 @@ export const router = createBrowserRouter([
       { path: 'plans', element: s(<AdminPlansPage />) },
       { path: 'promotions', element: s(<AdminPromotionsPage />) },
       { path: 'videos', element: s(<AdminVideosPage />) },
+      { path: 'charts', element: s(<AdminChartsPage />) },
       { path: 'community', element: s(<AdminCommunityPage />) },
       { path: 'invitations', element: s(<AdminInvitationsPage />) },
       { path: 'members', element: s(<AdminMembersPage />) },

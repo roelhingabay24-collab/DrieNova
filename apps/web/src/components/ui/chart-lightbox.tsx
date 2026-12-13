@@ -1,5 +1,5 @@
 import { Moon, MoveHorizontal, RotateCcw, Sun, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LoadingBlock, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 
@@ -17,6 +17,10 @@ export interface ChartLightboxProps {
   afterLabel?: string;
   loading?: boolean;
   error?: string | null;
+  /** Extra header controls, such as a download button. */
+  actions?: ReactNode;
+  /** Content under the image, such as the mentor's note. */
+  footer?: ReactNode;
   onClose: () => void;
 }
 
@@ -35,6 +39,8 @@ export function ChartLightbox({
   afterLabel = 'After · Outcome',
   loading = false,
   error = null,
+  actions,
+  footer,
   onClose,
 }: ChartLightboxProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -195,6 +201,7 @@ export function ChartLightbox({
               <span className="hidden sm:inline">{lightBackdrop ? 'Dark canvas' : 'Light canvas'}</span>
             </button>
           )}
+          {actions}
           <button
             type="button"
             onClick={() => ref.current?.close()}
@@ -273,6 +280,7 @@ export function ChartLightbox({
             </span>
           </p>
         )}
+        {footer}
       </div>
     </dialog>
   );

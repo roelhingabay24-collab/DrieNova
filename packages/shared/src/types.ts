@@ -164,3 +164,42 @@ export function formatMinutes(seconds: number): string {
   const m = Math.max(1, Math.round(seconds / 60));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
+
+// ---------------------------------------------------------------- chart library
+export type ChartSetup = 'support_resistance' | 'breakout' | 'trend' | 'range' | 'reversal';
+
+export const CHART_SETUPS: { value: ChartSetup; label: string }[] = [
+  { value: 'support_resistance', label: 'Support & resistance' },
+  { value: 'breakout', label: 'Breakout' },
+  { value: 'trend', label: 'Trend' },
+  { value: 'range', label: 'Range' },
+  { value: 'reversal', label: 'Reversal' },
+];
+
+/** Must match the chart_library.timeframe check constraint. */
+export const CHART_TIMEFRAMES = ['1m', '5m', '15m', '30m', '1H', '4H', '1D', '1W', '1M'] as const;
+export type ChartTimeframe = (typeof CHART_TIMEFRAMES)[number];
+
+export interface LibraryChart {
+  id: string;
+  title: string;
+  symbol: string;
+  timeframe: ChartTimeframe;
+  setup: ChartSetup;
+  note: string;
+  image_path: string;
+  lesson_id: string | null;
+  trade_id: string | null;
+  published_at: string | null;
+  created_at: string;
+  can_view_chart?: boolean;
+  lessons?: { id: string; title: string; chapters: { courses: { slug: string } | null } | null } | null;
+}
+
+/** Normalises a typed symbol to the stored form (upper case, no spaces), e.g. "eur/usd " -> "EUR/USD". */
+export function normalizeChartSymbol(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, '');
+}
+
+/** Same rule as the chart_library.symbol check constraint. */
+export const CHART_SYMBOL_RE = /^[A-Z0-9][A-Z0-9./:_-]{0,19}$/;

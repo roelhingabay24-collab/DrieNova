@@ -21,6 +21,8 @@ import {
 import { openSignedMedia, useTradeFeed } from './queries';
 import { TradeRow, useMediaQuery, type TradeWithUpdates } from './TradeList';
 import { TradeTicket } from './TradeTicket';
+import { JournalTabs } from './JournalTabs';
+import { ChartLibraryView } from '@/features/charts/ChartLibraryView';
 
 function ChartDialog({ trade, onClose }: { trade: TradeWithUpdates; onClose: () => void }) {
   const qc = useQueryClient();
@@ -163,7 +165,13 @@ const STATUS_CHIPS: { value: '' | 'open' | 'closed'; label: string }[] = [
   { value: 'closed', label: 'Closed' },
 ];
 
+/** Journal route: trade entries by default, the chart library with ?view=charts. */
 export function TradeFeedPage() {
+  const [params] = useSearchParams();
+  return params.get('view') === 'charts' ? <ChartLibraryView /> : <TradeJournal />;
+}
+
+function TradeJournal() {
   const { userId } = useAuth();
   const toast = useToast();
   const membership = useMemberships();
@@ -304,6 +312,7 @@ export function TradeFeedPage() {
         The mentor’s own trades and market observations, for learning. Each entry stays for 30 days; outcomes and corrections are
         added under the original, which is never edited. Not a recommendation to buy or sell.
       </PageHeader>
+      <JournalTabs current="trades" />
       {(active || allTrades.length > 0 || filtered) && (
         <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
           <form key={`${instrument}/${since}/${outcome}`} className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
