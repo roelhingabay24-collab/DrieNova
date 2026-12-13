@@ -151,7 +151,9 @@ it('runs native CLI exits 0/1/2 and refuses function redirects', async () => {
     expect(redirectTargetHits).toBe(0);
     expect((await cli([])).code).toBe(2);
   } finally { await new Promise((resolve) => server.close(resolve)); }
-});
+  // Starts five Node processes in sequence. Under the full parallel suite (PGlite on every core)
+  // that exceeded the 5 s default, so it gets the same 60 s budget as the db project.
+}, 60_000);
 
 it('releases unused native asset and login GET streams after checking their headers', async () => {
   const closed = new Set();
