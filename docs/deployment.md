@@ -113,16 +113,11 @@ This runs inside the database, so it needs no edge function, secret or edge-func
 ## 8. Cloudflare Workers
 
 1. In [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the `drienova` Worker. Its Git build runs from the repository root, with `npm run build` as the build command and `npx wrangler deploy` as the deploy command. `wrangler.jsonc` points to `apps/web/dist` and enables SPA routes such as `/login`.
-2. In **Settings → Build → Build variables and secrets**, set `NODE_VERSION` to `24` and add both variables below. Vite embeds them into the browser bundle at build time. Use the same names in Preview settings if preview builds are enabled.
+2. **No Supabase build variables are needed.** `apps/web/vite.config.ts` holds the production project's public URL and `anon` key and uses them when a build has neither `VITE_SUPABASE_URL` nor `VITE_SUPABASE_ANON_KEY` (owner decision 2026-12-13). Both values reach every browser anyway; access is enforced by RLS. To build for another project, set **both** under **Settings → Build → Build variables and secrets**; setting only one stops the build. Runtime **Variables and Secrets** are not visible to the build. Set `NODE_VERSION` to `24` there if the image default changes. Leave `VITE_DESIGN_LAB` unset in production.
 
-   | Build variable | Value |
-   |---|---|
-   | `VITE_SUPABASE_URL` | `https://ttjnhjytdtgvjigudwom.supabase.co` |
-   | `VITE_SUPABASE_ANON_KEY` | The public `anon` key from the same Supabase project's **Settings → API Keys** |
-
-   Only the public key belongs in the browser bundle. Keep the `service_role` key and Supabase secret keys in server-side environments. Leave `VITE_DESIGN_LAB` unset in production.
+   Only the public `anon` key may be committed, and only in that file: `check:standards` decodes every JWT in the repository and fails on any other role or location. Keep the `service_role` key and Supabase secret keys in Edge Function secrets. **Rotating the anon key** means updating `PUBLIC_SUPABASE` in `vite.config.ts` and redeploying.
 3. Confirm the Supabase URL matches the host allowed in `apps/web/public/_headers`. If the project changes, update the CSP before deploying.
-4. In **Deployments → View Build History**, retry the latest production build so it picks up the saved variables. If `/login` shows **Backend not connected**, check both names and values in **Settings → Build** and confirm the new build deployed successfully. See the [Cloudflare build configuration guide](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets).
+4. In **Deployments → View Build History**, confirm the latest production build succeeded, or retry it. If `/login` shows **Backend not connected**, check that no partial or empty `VITE_SUPABASE_*` build variable is set and that the new build deployed. See the [Cloudflare build configuration guide](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets).
 5. After the deploy:
    - Open `/login`, confirm **Sign in** is enabled, and check the browser console for CSP violations.
    - Sign up, sign in, open a preview lesson, and make a test checkout.

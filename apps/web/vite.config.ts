@@ -1,17 +1,31 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
 // Env files (.env, .env.local, .env.[mode]) are read from the repository root.
 const envDir = fileURLToPath(new URL('../..', import.meta.url));
 
-export default defineConfig(({ command }) => {
-  if (command === 'build' && process.env.WORKERS_CI === '1') {
-    const missing = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY']
-      .filter((name) => !process.env[name]?.trim());
-    if (missing.length) {
-      throw new Error(`Missing Cloudflare build variables: ${missing.join(', ')}. Set them in Settings > Build > Build variables and secrets, then retry the build.`);
+// Public connection to the production Supabase project (owner decision 2026-12-13). Both values are
+// sent to every browser anyway; the anon role can do only what RLS and grants allow. Builds without
+// their own values (Cloudflare Workers Builds) use these, so no dashboard build variables are needed.
+// Never put a service-role or sb_secret_ key here: check-standards allows only an anon-role JWT, only in this file.
+const PUBLIC_SUPABASE = {
+  url: 'https://ttjnhjytdtgvjigudwom.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR0am5oanl0ZHRndmppZ3Vkd29tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0ODUyMDIsImV4cCI6MjExMjA2MTIwMn0.tM6lkWWa6dVmdqa3apEJ1xzX9VjNRgdPrh3_bGhxwPg',
+};
+
+export default defineConfig(({ command, mode }) => {
+  if (command === 'build') {
+    const env = loadEnv(mode, envDir, 'VITE_SUPABASE_');
+    const url = env.VITE_SUPABASE_URL?.trim();
+    const anonKey = env.VITE_SUPABASE_ANON_KEY?.trim();
+    if (Boolean(url) !== Boolean(anonKey)) {
+      throw new Error('Set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or neither to build for the production project.');
+    }
+    if (!url) {
+      process.env.VITE_SUPABASE_URL = PUBLIC_SUPABASE.url;
+      process.env.VITE_SUPABASE_ANON_KEY = PUBLIC_SUPABASE.anonKey;
     }
   }
 
