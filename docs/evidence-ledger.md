@@ -22,7 +22,7 @@ This ledger records what was actually run, what it showed, and what has not been
   - Checkout copies only the destination number and the reference code. Its step labels are shorter and fit on one line on mobile. The redundant read-only "Amount paid" field was removed; the server still uses the order total.
   - The Risk Calculator page, route, navigation and tests were removed at the owner's request.
 - Desktop (1366 × 900) and mobile (390 × 844) screenshots of Account, Video Library and Checkout were inspected. `npm run ci` passed: standards, typecheck, 211 Vitest tests, 156 contrast pairs and the build. This ran before the calculator removal and the font test. All 10 `staff-workflows` Playwright cases passed.
-- Not verified: production after the migration is applied, and the `get-signed-media` redeploy (still `404`).
+- Later the same day the owner ran `supabase/bundle.sql`, which contains only `20261208002100`, in the SQL Editor. A read-only request with the public key then returned `42501 permission denied` instead of `42703`, so `trade_updates.chart_path` now exists and anonymous reads stay refused. A signed-in journal read and the `get-signed-media` redeploy (still `404`) remain unverified.
 
 ## 2026-12-13: Scratch output untracked; Cloudflare build and temporary-password sign-in
 
