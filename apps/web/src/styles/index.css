@@ -265,6 +265,11 @@
   @media (width >= 40rem) { width: min(64rem, 100% - 3rem); }
 }
 .app-page > :where(.page-bar, .page-sub) + :where(:not(.page-sub, .page-bleed)) { margin-top: 1.5rem; }
+/* The toolbar and its description span the panel, but their text starts on the column's left edge. */
+.app-page > :is(.page-bar, .page-sub) {
+  padding-inline: max(1rem, (100% - 64rem) / 2);
+  @media (width >= 40rem) { padding-inline: max(1.5rem, (100% - 64rem) / 2); }
+}
 
 /* Theme switch: the new theme spreads from the toggle (see ThemeToggle). */
 ::view-transition-old(root),

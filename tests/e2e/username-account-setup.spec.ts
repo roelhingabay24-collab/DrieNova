@@ -124,7 +124,7 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(recipient).toHaveURL(/\/dashboard$/);
     expect({ changes, signIns }).toEqual({ changes: 1, signIns: 1 });
     await recipient.goto('/account');
-    await expect(recipient.getByText(`Signed in as ${username}`, { exact: true })).toBeVisible();
+    await expect(recipient.getByRole('listitem').filter({ hasText: 'Signed in as' })).toContainText(username);
     await expect(recipient.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/reset-password');
     expect(await recipient.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     await recipient.screenshot({ path: shot('member-account'), scale: 'css' });

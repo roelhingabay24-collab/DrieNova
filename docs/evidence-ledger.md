@@ -10,6 +10,20 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-13: Production journal 400, CSP font block, UI consistency
+
+- After the Cloudflare build variables were set, the live site served the current bundle. Home and the journal then failed in production with HTTP 400. A read-only request with the public key returned `42703 column trade_updates.chart_path does not exist`. The web build reads that column, but hosted Postgres lacks migration `20261208002100_trade_update_charts`. Tables from `…1700` and `…1800` and the `verify_signin_setup` function from `…2000` respond, so only `…2100` is missing. The fix is to apply that migration; no code change is needed. Applying it in production is pending owner approval.
+- The live CSS inlined one small woff2 subset as a `data:` URI, which `font-src 'self'` blocks. The Vite build now never inlines fonts. The rebuilt CSS has 0 `data:font` URLs and 16 font files. A unit test covers it. The CSP is unchanged.
+- The PostgREST schema listing returns 401 to the public key. Anonymous reads of `trade_updates` and `notification_preferences` are refused (42501).
+- UI changes:
+  - App page titles and descriptions now align with the content column.
+  - The Video Library categories are one dropdown.
+  - The Account page uses settings rows.
+  - Checkout copies only the destination number and the reference code. Its step labels are shorter and fit on one line on mobile. The redundant read-only "Amount paid" field was removed; the server still uses the order total.
+  - The Risk Calculator page, route, navigation and tests were removed at the owner's request.
+- Desktop (1366 × 900) and mobile (390 × 844) screenshots of Account, Video Library and Checkout were inspected. `npm run ci` passed: standards, typecheck, 211 Vitest tests, 156 contrast pairs and the build. This ran before the calculator removal and the font test. All 10 `staff-workflows` Playwright cases passed.
+- Not verified: production after the migration is applied, and the `get-signed-media` redeploy (still `404`).
+
 ## 2026-12-13: Scratch output untracked; Cloudflare build and temporary-password sign-in
 
 - `output/` is now gitignored and its 285 files tracked on `main` are removed from git; local copies stay on disk. With it out of scope, `npm run ci` passed locally: standards OK (199 files, 21 migrations), typecheck, 211 Vitest tests, 156 contrast pairs and the build.

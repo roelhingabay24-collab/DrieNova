@@ -69,14 +69,18 @@ export function MemberNotifications() {
   });
   const ends = membership.data?.summary.state === 'ending_soon' ? membership.data.summary.activeUntil : null;
   return (
-    <Card className="p-5 lg:col-span-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Notifications</h2>
-        <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Open notifications'}</Button>
+    <section aria-labelledby="notifications">
+      <h2 id="notifications" className="mb-3 text-sm font-semibold">Notifications</h2>
+      <Card>
+      <div className="grid gap-x-6 gap-y-1.5 px-4 py-3.5 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center">
+        <span className="font-medium text-ink">Updates</span>
+        <span className="text-muted">Payment decisions, membership expiry and community replies.</span>
+        <button type="button" aria-expanded={open} aria-controls="notification-settings" onClick={() => setOpen(!open)}
+          className="w-fit cursor-pointer text-sm font-medium text-accent-text underline-offset-4 hover:underline sm:justify-self-end">{open ? 'Hide' : 'Manage'}</button>
       </div>
-      {!open ? <p className="mt-1 text-sm text-muted">Choose which updates appear here.</p> :
+      {open && <div id="notification-settings" className="border-t border-line px-4 py-4">{
         preferences.isPending ? <LoadingBlock /> : preferences.isError ? <ErrorNotice error={preferences.error} onRetry={() => void preferences.refetch()} /> :
-          <div className="mt-4 space-y-4">
+          <div className="space-y-4">
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (draft && !save.isPending) save.mutate(); }}>
               <fieldset className="grid gap-2" disabled={save.isPending}>
                 <legend className="mb-2 text-sm font-semibold">Show these updates in my account</legend>
@@ -103,6 +107,8 @@ export function MemberNotifications() {
                 </ul>}
             </section>}
           </div>}
-    </Card>
+      </div>}
+      </Card>
+    </section>
   );
 }

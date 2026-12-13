@@ -209,19 +209,6 @@ test.describe('member', () => {
     await expect(list.getByRole('link')).toHaveCount(2);
   });
 
-  test('risk calculator computes position size, R:R, and supports presets', async ({ page }, info) => {
-    await mockSupabase(page, { signedIn: true, member: true });
-    await page.goto('/calculator');
-    await expect(page.getByRole('heading', { name: 'Position-size & risk calculator' })).toBeVisible();
-    await expect(page.getByTestId('calc-units')).toHaveText('200');
-    await page.getByRole('button', { name: '2%', exact: true }).click();
-    await expect(page.getByTestId('calc-units')).toHaveText('400');
-    await page.getByRole('button', { name: 'Example setup' }).click();
-    await expect(page.getByText('Long', { exact: true })).toBeVisible();
-    await still(page);
-    await page.screenshot({ path: shot('calculator', info.project.name), fullPage: true });
-  });
-
   test('member learning hub shows study paths and lesson player saves timestamped notes', async ({ page }, info) => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/learn');

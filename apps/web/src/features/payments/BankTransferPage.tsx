@@ -56,7 +56,7 @@ const STATUS: Record<Phase, { label: string; className: string }> = {
   closed: { label: 'Closed', className: 'bg-surface-2 text-muted' },
 };
 
-const STEPS = ['Choose method', 'Transfer / Scan', 'Submit proof', 'Verification'];
+const STEPS = ['Method', 'Transfer', 'Proof', 'Verification'];
 
 function Stepper({ current, complete }: { current: number; complete: boolean }) {
   return (
@@ -71,8 +71,8 @@ function Stepper({ current, complete }: { current: number; complete: boolean }) 
               active ? 'border-accent bg-accent text-white' : done ? 'border-accent text-accent-text' : 'border-line text-muted')}>
               {n}<span className="sr-only">{done ? ' (done)' : active ? ' (current)' : ''}</span>
             </span>
-            <span className={cn(active ? 'font-semibold text-ink' : 'text-muted')}>{s}</span>
-            {n < STEPS.length && <span aria-hidden className="mx-1 hidden h-px w-8 bg-line sm:block" />}
+            <span className={cn(active ? 'font-semibold text-ink' : 'text-muted max-sm:sr-only')}>{s}</span>
+            {n < STEPS.length && <span aria-hidden className="mx-0.5 h-px w-4 bg-line sm:mx-1 sm:w-8" />}
           </li>
         );
       })}
@@ -315,12 +315,10 @@ export function BankTransferPage() {
               <section aria-labelledby="step-proof">
                 <h2 id="step-proof" className="text-lg font-semibold">3. Submit proof of payment</h2>
                 <form onSubmit={onSubmit} noValidate className="mt-3 space-y-4 rounded-xl border border-line bg-surface p-4 sm:p-5">
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <TextField label="Reference number" name="reference" value={reference} onChange={(e) => setReference(e.target.value)} required
-                      autoComplete="off" spellCheck={false} maxLength={64} error={errors.reference} placeholder="From your receipt" />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField label="Transaction reference" name="reference" value={reference} onChange={(e) => setReference(e.target.value)} required
+                      autoComplete="off" spellCheck={false} maxLength={64} error={errors.reference} placeholder="From your bank or e-wallet receipt" />
                     <TextField label="Date paid" type="date" name="paid_on" value={paidOn} max={todayInManila()} onChange={(e) => setPaidOn(e.target.value)} required error={errors.paidOn} />
-                    <TextField label="Amount paid" name="amount" value={formatMinor(order.total_minor)} readOnly required
-                      hint="Must match exactly." className="[&_input]:bg-surface-2/60 [&_input]:font-mono" />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">

@@ -235,7 +235,7 @@ test('members see rejected proofs, change password without re-entering email, an
   await shot(page, 'dashboard', info.project.name);
   await page.goto('/account');
   await expect(page.getByText('DN-B5300000')).toBeVisible();
-  await page.getByRole('button', { name: 'Open notifications' }).click();
+  await page.getByRole('button', { name: 'Manage', exact: true }).click();
   await page.getByLabel('Payment decisions').check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByRole('link', { name: 'Payment needs new proof' })).toHaveAttribute('href', `/checkout/${orderId}`);
@@ -285,7 +285,9 @@ test('members can retry a knowledge check and keep journal or video filters in t
   await page.goto('/videos?filter=saved&q=risk');
   const search = page.getByRole('searchbox', { name: 'Search videos' });
   await expect(search).toHaveValue('risk');
-  await page.getByRole('button', { name: 'All videos' }).click();
+  const show = page.getByRole('combobox', { name: 'Show videos' });
+  await expect(show).toHaveValue('saved');
+  await show.selectOption('all');
   await expect(search).toHaveValue('risk');
   await expect(page).toHaveURL(/\/videos\?q=risk$/);
   await page.getByRole('button', { name: 'Clear search' }).click();

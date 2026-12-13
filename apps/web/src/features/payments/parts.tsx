@@ -61,11 +61,13 @@ export function TransferDetails({ account, amountMinor, code, qrSrc, logoSrc }: 
   qrSrc?: string | null; logoSrc?: string | null;
 }) {
   const qr = qrSrc !== undefined ? qrSrc : qrUrl(account.qr_path);
-  const rows: { label: string; value: string; display?: string; strong?: boolean; mono?: boolean }[] = [
+  // Copy only what members paste into their bank or e-wallet app: the destination number and the reference.
+  // The name is shown to confirm the recipient, and the amount is short enough to type.
+  const rows: { label: string; value: string; display?: string; strong?: boolean; mono?: boolean; copy?: boolean }[] = [
     { label: 'Account name', value: account.account_name },
-    { label: account.kind === 'bank' ? 'Account number' : 'Mobile number', value: account.account_number, mono: true },
+    { label: account.kind === 'bank' ? 'Account number' : 'Mobile number', value: account.account_number, mono: true, copy: true },
     { label: 'Amount to pay', value: (amountMinor / 100).toFixed(2), display: formatMinor(amountMinor), strong: true, mono: true },
-    { label: 'Reference code', value: code, mono: true },
+    { label: 'Reference code', value: code, mono: true, copy: true },
   ];
   return (
     <div className="@container rounded-xl border border-line bg-surface-2/40 p-3 @[30rem]:p-4">
@@ -80,12 +82,12 @@ export function TransferDetails({ account, amountMinor, code, qrSrc, logoSrc }: 
         )}
         <dl className="@container min-w-0 divide-y divide-line self-center rounded-lg border border-line bg-surface">
           {rows.map((r) => (
-            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 @[28rem]:flex">
+            <div key={r.label} className="grid min-h-13 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 @[28rem]:flex pointer-coarse:min-h-15">
               <dt className="col-start-1 text-xs text-muted @[28rem]:w-32 @[28rem]:shrink-0 @[28rem]:text-sm">{r.label}</dt>
               <dd className={cn('col-start-1 row-start-2 min-w-0 break-words @[28rem]:flex-1', r.mono && 'font-mono tabular', r.strong ? 'text-lg font-semibold text-accent-text' : 'font-medium text-ink')}>
                 {r.display ?? r.value}
               </dd>
-              <div className="col-start-2 row-span-2 row-start-1 shrink-0"><CopyButton value={r.value} label={r.label.toLowerCase()} /></div>
+              {r.copy && <div className="col-start-2 row-span-2 row-start-1 shrink-0"><CopyButton value={r.value} label={r.label.toLowerCase()} /></div>}
             </div>
           ))}
         </dl>

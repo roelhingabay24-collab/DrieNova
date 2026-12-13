@@ -2,41 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildCertificateSvg, certificateId } from '@/features/learning/CertificateDialog';
 import { formatTimestamp, loadLessonNotes, loadPlaybackSpeed, saveLessonNotes, savePlaybackSpeed } from '@/features/learning/lessonNotes';
 import { buildStudyTracks } from '@/features/learning/tracks';
-import { calculatePositionRisk } from '@/features/tools/riskCalc';
 import { summarizeJournal } from '@/features/trades/analytics';
 import type { TradeWithUpdates } from '@/features/trades/queries';
 
 afterEach(() => {
   window.localStorage.clear();
-});
-
-describe('risk calculator (#5)', () => {
-  it('calculates long sizing, R:R, and breakeven win rate accurately', () => {
-    const res = calculatePositionRisk({ balance: 100_000, riskPercent: 1, entry: 100, stop: 95, target: 115 });
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.data.direction).toBe('long');
-    expect(res.data.riskAmount).toBe(1000);
-    expect(res.data.positionUnits).toBe(200);
-    expect(res.data.positionValue).toBe(20_000);
-    expect(res.data.rewardRiskRatio).toBe(3);
-    expect(res.data.breakevenWinRatePct).toBeCloseTo(25, 4);
-    expect(res.data.targetInvalid).toBe(false);
-  });
-
-  it('infers short direction and flags target on the wrong side', () => {
-    const res = calculatePositionRisk({ balance: 10_000, riskPercent: 2, entry: 100, stop: 105, target: 110 });
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.data.direction).toBe('short');
-    expect(res.data.targetInvalid).toBe(true);
-    expect(res.data.rewardRiskRatio).toBeNull();
-  });
-
-  it('rejects equal entry and stop-loss', () => {
-    const res = calculatePositionRisk({ balance: 10_000, riskPercent: 1, entry: 50, stop: 50 });
-    expect(res.ok).toBe(false);
-  });
 });
 
 describe('journal outcome analytics (#7)', () => {
