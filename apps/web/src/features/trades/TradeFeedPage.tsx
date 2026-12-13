@@ -1,7 +1,7 @@
 import type { TradeOutcome } from '@drienova/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { ChartLightbox } from '@/components/ui/chart-lightbox';
@@ -218,8 +218,11 @@ export function TradeFeedPage() {
   const active = membership.data && ['active', 'ending_soon'].includes(membership.data.summary.state);
   const selected = trades.find((t) => t.id === params.get('post')) ?? trades[0];
 
+  // One stable listener reads the latest list and selection, so no keypress is lost while React
+  // re-registers it (for example just after the chart dialog closes). Open dialogs still block it.
+  const stepState = useRef({ trades, selected, params, setParams });
+  useLayoutEffect(() => { stepState.current = { trades, selected, params, setParams }; });
   useEffect(() => {
-    if (trades.length < 2 || chartFor) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector('dialog[open]')) return;
@@ -227,6 +230,8 @@ export function TradeFeedPage() {
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="combobox"]')) return;
       const step = e.key === 'j' || e.key === 'ArrowDown' ? 1 : e.key === 'k' || e.key === 'ArrowUp' ? -1 : 0;
       if (!step) return;
+      const { trades, selected, params, setParams } = stepState.current;
+      if (trades.length < 2) return;
       const current = selected ? trades.findIndex((t) => t.id === selected.id) : 0;
       const nextIndex = Math.max(0, Math.min(trades.length - 1, current + step));
       const nextTrade = trades[nextIndex];
@@ -239,7 +244,7 @@ export function TradeFeedPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [trades, selected, chartFor, params, setParams]);
+  }, []);
 
   function setStatus(nextStatus: '' | 'open' | 'closed') {
     const next = new URLSearchParams(params);

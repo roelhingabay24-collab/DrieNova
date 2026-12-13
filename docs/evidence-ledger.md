@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-13: Scratch output untracked; Cloudflare build and temporary-password sign-in
+
+- `output/` is now gitignored and its 285 files tracked on `main` are removed from git; local copies stay on disk. With it out of scope, `npm run ci` passed locally: standards OK (199 files, 21 migrations), typecheck, 211 Vitest tests, 156 contrast pairs and the build.
+- Cloudflare build #50d80475 failed at **Building**, with **Build variables: None** in the dashboard. A clean clone built with `WORKERS_CI=1` and empty Supabase values reproduced the intended stop: `Missing Cloudflare build variables: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY`. Code cannot fix this: the two public values must be set in Cloudflare > drienova > Settings > Build > Build variables, then the build retried. Until then the live site keeps serving an older bundle.
+- That older bundle labels the field "Email" and does not send temporary passwords to `activate-account`, so a temporary password is rejected by Auth (`/auth/v1/token` 400, "That email and password do not match an account"). The current code on `main` accepts a temporary password on **Sign in**.
+- A synthetic `check_only` request to hosted `activate-account` returned `400` with `Access-Control-Allow-Origin` for `https://drienova.drienova.workers.dev`. The same request from `http://localhost:5173` returned no CORS header, so a local app pointed at production reports "Temporary password setup is unavailable". No real account or credential was used.
+- Later full runs on the same machine took 213–275 s instead of 68 s and timed out up to five tests across unrelated suites (PGlite tests at 60 s, the spawned smoke CLI at 5 s). With `npx vitest run --maxWorkers=4` all 211 tests passed in 162 s. The default 21-file parallelism is sensitive to host load; no test change was made.
+- Not verified: the Cloudflare build after the variables are set, and a real invitation sign-in on the live site.
+
 ## 2026-12-11: App review, release checks and localhost activation
 
 - Four sequential agents covered architecture, implementation, review and optimization. See `output/drienova-production-readiness/plan.md`, `review.md` and `optimization.md` for scope, retained risks and the measured smoke improvement.
