@@ -19,3 +19,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 supabase/bundle.sql
+
+# Scratch screenshots, reports and side projects; never committed
+output/
