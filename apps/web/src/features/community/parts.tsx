@@ -150,7 +150,7 @@ function ConfirmDeleteDialog({ onCancel, onConfirm, busy }: { onCancel: () => vo
   return (
     <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); if (!busy) onCancel(); }}
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
-      className="motion-pop m-auto w-[min(420px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/40 backdrop:bg-black/55">
+      className="motion-pop m-auto w-[min(420px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/40 backdrop:bg-black/55">
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <h3 id={titleId} className="text-base font-semibold">Delete comment</h3>
         <button type="button" aria-label="Close dialog" disabled={busy} onClick={onCancel}
@@ -182,7 +182,7 @@ function ReportCommentDialog({ onCancel, onSubmit, busy }: { onCancel: () => voi
   return (
     <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); if (!busy) onCancel(); }}
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
-      className="motion-pop m-auto w-[min(480px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/40 backdrop:bg-black/55">
+      className="motion-pop m-auto w-[min(480px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/40 backdrop:bg-black/55">
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <h3 id={titleId} className="text-base font-semibold">Report comment</h3>
         <button type="button" aria-label="Close dialog" disabled={busy} onClick={onCancel}

@@ -3,27 +3,20 @@ import { formatPrice } from '@drienova/shared';
 import { ArrowRight, BookOpen, Check, MessagesSquare, NotebookPen, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CandleChart, pathCandles, type Position } from '@/components/chart/CandleChart';
 import { ButtonLink } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { Container } from '@/layouts/Layouts';
 import { TradeTicket } from '@/features/trades/TradeTicket';
 import { CourseCard } from './CourseCard';
+import { HeroVideo } from './HeroVideo';
 import { MENTOR, PRINCIPLES } from './mentor';
 import { usePlans, useCourses } from './queries';
 
 const DAY = 86_400_000;
 
-// ILLUSTRATION ONLY. The chart, the journal entry and their prices are labelled as an example on the
-// page; they are not a recommendation, a result, or market data.
-const heroCandles = pathCandles(60, [
-  [0, 1.0856], [8, 1.0838], [14, 1.0864], [19, 1.0834], [22, 1.0812], [27, 1.0853], [32, 1.0843],
-  [38, 1.0876], [46, 1.0914], [52, 1.0903], [59, 1.0921],
-], { seed: 7, noise: 0.0006, forceLow: [22, 1.0801] });
-const heroPosition: Position = { side: 'long', from: 32, entry: 1.0842, target: 1.096, stop: 1.0798 };
-const rr = (heroPosition.target - heroPosition.entry) / (heroPosition.entry - heroPosition.stop);
-
+// ILLUSTRATION ONLY. The journal entry and its prices are labelled as an example on the page; they are
+// not a recommendation, a result, or market data.
 const exampleTrade: TradePost = {
   id: 'example', instrument: 'EUR/USD', direction: 'long', timeframe: '4H',
   entry_price: '1.0842', target_prices: ['1.0905', '1.0960'], stop_price: '1.0798',
@@ -62,36 +55,6 @@ const faqs = [
   { q: 'Can I get a refund?', a: 'Payments are not refundable for change of mind once access is given, but refunds or other remedies apply in cases such as duplicate payments or services not delivered. See the payment and refund policy.', link: { to: '/legal/payments', label: 'Payment and refund policy' } },
   { q: 'Do you recommend brokers?', a: 'No. You choose your own broker and should check that it is allowed to operate where you live. Any paid relationship with a platform is disclosed where it is mentioned.' },
 ];
-
-function HeroChart() {
-  return (
-    <figure className="motion-rise relative overflow-hidden rounded-xl border border-black/10 bg-chart-bg shadow-2xl shadow-[#0d1521]/25 dark:border-white/10 dark:shadow-black/40"
-      style={{ ['--i' as string]: 2 }}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.07] px-4 py-2.5 text-[13px] text-chart-muted">
-        <span className="font-semibold text-white">EUR/USD</span>
-        <span className="text-chart-text">4H</span>
-        <span className="rounded bg-chart-up/15 px-1.5 py-0.5 text-xs font-medium text-chart-up-text">Long · open</span>
-        <span className="ml-auto rounded border border-white/15 px-2 py-0.5 text-xs font-medium text-chart-text">Journal example</span>
-      </div>
-      <CandleChart candles={heroCandles} position={heroPosition}
-        notes={[{ at: 22, price: 1.0801, text: 'Sweep of the Asian low', place: 'below' }]}
-        label="Example journal entry on EUR/USD, 4-hour chart. Price sweeps below the range low, reclaims it, and is bought on the retest at 1.0842, with a target at 1.0960 and a stop at 1.0798, below the sweep." />
-      <figcaption className="grid grid-cols-2 gap-px border-t border-white/[0.07] bg-white/[0.07] font-mono text-[12px] sm:grid-cols-4">
-        {[
-          ['Entry', heroPosition.entry.toFixed(4), 'text-white'],
-          ['Target', heroPosition.target.toFixed(4), 'text-chart-up-text'],
-          ['Stop', heroPosition.stop.toFixed(4), 'text-chart-down-text'],
-          ['Reward : risk', `${rr.toFixed(1)} : 1`, 'text-white'],
-        ].map(([k, v, tone]) => (
-          <div key={k} className="bg-chart-bg px-4 py-2.5">
-            <span className="block font-sans text-[11px] text-chart-text">{k}</span>
-            <span className={`text-sm font-semibold ${tone}`}>{v}</span>
-          </div>
-        ))}
-      </figcaption>
-    </figure>
-  );
-}
 
 function SectionHead({ id, eyebrow, title, children }: { id: string; eyebrow?: string; title: string; children?: ReactNode }) {
   return (
@@ -183,47 +146,54 @@ export function LandingPage() {
   const list = courses.data?.slice(0, 3) ?? [];
   return (
     <>
-      <section className="relative overflow-hidden border-b border-line">
-        {/* A soft accent glow behind the hero chart; decorative only. */}
-        <div aria-hidden className="pointer-events-none absolute -top-40 right-[-10%] h-[36rem] w-[48rem] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--accent)_22%,transparent),transparent)] opacity-70 blur-2xl" />
-        <Container className="relative grid items-center gap-12 py-16 md:py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
-          <div>
-            <p className="motion-rise inline-flex items-center gap-2 rounded-full border border-line bg-surface/60 px-3 py-1 text-[13px] font-medium text-muted">
+      <section className="border-b border-line">
+        {/* Three grid items: on mobile they stack headline, video, then copy, so the video is on the first screen;
+            on desktop the headline and copy share the left column and the video spans the right. */}
+        <Container className="grid gap-x-14 gap-y-8 py-10 md:py-20 lg:grid-cols-2 lg:grid-rows-[auto_auto] lg:gap-y-6">
+          <div className="lg:col-start-1 lg:row-start-1 lg:self-end">
+            <p className="motion-rise flex items-center gap-2 text-[13px] font-medium text-muted">
               <span aria-hidden className="size-1.5 rounded-full bg-long" /> Private trading mentorship · By invitation
             </p>
-            <h1 className="font-display motion-rise mt-5 text-[2.6rem] font-semibold leading-[1.02] sm:text-[3.6rem]" style={{ ['--i' as string]: 1 }}>
+            <h1 className="font-display motion-rise mt-4 text-balance text-[2.4rem] font-semibold leading-[1.02] sm:text-[3.2rem] lg:text-[2.9rem] xl:text-[3.3rem]" style={{ ['--i' as string]: 1 }}>
               Learn the setup. Understand the why.
             </h1>
-            <p className="motion-rise mt-5 max-w-lg text-[17px] leading-relaxed text-muted" style={{ ['--i' as string]: 2 }}>
+          </div>
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+            <HeroVideo />
+          </div>
+          <div className="lg:col-start-1 lg:row-start-2 lg:self-start">
+            <p className="motion-rise max-w-lg text-pretty text-[17px] leading-relaxed text-muted" style={{ ['--i' as string]: 2 }}>
               A private mentorship community from the Philippines: video courses on price action and risk, the mentor’s own
               trading journal, and a small group of traders learning the same way.
             </p>
-            <div className="motion-rise mt-8 flex flex-wrap items-center gap-3" style={{ ['--i' as string]: 3 }}>
+            <div className="motion-rise mt-7 flex flex-wrap items-center gap-3" style={{ ['--i' as string]: 3 }}>
               <PrimaryCta />
               <ButtonLink to="/courses" size="lg" variant="secondary">Explore the courses</ButtonLink>
             </div>
-            <p className="mt-6 text-[13px] text-muted">Prices in pesos · Bank transfer or QR · Education, never signals</p>
+            <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted">
+              {['Prices in pesos', 'Bank transfer or QR', 'Education, never signals'].map((t) => (
+                <li key={t} className="flex items-center gap-1.5"><Check aria-hidden className="size-3.5 text-long" />{t}</li>
+              ))}
+            </ul>
           </div>
-          <HeroChart />
         </Container>
       </section>
 
       <section aria-labelledby="includes" className="py-20">
         <Container>
-          <SectionHead id="includes" eyebrow="What you get" title="Everything a serious learner needs, in one quiet place.">
-            Four parts that work together: learn the idea, see it applied, ask about it, and talk it through.
-          </SectionHead>
-          <ul className="mt-10 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">
-            {pillars.map(({ icon: Icon, title, body }, i) => (
-              <li key={title} className="motion-reveal flex gap-4 bg-bg p-6" style={{ ['--i' as string]: i }}>
-                <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-accent-text"><Icon className="size-4" /></span>
-                <div>
-                  <h3 className="font-semibold">{title}</h3>
-                  <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+            <SectionHead id="includes" eyebrow="What you get" title="Learn it, see it traded, then ask about it.">
+              Four parts that work together, all inside one membership.
+            </SectionHead>
+            <ul className="divide-y divide-line border-y border-line">
+              {pillars.map(({ icon: Icon, title, body }) => (
+                <li key={title} className="motion-reveal grid gap-1.5 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
+                  <h3 className="flex items-center gap-2.5 font-semibold"><Icon aria-hidden className="size-4 shrink-0 text-accent-text" />{title}</h3>
+                  <p className="text-[15px] leading-relaxed text-muted">{body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Container>
       </section>
 

@@ -13,8 +13,6 @@ test.describe('public', () => {
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn the setup');
     await expect(page.getByText(/By invitation/).first()).toBeVisible();
-    await expect(page.getByRole('img', { name: /Example journal entry on EUR\/USD/ })).toBeVisible();
-    await expect(page.getByText('Journal example', { exact: true })).toBeVisible();
     await expect(page.getByText('Example journal entry, for illustration. Not a recommendation.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'From request to first lesson' })).toBeVisible();
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
@@ -26,8 +24,36 @@ test.describe('public', () => {
     // The primary call to action goes to the invitation request page.
     await expect(page.getByRole('banner').getByRole('link', { name: 'Request invitation' })).toHaveAttribute('href', '/apply');
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
+    // The approved intro video is the hero media: visible on the first screen, never autoplays, downloads nothing
+    // until played, has captions, and its files are served.
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toBeVisible();
+    await expect(intro).toHaveAttribute('preload', 'none');
+    await expect(intro).not.toHaveAttribute('autoplay');
+    await expect(intro).toHaveAttribute('poster', '/media/drienova-intro-poster.jpg');
+    await expect(intro.locator('track[kind=captions]')).toHaveAttribute('src', '/media/drienova-intro.en.vtt');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('.mp4')))).toBe(false);
+    for (const [path, type] of [['/media/drienova-intro.mp4', 'video/mp4'], ['/media/drienova-intro.en.vtt', 'text/vtt'], ['/media/drienova-intro-poster.jpg', 'image/jpeg']]) {
+      const res = await page.request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()['content-type'], path).toContain(type);
+    }
     await still(page);
     await page.screenshot({ path: shot('landing', info.project.name), fullPage: true });
+  });
+
+  test('landing intro video is on the first screen, plays from the hero play button, then shows native controls', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/');
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    // Visible on the first screen, before any scrolling, on desktop and mobile.
+    await expect(intro).toBeInViewport({ ratio: 0.6 });
+    await expect(intro).not.toHaveAttribute('controls');
+    await page.getByRole('button', { name: 'Play the 42-second introduction' }).click();
+    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toHaveCount(0);
+    await expect(intro).toHaveAttribute('controls');
+    await expect.poll(() => intro.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+    expect(await intro.evaluate((v: HTMLVideoElement) => v.error)).toBeNull();
   });
 
   test('landing in light theme (saved choice)', async ({ page }, info) => {

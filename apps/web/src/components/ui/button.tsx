@@ -7,7 +7,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'md' | 'sm' | 'lg';
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-md font-medium cursor-pointer select-none ' +
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium cursor-pointer select-none ' +
   'transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ' +
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 

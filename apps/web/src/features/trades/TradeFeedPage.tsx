@@ -89,20 +89,21 @@ function JournalStatsPanel({ trades }: { trades: TradeWithUpdates[] }) {
   const stats = useMemo(() => summarizeJournal(trades), [trades]);
   return (
     <section aria-label="Journal educational review summary" className="page-bleed border-b border-line bg-surface-2/15 px-4 py-3.5 sm:px-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+      {/* One ruled strip, not four floating stat cards. */}
+      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+        <div className="bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Loaded entries</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.total} <span className="font-sans text-xs font-normal text-muted">({stats.open} open · {stats.closed} closed)</span>
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Avg planned R : R</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.avgPlannedRR !== null ? `${stats.avgPlannedRR.toFixed(1)} : 1` : '—'}
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Recorded outcomes</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.outcomeTotal}
@@ -113,7 +114,7 @@ function JournalStatsPanel({ trades }: { trades: TradeWithUpdates[] }) {
             )}
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Most covered</p>
           <p className="mt-0.5 truncate text-sm font-medium text-ink">
             {stats.topInstruments.length > 0
@@ -505,7 +506,7 @@ function TradeJournal() {
           </EmptyState>
         )
       ) : (
-        <div className="page-bleed lg:grid lg:min-h-[calc(100dvh-14rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+        <div className="page-bleed lg:grid lg:min-h-[calc(100svh-14rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
           <div className="min-w-0">
             <ul aria-label="Journal entries" className="divide-y divide-line border-b border-line">
               {trades.map((t, i) => (

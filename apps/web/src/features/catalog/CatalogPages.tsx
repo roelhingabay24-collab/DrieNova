@@ -120,7 +120,7 @@ export function CourseDetailPage() {
   const firstPreview = lessons.find((l) => l.is_preview);
 
   const buyBox = (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-black/[0.06]">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-shade/[0.06]">
       <div className="aspect-[16/9]"><CourseCover slug={c.slug} /></div>
       <div className="p-6">
         {hasAccess ? (

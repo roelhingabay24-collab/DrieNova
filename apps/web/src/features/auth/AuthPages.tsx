@@ -12,36 +12,13 @@ import { signInEmail, validateUsername } from '@/lib/account-login';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { callFunction, db, isConfigured } from '@/lib/supabase';
 
-/**
- * Decorative backdrop for the sign-in pages: soft accent light, a faint grid and a quiet rising line.
- * Pure CSS/SVG in theme colours, so it works in light and dark and costs no image download.
- */
-function AuthBackdrop() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="absolute -left-40 -top-40 size-[640px] rounded-full bg-accent/10 blur-3xl" />
-      <div className="absolute -bottom-56 -right-40 size-[720px] rounded-full bg-accent/15 blur-3xl" />
-      <div className="absolute inset-0 opacity-[0.35] [background-image:linear-gradient(to_right,var(--line)_1px,transparent_1px),linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_at_80%_30%,black,transparent_60%)]" />
-      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full text-accent">
-        <path d="M-50 700 C 250 560, 450 760, 760 640 S 1250 420, 1650 520" fill="none" stroke="currentColor" strokeOpacity="0.10" strokeWidth="1.5" />
-        <path d="M-50 760 C 300 620, 520 820, 820 700 S 1300 500, 1650 600" fill="none" stroke="currentColor" strokeOpacity="0.07" strokeWidth="1.5" />
-        <path d="M-50 820 C 320 690, 560 870, 880 760 S 1340 580, 1650 680" fill="none" stroke="currentColor" strokeOpacity="0.05" strokeWidth="1.5" />
-        <polyline points="1180,420 1260,360 1330,380 1410,300 1480,320 1560,230" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.5" />
-        {[[1180, 420], [1260, 360], [1330, 380], [1410, 300], [1480, 320], [1560, 230]].map(([x, y]) => (
-          <circle key={x} cx={x} cy={y} r="4" fill="currentColor" fillOpacity="0.25" />
-        ))}
-      </svg>
-    </div>
-  );
-}
-
 function AuthShell({ title, subtitle, children, footer }: {
   title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   return (
-    <div className="relative isolate flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden bg-gradient-to-b from-bg to-surface-2/50 px-4 py-10 md:items-center md:py-14">
-      <AuthBackdrop />
-      <div className="relative w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-2xl shadow-accent/10 sm:p-10">
+    <div className="flex min-h-[calc(100svh-3.5rem)] items-start justify-center px-4 py-10 md:items-center md:py-14">
+      {/* A plain canvas: the form is the only thing on the page. (The glow blobs, grid and curves were removed as decoration.) */}
+      <div className="w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-shade/10 sm:p-10">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight sm:text-[34px]">{title}</h1>
         {subtitle && <p className="mt-2 leading-relaxed text-muted">{subtitle}</p>}
         <ConfigNotice />

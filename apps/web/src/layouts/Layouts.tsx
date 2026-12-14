@@ -71,7 +71,7 @@ export function PublicLayout() {
   const home = userId ? homeForRole(roles) : '/';
   useAreaTheme('public');
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-svh flex-col">
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-line bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -265,7 +265,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
   return (
     <AppShellContext.Provider value>
-      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      <div className="min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -329,7 +329,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
         <div className="min-w-0 lg:flex lg:min-h-0 lg:py-2 lg:pr-2">
           <main id="main" ref={mainRef} tabIndex={-1}
-            className={cn('min-h-[calc(100dvh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
+            className={cn('min-h-[calc(100svh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
               mobileStrip ? 'pb-8' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
             <RoutedPage app />
           </main>

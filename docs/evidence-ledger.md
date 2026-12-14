@@ -10,6 +10,44 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-14: Landing redesign around the intro video, polish pass and AI-slop cleanup
+
+- **Hero:** the intro video replaced the illustrative hero chart as the hero media. On mobile it comes straight after the headline, so it is on the first screen; on desktop it spans the right column. The poster is now the fully annotated chart frame (frame 530, 17.7 s: support, resistance, entry, stop, 3.0R target, no caption); the end card was dropped as the poster because its "Request your invitation" picture sat beside the real button. A neutral play button with a "Watch the intro 0:42" chip plays it with sound on click, and the native controls appear after that. The separate video section and the hero chart code were removed. The journal section keeps its example ticket.
+- **Owner's "17 design polish tips" list, applied app-wide:**
+  - Tip 2: Open Graph and Twitter meta, a 1200×630 `og-image.jpg` made from the approved end card, `theme-color`, and the title "DrieNova · Private trading mentorship" (it was "Drienova").
+  - Tip 3: the video is 30 fps.
+  - Tip 5: `whitespace-nowrap` on every Button and ButtonLink.
+  - Tip 6: an eased multi-stop `.scrim-bottom` replaces the two-stop overlay gradient.
+  - Tip 9: `::selection` is now 38 % accent with ink text; the old soft accent was nearly invisible on the dark canvas.
+  - Tip 11: the focus ring is kept; the hero play button has its own ring.
+  - Tip 12: `body { overflow-x: clip }`, plus a new `layout.spec.ts` that turns the clip off and fails if any public, member or admin page lays out wider than the viewport.
+  - Tip 15: `min-h-dvh` and `min-h-[calc(100dvh-…)]` became `svh`. Fixed heights and dialog max-heights stay on `dvh`.
+  - Tip 16: a `--shade` token (ink hue) replaces `shadow-black` and the hard-coded hex shadows.
+  - Tip 17: `hanging-punctuation` on blockquotes.
+  - Tips 4 (one-hue neutrals), 10 (design system) and 13 (no thin small text) already held. Tip 7: JetBrains Mono's zero is already dotted, so it can't be confused with O. Tip 14 (urgency) was deliberately not applied: Financial Content Compliance forbids pressure copy.
+- **AI-slop cleanup:** the research sources are listed in the conversation. Removed: the decorative radial glow behind the hero, the pill badge above the H1, and the 2×2 grid of icons in boxes. "What you get" is now a list of rows like the journal anatomy list, with a specific headline instead of "Everything a serious learner needs, in one quiet place."
+- **App-wide AI-slop audit:** every screen outside the design lab was scanned for each tell in the research.
+  - Removed the sign-in pages' decorative backdrop: two blurred accent blobs, a masked grid, wavy SVG lines and an accent-tinted shadow. The form now sits on a plain canvas.
+  - Merged the journal's four floating stat cards into one ruled strip.
+  - Kept, with reasons: course and study-path cards (clickable, with media), plan cards (each holds a form), the left stripe on the selected journal row (it marks selection), the updates timeline line, and the admin QR preview's dot grid (it marks a preview canvas). Form field grids aren't cards.
+  - Not found anywhere: indigo or violet, emoji used as icons, pill badges, icon-in-box tiles (the only icon boxes are close buttons), ALL CAPS without tracking, or generic AI marketing words (the only hit was a code comment).
+- **Checks:**
+  - `npm run ci` passed: standards, typecheck, 227 Vitest tests, contrast and build.
+  - The full Playwright suite passed: 149 passed, 1 skipped on purpose.
+  - After the final hero tweaks (poster frame, column balance), the standards gate and typecheck passed again, and app, layout and motion specs passed (56).
+  - The new tests check that the video is in the first viewport on desktop and mobile, that it plays from the hero button (`currentTime` > 0.5 s, no media error), and that no page scrolls sideways.
+  - Screenshots inspected: the hero in dark and light themes at 1024, 1366 and 1600 px; mobile 390 px; the feature rows.
+  - After the app-wide audit, `npm run ci` hit the known host-load flake: one PGlite test timed out at 60 s and one Vitest worker failed to start. Re-run with `--maxWorkers=4`, all 227 tests passed; contrast (156 pairs) and the build passed too.
+  - The full Playwright run then showed 147 passed and 2 failed. Both failures were the new sideways-scroll test timing out with 7–8 pages in one test on a slow 17-minute run. It was split into one test per page; 44 passed (22 pages × desktop and mobile).
+  - Screenshots inspected: the sign-in page and the journal stats strip, on desktop and mobile. The link preview on real social apps and playback on the deployed site are unverified.
+
+## 2026-12-14: Landing intro video
+
+- The owner approved the narrated intro (`output/drienova-ad/DrieNova-landing-intro-v3-voiced.mp4`, 42.5 s). It was re-encoded for the web: H.264 CRF 25, AAC 128 kb/s, faststart, 1920×1080. That cut it from 12.3 MB to 5.2 MB; frames at 17 s and 21 s were inspected and the text stays sharp. It is saved with a 1280 px poster and an English WebVTT captions track (timed from `make_audio.py`) in `apps/web/public/media/`.
+- On the landing page it sits in a new "In 42 seconds" section below the hero. It uses a native `<video>` with controls and `preload="none"`, has no autoplay and reserves a 16:9 box, so nothing loads until a visitor presses play and the layout doesn't shift. The CSP already allows `media-src 'self'`.
+- The landing Playwright test (desktop and mobile) checks: the video has no autoplay and `preload="none"`, there is no `.mp4` request on load, and the poster, the captions track and the files are served with the right types. A temporary test played the video in Edge: it advanced 2.5 s at 1920×1080 with no media error and 1 text track. Section screenshots inspected at desktop and mobile. Typecheck passed.
+- The four "human" slots still use the fallback footage (see `script-v3.md`). Playback on the deployed Cloudflare site is unverified.
+
 ## 2026-12-14: Chart library (phase 1) and Account password dialog
 
 - New migration `20261214002200_chart_library.sql`: the `chart_library` table, the private `chart-library` bucket (2 MB, PNG/JPEG/WebP), `can_view_chart`, and the `authorize_media('library_chart')` branch (ADR 0010). It is applied in PGlite only. **Not yet on hosted Supabase; `get-signed-media` must be redeployed** for the new kind.

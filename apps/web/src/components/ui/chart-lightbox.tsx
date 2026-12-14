@@ -133,7 +133,7 @@ export function ChartLightbox({
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}
       aria-label={ariaLabel}
-      className="motion-pop m-auto w-[min(1040px,96vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/50 backdrop:bg-black/70"
+      className="motion-pop m-auto w-[min(1040px,96vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/50 backdrop:bg-black/70"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
         <p className="text-sm font-semibold">{canCompare ? 'Before / After chart comparison' : title}</p>

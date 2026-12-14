@@ -39,6 +39,8 @@
   --chart-down-text: #ff7b7f;
   --warn: #8a5800;
   --warn-soft: #fdf3dc;
+  /* Shadows take the ink's blue-slate hue instead of pure black, so depth matches the palette. */
+  --shade: #0d1521;
 }
 
 .dark {
@@ -68,6 +70,7 @@
   --chart-down-text: #ff7b7f;
   --warn: #e3b34f;
   --warn-soft: #2a2212;
+  --shade: #01050d;
 }
 
 @theme inline {
@@ -87,6 +90,7 @@
   --color-short-soft: var(--short-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-shade: var(--shade);
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Archivo Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --color-chart-bg: var(--chart-bg);
@@ -114,17 +118,24 @@
     -webkit-font-smoothing: antialiased;
   }
   body {
-    min-height: 100dvh;
+    /* svh, not dvh: the page doesn't resize when a mobile address bar shows or hides. */
+    min-height: 100svh;
     line-height: 1.55;
+    /* Nothing scrolls sideways. clip (not hidden) creates no scroll container, so sticky headers keep working. */
+    overflow-x: clip;
   }
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: 6px;
   }
+  /* Selected text must stand out in both themes; the soft accent alone vanished on the dark canvas. */
   ::selection {
-    background: var(--accent-soft);
+    background: color-mix(in oklab, var(--accent) 38%, transparent);
+    color: var(--ink);
   }
+  /* Quote marks hang outside the text edge, so every line starts on the same edge (Safari; ignored elsewhere). */
+  blockquote, q, .hang-punctuation { hanging-punctuation: first last; }
   ::placeholder { color: color-mix(in oklab, var(--muted) 80%, transparent); }
   h1, h2, h3 {
     font-family: var(--font-display);
@@ -139,6 +150,12 @@
 
 @layer utilities {
   .tabular { font-variant-numeric: tabular-nums; }
+  /* Bottom scrim over media with eased stops: a plain two-stop gradient shows a hard band where it ends. */
+  .scrim-bottom {
+    background-image: linear-gradient(to top,
+      rgb(4 8 15 / 0.62) 0%, rgb(4 8 15 / 0.52) 12%, rgb(4 8 15 / 0.38) 26%, rgb(4 8 15 / 0.24) 40%,
+      rgb(4 8 15 / 0.12) 55%, rgb(4 8 15 / 0.05) 70%, rgb(4 8 15 / 0.01) 85%, rgb(4 8 15 / 0) 100%);
+  }
   /* Perforated edge used by the trade ticket: the one decorative device in the system. */
   .perforated {
     background-image: radial-gradient(circle at 6px 50%, var(--bg) 4px, transparent 4.5px);
