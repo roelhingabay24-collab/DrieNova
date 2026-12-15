@@ -10,6 +10,95 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-15: Player full screen keeps the controls; shortcut hints per button
+
+- **Problem:** the native full-screen button and the F key full-screened the bare `<video>`, so the Speed, ±10s and Shortcuts bar was left behind.
+- **Change:**
+  - `useStageFullscreen` full-screens the video and its bar together, in both the library and lesson players. The native full-screen button is hidden (`controlsList="nofullscreen"`, plus the Chromium pseudo-element). Full screen is reached with the bar's new button, F, or a double-click. iPhone Safari cannot full-screen an element and falls back to the native video full screen, without the bar.
+  - Each control shows its key (J, L, `[` `]`, F, Esc) only while that control is hovered or keyboard-focused, and carries `aria-keyshortcuts`.
+- **Checks:**
+  - `tests/e2e/video-fullscreen.spec.ts` passes (3 tests; the hover test is skipped on mobile). It covers controls staying visible and working in full screen, F in and out, and one hint at a time.
+  - Screenshots were inspected in and out of full screen.
+  - Player-related specs: 63 passed, 1 skipped. Web unit tests: 61 passed. `check:standards` and `check:contrast` OK.
+- **Not verified:** real iPhone and Firefox behaviour.
+
+## 2026-12-15: "The video could not be loaded": get-signed-media is not deployed
+
+- **Observed on hosted Supabase:** a POST to `/functions/v1/get-signed-media` with the anon key returned `404 {"code":"NOT_FOUND","message":"Requested function was not found"}`. The same call to `activate-account` returned 400, so that function is deployed and this one is not. Until it is deployed, every video, lesson file and chart signed URL fails.
+- **App fix (local):** `callFunction` in `lib/supabase.ts` now turns function errors into plain messages through `functionErrorMessage`. A missing function shows "This feature is not set up on the server yet. Please contact support.", a network failure shows "The server could not be reached…", and the function's own `message` is shown when it sends one. Before, all three showed "Something went wrong. Try again."
+- **Checks:**
+  - `tests/e2e/media-errors.spec.ts` covers the three cases. It failed 2 of 3 before the fix; after it, 6 of 6 pass (desktop and mobile).
+  - typecheck clean; `check:standards` OK; Vitest 262 passed.
+- **Not verified:** playback after deploying the function. That needs the owner to run `npx supabase functions deploy get-signed-media --project-ref ttjnhjytdtgvjigudwom --use-api` (deployment.md §4) and to confirm the `ALLOWED_ORIGINS` secret.
+
+## 2026-12-15: Pricing cards, app-wide UI polish and motion pass (local only)
+
+- **Pricing:**
+  - One shared `PricingCards` component on `/pricing` and `/membership`. Each plan card shows the services that plan includes, with "Best value" on the plan that is cheapest per day.
+  - When there are several plans, the best-value card shows the saving in pesos: the costliest-per-day plan bought enough times to cover the same days, minus this plan's price.
+  - Signed-in members get a promo-code field; signed-out visitors get "Sign in to join".
+  - A pricing FAQ, built from the `pricing` flag in `faqs.ts`, sits under the cards.
+- **Phones:**
+  - The journal filter form opens from a Filters button. The form opens automatically when a filter is set, and a Clear button appears when only a chip is active.
+  - Sign out moved from the top bar into the avatar menu.
+- **Desktop:** the sidebar avatar menu was removed (owner request). The admin sidebar gained an Account link.
+- **Empty states:** each now offers one next step.
+- **Checkout stepper:** finished steps show a checkmark, and a progress bar fills as steps finish.
+- **Motion** (checked against the `animate` skill rules):
+  - Hover lift and zoom only apply with a fine pointer (a mouse) and when reduced motion is off.
+  - Toasts enter with `@starting-style` transitions, not keyframes.
+  - The Ctrl K command palette no longer animates.
+  - The account menu now opens from its top-right corner, next to the avatar.
+  - Skeletons pulse only with motion allowed.
+  - Buttons use the app's `--ease-out` curve.
+- **New command:** `npm run video:compress` makes a smaller copy of a video before upload. On the 8-minute library video it went from 32.3 MB to 10.0 MB; one frame of the original and a harder-compressed version could not be told apart. The audio has not been listened to.
+- **Verified locally:**
+  - typecheck, `check:standards` and `check:contrast`;
+  - 262 Vitest tests and the production build;
+  - full Playwright suite: 193 passed and 1 skipped (desktop and mobile);
+  - desktop and mobile screenshots of the pricing page, membership page, journal, avatar menu and checkout, inspected.
+- **Design research:** 21st.dev gave only component names and descriptions; Refero gave no content (the page is built by JavaScript); Dribbble was blocked; Mobbin was behind a login. No design values were taken from those sites.
+- **Not verified:** none of this is deployed. Real devices and live data have not been checked.
+
+## 2026-12-15: Local backups in `data/` (ADR 0011, option A)
+
+- **Decision:** the owner chose option A: keep Supabase live and keep local backups. No Supabase data was read, changed or deleted.
+- **Built:**
+  - `data/` is git-ignored except its README;
+  - `scripts/backup.mjs` adds `npm run backup` and `npm run backup:verify` and a `restore-storage` command;
+  - `operations.md` §2 has the new backup and restore steps;
+  - `deployment.md` has a "Development project" step.
+- **Gap found and fixed in the docs:** the earlier backup command dumped only `public` and `private`, so a restore would have lost every member login. The new backup also dumps `auth` data.
+- **Verified locally:**
+  - 11 unit tests (`scripts/backup.test.mjs`): safe Windows file names, folder paging, eTag reuse, checksum verification.
+  - An end-to-end run against a fake Storage server on this PC:
+    - the first backup downloaded 5 files; the second downloaded 0 and linked 5;
+    - names `CON`, `a:b.png` and `r.jpg`/`R.jpg` became separate safe files;
+    - verify passed;
+    - restore refused the source project, a dry run uploaded nothing, and `--apply` uploaded 4 and skipped 1 that already existed;
+    - a wrong key exited 1 with HTTP 401.
+  - A run without `pg_dump` reported "Backup NOT complete" with exit 2.
+- **Not verified:**
+  - Any run against hosted Supabase. The secret key and database password are not yet in `data/backup.env`, and the Supabase CLI is not logged in.
+- **First real storage backup (2026-12-15, `--storage-only`):** it listed 6 hosted buckets: `course-media`, `trade-charts`, `public-assets`, `payment-receipts`, `community-media` and `library-media`. It downloaded 1 object (in `library-media`) and verify passed. The legacy JWT `service_role` key worked for listing and downloading. The other buckets returned 0 objects. That the counts match the dashboard was not checked independently. The database dump is waiting for the database password.
+- **Installed:** PostgreSQL 17.12 client tools from EDB's portable binaries zip, into `%LOCALAPPDATA%\Programs\pgsql17`, without admin rights. The Authenticode signature was valid (EnterpriseDB Corporation). The script finds them there, and a test run against a closed port failed as expected, with the password absent from the output.
+  - How real Storage handles `sb_secret_` keys sent only as `apikey`.
+  - The database restore drill, including whether `--disable-triggers` is allowed on Supabase.
+
+## 2026-12-14: Receipt 1 MB limit, public content and policies, hero button labels
+
+- **Receipts (local only):**
+  - The browser shrinks images over 1 MB to WebP or JPEG (long side 2000 px). It refuses PDFs over 1 MB and sources over 20 MB.
+  - Migration `20261214002300_receipt_limit.sql` sets the `payment-receipts` bucket limit to 1 MB, and `submit_payment_proof` refuses `receipt_too_large` and `receipt_type_invalid` based on `storage.objects.metadata`.
+  - Verified locally: 5 new PGlite tests (allowed and refused) and 7 unit tests; the bank-transfer, payment-configuration and staff-operations suites pass.
+  - **Not verified on hosted Supabase:** the migration is not applied yet, and it is unconfirmed that hosted Storage writes `metadata.size` and `metadata.mimetype` as the check expects. Shrinking a real phone screenshot in Edge and Safari has not been checked by hand.
+  - Feasibility of OCR and automatic activation: `docs/payments/verification-feasibility.md`.
+- **Public content:**
+  - Rewritten policies, all still marked draft: terms, membership and access, payments, refunds and cancellation, mentorship, privacy (with cookies and local storage), intellectual property, risk, educational disclaimer, community.
+  - New About, Contact and support, and FAQ pages, a `/legal` index, and footer, sign-up and checkout links. The audit is in `docs/legal/content-audit.md`.
+  - Operator details are placeholders until the owner supplies them.
+- **Landing:** the hero buttons now read "Request invitation" and "Explore courses".
+
 ## 2026-12-14: Landing redesign around the intro video, polish pass and AI-slop cleanup
 
 - **Hero:** the intro video replaced the illustrative hero chart as the hero media. On mobile it comes straight after the headline, so it is on the first screen; on desktop it spans the right column. The poster is now the fully annotated chart frame (frame 530, 17.7 s: support, resistance, entry, stop, 3.0R target, no caption); the end card was dropped as the poster because its "Request your invitation" picture sat beside the real button. A neutral play button with a "Watch the intro 0:42" chip plays it with sound on click, and the native controls appear after that. The separate video section and the hero chart code were removed. The journal section keeps its example ticket.

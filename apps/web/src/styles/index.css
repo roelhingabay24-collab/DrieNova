@@ -206,9 +206,6 @@
 @keyframes dn-pop {
   from { opacity: 0; scale: 0.96; }
 }
-@keyframes dn-toast {
-  from { opacity: 0; translate: 0 8px; scale: 0.98; }
-}
 
 @layer utilities {
   .motion-rise {
@@ -240,9 +237,11 @@
       animation: dn-pop 160ms var(--ease-out) both;
     }
   }
+  /* A transition, not keyframes: toasts can fire in quick succession and must retarget, not restart. */
   .motion-toast {
     @media (prefers-reduced-motion: no-preference) {
-      animation: dn-toast var(--dur-base) var(--ease-out) both;
+      transition: opacity var(--dur-base) var(--ease-out), translate var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out);
+      @starting-style { opacity: 0; translate: 0 8px; scale: 0.98; }
     }
   }
   /* Scroll-driven entrance. Progressive enhancement: without support the section is simply shown. */
@@ -257,16 +256,28 @@
   }
   /* Interactive surfaces (links styled as cards) lift slightly; colour change carries the meaning. */
   .lift {
-    transition: border-color var(--dur-fast) ease-out, background-color var(--dur-fast) ease-out, translate var(--dur-base) var(--ease-out);
-    @media (prefers-reduced-motion: no-preference) {
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, translate var(--dur-base) var(--ease-out);
+    /* Only with a real pointer: touch screens fire a hover on tap and would leave the card lifted. */
+    @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
       &:hover { translate: 0 -2px; }
     }
+  }
+  /* Media inside a hovered card zooms slightly; same pointer and reduced-motion gating as .lift. */
+  .hover-zoom {
+    transition: scale var(--dur-base) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+    .group:hover .hover-zoom { scale: 1.02; }
+    .group:hover .hover-zoom-strong { scale: 1.05; }
+  }
+  .hover-zoom-strong {
+    transition: scale var(--dur-base) var(--ease-out);
   }
   /* A trailing arrow nudges toward where the link goes. */
   .nudge-arrow > svg:last-child {
     transition: translate var(--dur-fast) var(--ease-out);
   }
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
     .nudge-arrow:hover > svg:last-child { translate: 3px 0; }
   }
 }
@@ -308,4 +319,37 @@
   @keyframes dn-zone { from { opacity: 0; } }
   .chart-candle { animation: dn-candle 260ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i, 0) * 10ms + 80ms); }
   .chart-zone { animation: dn-zone 280ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: 420ms; }
+}
+
+/* Player full screen: the whole stage (video + controls bar) goes full screen, so speed, skip
+   and shortcut controls stay reachable. Unlayered on purpose so it beats the inline utilities. */
+.video-stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+.video-stage:fullscreen .video-stage-media {
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.video-stage:fullscreen video {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 0;
+}
+.video-stage:fullscreen .video-stage-bar {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: var(--color-surface);
+}
+/* Chromium still draws a greyed native full-screen button with controlsList="nofullscreen";
+   our stage button replaces it. */
+.video-stage video::-webkit-media-controls-fullscreen-button {
+  display: none;
 }

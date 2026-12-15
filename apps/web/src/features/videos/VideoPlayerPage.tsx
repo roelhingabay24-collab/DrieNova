@@ -10,7 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import { loadPlaybackSpeed, type PlaybackSpeed } from '../learning/lessonNotes';
 import { useMemberships } from '../learning/queries';
-import { useVideoShortcuts, VideoControlsBar } from '../learning/VideoControlsBar';
+import { useStageFullscreen, useVideoShortcuts, VideoControlsBar } from '../learning/VideoControlsBar';
 import { openSignedMedia } from '../trades/queries';
 import { saveProgress, useBookmarks, useVideoProgress, VIDEO_COLUMNS } from './queries';
 
@@ -45,10 +45,12 @@ function LockedState({ video }: { video: Video }) {
 function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
   const { userId } = useAuth();
   const ref = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const lastSave = useRef(0);
   const restoreAt = useRef(resumeAt);
   const [speed, setSpeed] = useState<PlaybackSpeed>(() => loadPlaybackSpeed());
-  useVideoShortcuts(ref, speed, setSpeed);
+  const fullscreen = useStageFullscreen(stageRef, ref);
+  useVideoShortcuts(ref, speed, setSpeed, true, fullscreen.toggle);
   const src = useQuery({
     queryKey: ['video-url', video.id],
     staleTime: 60_000,
@@ -64,7 +66,7 @@ function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
   };
   useEffect(() => () => persist(), []); // eslint-disable-line react-hooks/exhaustive-deps -- save once on leave
 
-  if (src.isPending) return <div className="aspect-video animate-pulse rounded-lg bg-surface-2" />;
+  if (src.isPending) return <div className="aspect-video motion-safe:animate-pulse rounded-lg bg-surface-2" />;
   if (src.isError) {
     return (
       <div className="flex aspect-video items-center justify-center rounded-lg border border-line bg-surface-2/60 p-6">
@@ -75,9 +77,11 @@ function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
     );
   }
   return (
-    <div>
-      <video ref={ref} src={src.data.url} controls playsInline preload="metadata" controlsList="nodownload" aria-label={video.title}
-        className="aspect-video w-full rounded-lg bg-black"
+    <div ref={stageRef} className="video-stage">
+      {/* The native full-screen button would leave our controls behind; ours takes the whole stage. */}
+      <video ref={ref} src={src.data.url} controls playsInline preload="metadata" controlsList="nodownload nofullscreen" aria-label={video.title}
+        className="video-stage-media aspect-video w-full rounded-lg bg-black"
+        onDoubleClick={fullscreen.toggle}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
           el.playbackRate = speed;
@@ -89,7 +93,7 @@ function Player({ video, resumeAt }: { video: Video; resumeAt: number }) {
         // Signed links are short-lived: if one expires mid-session, fetch a fresh one and continue from here.
         onError={() => { if (ref.current) restoreAt.current = ref.current.currentTime; void src.refetch(); }}
       />
-      <VideoControlsBar videoRef={ref} speed={speed} onSpeed={setSpeed} />
+      <VideoControlsBar videoRef={ref} speed={speed} onSpeed={setSpeed} fullscreen={fullscreen} />
     </div>
   );
 }
