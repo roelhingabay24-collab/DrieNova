@@ -298,6 +298,8 @@ test('members can retry a knowledge check and keep journal or video filters in t
   await noOverflow(page);
   await shot(page, 'lesson-practice', info.project.name);
   await page.goto('/trades');
+  // On phones the full filter form opens from the Filters button.
+  if (test.info().project.name === 'mobile') await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Instrument', { exact: true }).fill('EUR/USD');
   await page.getByLabel('Outcome', { exact: true }).selectOption('stopped_out');
   const requested = page.waitForRequest((request) => {

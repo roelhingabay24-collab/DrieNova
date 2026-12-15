@@ -73,7 +73,7 @@ function TradeChartPreview({ tradeId, instrument, hasComparison, onViewChart }: 
           loading="lazy"
           decoding="async"
           onError={() => setBroken(true)}
-          className="aspect-[16/10] w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02]"
+          className="aspect-[16/10] w-full object-cover hover-zoom"
         />
         <span className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-line bg-surface/90 px-2.5 py-1 text-xs font-medium text-ink shadow-xs backdrop-blur-xs">
           {hasComparison ? <SplitSquareHorizontal aria-hidden className="size-3.5 text-accent-text" /> : <Maximize2 aria-hidden className="size-3.5 text-accent-text" />}

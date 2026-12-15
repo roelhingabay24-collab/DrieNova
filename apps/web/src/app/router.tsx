@@ -23,6 +23,9 @@ const CourseDetailPage = lazy(() => catalog().then((m) => ({ default: m.CourseDe
 const NotFoundPage = lazy(() => catalog().then((m) => ({ default: m.NotFoundPage })));
 const PricingPage = lazy(() => catalog().then((m) => ({ default: m.PricingPage })));
 const LegalPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalPage })));
+const LegalIndexPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalIndexPage })));
+const InfoPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.InfoPage })));
+const FaqPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.FaqPage })));
 const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
 const member = () => import('@/features/learning/MemberPages');
 const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
@@ -108,6 +111,10 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { path: 'legal/:doc', element: s(<LegalPage />) },
+      { path: 'legal', element: s(<LegalIndexPage />) },
+      { path: 'about', element: s(<InfoPage page="about" />) },
+      { path: 'contact', element: s(<InfoPage page="contact" />) },
+      { path: 'faq', element: s(<FaqPage />) },
     ],
   },
   {

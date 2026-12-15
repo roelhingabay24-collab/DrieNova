@@ -8,7 +8,7 @@ type Size = 'md' | 'sm' | 'lg';
 
 const base =
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium cursor-pointer select-none ' +
-  'transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ' +
+  'transition-[background-color,border-color,color,transform] duration-150 ease-(--ease-out) active:scale-[0.98] ' +
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 
 const variants: Record<Variant, string> = {

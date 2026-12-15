@@ -1,6 +1,7 @@
 # ADR 0008: Automatic payment verification — options and limits
 
 **Status:** proposed (2026-12-06). Waiting for the owner's decision. Nothing in this ADR has been built. Verification stays manual (ADR 0007).
+Update 2026-12-14: OCR and the 1 MB receipt limit are assessed in [../payments/verification-feasibility.md](../payments/verification-feasibility.md).
 
 ## Context
 

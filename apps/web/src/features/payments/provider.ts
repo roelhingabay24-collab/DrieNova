@@ -51,6 +51,8 @@ const messages: Record<string, string> = {
   refund_order_not_paid: 'This order must be paid before a refund can be recorded.',
   forbidden: 'Admin access with two-step verification is required.',
   duplicate_receipt: 'That receipt was already used for another payment. Upload the receipt for this transfer.',
+  receipt_too_large: 'The receipt is over 1 MB. Upload a smaller screenshot or PDF.',
+  receipt_type_invalid: 'Upload the receipt as a PNG, JPG, WebP or PDF file.',
   remarks_too_long: 'Remarks can be up to 500 characters.',
   evidence_immutable: 'A sent payment proof cannot be changed.',
 };

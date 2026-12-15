@@ -65,28 +65,52 @@ test.describe('public', () => {
     await page.screenshot({ path: shot('landing-light', info.project.name) });
   });
 
-  test('legal documents are published as drafts, linked from the footer, and the old refunds link still works', async ({ page }, info) => {
+  test('policies are drafts linked from the footer; each policy, About, Contact and FAQ opens', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     const legal = page.getByRole('navigation', { name: 'Legal' });
-    for (const name of ['Terms', 'Mentorship agreement', 'Payments and refunds', 'Privacy', 'Risk disclosure', 'Community guidelines']) {
-      await expect(legal.getByRole('link', { name })).toBeVisible();
+    for (const name of ['Terms', 'Membership and access', 'Payments', 'Refunds and cancellation', 'Mentorship agreement', 'Privacy', 'Intellectual property', 'Risk disclosure', 'Educational disclaimer', 'Community guidelines']) {
+      await expect(legal.getByRole('link', { name, exact: true })).toBeVisible();
     }
-    await legal.getByRole('link', { name: 'Payments and refunds' }).click();
+    const company = page.getByRole('contentinfo').getByRole('navigation', { name: 'DrieNova' });
+    for (const name of ['About', 'FAQ', 'Contact and support']) await expect(company.getByRole('link', { name })).toBeVisible();
+
+    await legal.getByRole('link', { name: 'Payments', exact: true }).click();
     await expect(page).toHaveURL(/\/legal\/payments$/);
-    await expect(page.getByRole('heading', { name: 'Payment and refund policy', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Payment policy', level: 1 })).toBeVisible();
     await expect(page.getByText(/draft pending review by a Philippine lawyer/)).toBeVisible();
     await expect(page.getByText(/official QR code shown on the checkout page/)).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Duplicate or erroneous payments.' })).toBeVisible();
 
     await page.goto('/legal/refunds');
-    await expect(page).toHaveURL(/\/legal\/payments$/);
+    await expect(page.getByRole('heading', { name: 'Refund and cancellation policy', level: 1 })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Duplicate or erroneous payments.' })).toBeVisible();
+    await page.goto('/legal/refund-policy');
+    await expect(page).toHaveURL(/\/legal\/refunds$/);
+
+    await page.goto('/legal/membership');
+    await expect(page.getByText(/the new period starts when the current one ends/)).toBeVisible();
 
     await page.goto('/legal/mentorship');
     await expect(page.getByRole('heading', { name: 'Mentorship agreement', level: 1 })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Managing your money, account or portfolio' })).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('legal-mentorship', info.project.name), fullPage: true });
+
+    await page.goto('/legal');
+    await expect(page.getByRole('heading', { name: 'Policies', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Intellectual property policy/ })).toBeVisible();
+
+    await page.goto('/about');
+    await expect(page.getByRole('heading', { name: 'About DrieNova', level: 1 })).toBeVisible();
+    await page.goto('/contact');
+    await expect(page.getByRole('heading', { name: 'Contact and support', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Business information' })).toBeVisible();
+    await page.goto('/faq');
+    const faq = page.locator('details').filter({ hasText: 'Does my membership renew automatically?' });
+    await faq.locator('summary').click();
+    await expect(faq.getByText(/Nothing renews or is deducted automatically/)).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('faq', info.project.name), fullPage: true });
   });
 
   test('course page locks paid lessons and opens previews', async ({ page }, info) => {

@@ -38,22 +38,26 @@ test('staff stay strictly in the admin portal without a POV switcher and open au
   await expect(page.getByRole('button', { name: 'Older' })).toBeDisabled();
   await page.locator('summary').filter({ hasText: 'Courses' }).click();
   await expect(page.getByText(/₱1,299\.00.*₱1,499\.00/)).toBeVisible();
-  const menu = page.getByRole('button', { name: 'Account menu: Ana' });
-  await menu.click();
-  const badge = page.getByText('Owner', { exact: true }).filter({ visible: true });
-  const badgeBounds = (await badge.boundingBox())!;
-  expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual((await menu.boundingBox())!.x);
   await expect(page.getByRole('link', { name: 'Open member app' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open Admin console' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/admin/account');
-  await page.screenshot({ path: shot('admin', info.project.name) });
   if (info.project.name === 'desktop') {
+    // The desktop sidebar has no avatar menu: Account is a sidebar link and Sign out sits at the bottom.
+    await expect(page.getByRole('button', { name: /Account menu/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/admin/account');
+  } else {
+    const menu = page.getByRole('button', { name: 'Account menu: Ana' });
+    await menu.click();
+    const badge = page.getByText('Owner', { exact: true }).filter({ visible: true });
+    const badgeBounds = (await badge.boundingBox())!;
+    expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual((await menu.boundingBox())!.x);
+    await expect(page.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/admin/account');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: 'Account settings' })).toHaveCount(0);
     await expect(menu).toBeFocused();
     await page.keyboard.press('Enter');
   }
-  await page.getByRole('link', { name: 'Account settings' }).click();
+  await page.screenshot({ path: shot('admin', info.project.name) });
+  await page.getByRole('link', { name: info.project.name === 'desktop' ? 'Account' : 'Account settings', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/account$/);
   await expect(page.getByRole('heading', { name: 'Account settings' })).toBeVisible();
   // Staff cannot return to the public landing page or enter the learner workspace.
@@ -80,8 +84,13 @@ test('signed-in learners cannot return to landing, have no admin switch, and sta
   await page.goto('/pricing');
   await expect(page).toHaveURL(/\/membership$/);
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Account menu: Ana' }).click();
-  await expect(page.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
+  if (info.project.name === 'desktop') {
+    await expect(page.getByRole('button', { name: /Account menu/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/account');
+  } else {
+    await page.getByRole('button', { name: 'Account menu: Ana' }).click();
+    await expect(page.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
+  }
   await expect(page.getByRole('link', { name: 'Open Admin console' })).toHaveCount(0);
   await page.screenshot({ path: shot('member', info.project.name) });
   await page.goto('/admin/plans');
@@ -179,6 +188,11 @@ test('video rows are paginated and editor details and course options load on dem
   await page.getByRole('button', { name: 'Edit Video 21' }).click();
   await expect(page.getByLabel(/^Description/)).toHaveValue('Private editor description');
   expect(requests.at(-1)?.get('id')).toBe('eq.video-21');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Staff watch videos from the admin list; the fixture refuses media, so the dialog explains instead of hanging.
+  await page.getByRole('button', { name: 'Preview Video 21' }).click();
+  await expect(page.getByRole('dialog', { name: 'Video 21' }).getByText('The video could not be loaded')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Add video' }).click();

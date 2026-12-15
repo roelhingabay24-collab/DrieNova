@@ -50,7 +50,7 @@ function MediaItem({ item }: { item: CommunityMedia }) {
       return data.signedUrl;
     },
   });
-  if (url.isPending) return <div className="aspect-video animate-pulse rounded-lg bg-surface-2" />;
+  if (url.isPending) return <div className="aspect-video motion-safe:animate-pulse rounded-lg bg-surface-2" />;
   if (url.isError) {
     return (
       <div className="flex aspect-video items-center justify-center gap-2 rounded-lg border border-line bg-surface-2/50 text-sm text-muted">

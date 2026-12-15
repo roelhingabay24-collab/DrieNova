@@ -5,8 +5,7 @@ import { useContext, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { TextField } from '@/components/ui/field';
-import { AppShellContext, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { AppShellContext, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
@@ -16,6 +15,7 @@ import { CourseCover } from '@/components/chart/CourseCover';
 import { RiskNote } from '@/components/brand';
 import { CourseCard } from './CourseCard';
 import { courseStats, formatDuration, formatRunTime, useCourse, useCourseAccess, useCourses, usePlans } from './queries';
+import { PricingCards, PricingFaq, PromoField } from '../membership/PricingCards';
 
 export function CatalogPage() {
   const inApp = useContext(AppShellContext);
@@ -41,7 +41,7 @@ export function CatalogPage() {
     return (
       <>
         <PageHeader eyebrow="Courses" title="Course catalog" actions={<ButtonLink to="/learn" variant="secondary" size="sm">Your courses</ButtonLink>}>
-          One-time purchase, yours to keep. Every course includes free preview lessons.
+          One-time purchase with no end date. Every course includes free preview lessons.
         </PageHeader>
         <div className="pb-8">{grid}</div>
       </>
@@ -54,21 +54,12 @@ export function CatalogPage() {
         <Container className="py-12 md:py-16">
           <p className="text-[13px] font-medium text-accent-text">Course library</p>
           <h1 className="font-display mt-3 text-4xl font-semibold sm:text-5xl">Courses</h1>
-          <p className="mt-3 max-w-2xl text-[17px] text-muted">One-time purchase, yours to keep. Every course has free preview lessons you can watch without an account.</p>
+          <p className="mt-3 max-w-2xl text-[17px] text-muted">One-time purchase with no end date. Every course has free preview lessons you can watch without an account.</p>
         </Container>
       </section>
       <Container className="py-12">{grid}</Container>
     </>
   );
-}
-
-function PromoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} className="min-h-11 cursor-pointer text-sm font-medium text-accent-text underline-offset-4 hover:underline">Have a promo code?</button>;
-  }
-  return <TextField label="Promo code" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} autoCapitalize="characters" maxLength={32}
-    hint="Applied on the next step. One code per order." />;
 }
 
 export function CourseDetailPage() {
@@ -163,10 +154,11 @@ export function CourseDetailPage() {
             <PromoField value={promo} onChange={setPromo} />
             {checkout.isError && <Notice kind="error">{(checkout.error as Error).message}</Notice>}
             <ul className="space-y-2 border-t border-line pt-4 text-sm text-muted">
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> One-time payment, yours to keep</li>
+              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> One-time payment, no end date</li>
               <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Pay by bank transfer or e-wallet QR</li>
               <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> No card, no gateway, no auto-renew</li>
             </ul>
+            <p className="text-[13px] text-muted">See the <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund</Link> policies before you buy.</p>
             {(inPlans.data?.length ?? 0) > 0 && (
               <p className="border-t border-line pt-4 text-[13px] text-muted">
                 Also included with {inPlans.data!.join(', ')}, but only while that membership is active. Buying the course keeps your access after a membership ends.
@@ -290,7 +282,6 @@ export function CourseDetailPage() {
 export function PricingPage() {
   const plans = usePlans();
   const checkout = useCheckout();
-  const [promos, setPromos] = useState<Record<string, string>>({});
   return (
     <Container className="py-12">
       <PageHeader eyebrow="Membership" title="The journal, the community and the courses">
@@ -301,30 +292,16 @@ export function PricingPage() {
       {plans.isError ? <ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /> :
        plans.isPending && plans.fetchStatus !== 'idle' ? <LoadingBlock label="Loading plans" /> :
        !plans.data?.length ? <EmptyState title="Membership opens soon">Plans will be listed here once enabled.</EmptyState> : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {plans.data.map((p) => {
-            const promo = promos[p.id] ?? '';
-            return (
-              <Card key={p.id} className="flex flex-col p-6">
-                <h2 className="text-2xl font-semibold">{p.name}</h2>
-                <p className="font-display mt-2 text-4xl font-semibold tabular">{formatPrice(p.price_minor)}<span className="font-sans text-base font-normal text-muted"> / {p.duration_days} days</span></p>
-                {p.description && <p className="mt-3 text-sm text-muted">{p.description}</p>}
-                <ul className="mt-5 flex-1 space-y-2 text-sm">
-                  {p.includes_trade_feed && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> The mentor’s trading journal (each entry visible for 30 days)</li>}
-                  {p.includes_community && <li className="flex gap-2"><Check aria-hidden className="size-4 text-long" /> Member community</li>}
-                  <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> Membership videos</li>
-                  {p.courseTitles.length > 0 && <li className="flex gap-2"><Check aria-hidden className="size-4 shrink-0 text-long" /> <span>Courses while active<span className="mt-0.5 block text-muted">{p.courseTitles.join(', ')}</span></span></li>}
-                </ul>
-                <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'plan', productId: p.id, promoCode: promo || undefined }); }}>
-                  <PromoField value={promo} onChange={(value) => setPromos((prev) => ({ ...prev, [p.id]: value }))} />
-                  <Button type="submit" size="lg" className="w-full" loading={checkout.isPending && checkout.variables?.productId === p.id}>Get {p.duration_days} days</Button>
-                </form>
-              </Card>
-            );
-          })}
-        </div>
+        <>
+          <PricingCards plans={plans.data} checkout={checkout} />
+          <PricingFaq />
+        </>
       )}
-      {checkout.isError && <Notice kind="error" className="mt-4">{(checkout.error as Error).message}</Notice>}
+      <p className="mt-6 text-sm text-muted">
+        Before you pay, read the <Link to="/legal/membership" className="underline underline-offset-4 hover:text-ink">membership and access</Link>,{' '}
+        <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and{' '}
+        <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation</Link> policies.
+      </p>
     </Container>
   );
 }

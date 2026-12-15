@@ -18,9 +18,10 @@ async function start(uid: string) {
   return rows[0]!.q;
 }
 
-async function submit(uid: string, o: { order_id: string; total_minor: number }, opts: { ref?: string; hash?: string; remarks?: string | null } = {}) {
+async function submit(uid: string, o: { order_id: string; total_minor: number }, opts: { ref?: string; hash?: string; remarks?: string | null; meta?: Record<string, unknown> } = {}) {
   const path = `${uid}/${o.order_id}/r-${Math.random().toString(36).slice(2, 8)}.jpg`;
-  await as(db, member(uid), (tx) => tx.query(`insert into storage.objects (bucket_id, name, owner) values ('payment-receipts', $1, $2)`, [path, uid]));
+  await as(db, member(uid), (tx) => tx.query(`insert into storage.objects (bucket_id, name, owner, metadata) values ('payment-receipts', $1, $2, $3)`,
+    [path, uid, opts.meta ? JSON.stringify(opts.meta) : null]));
   const { rows } = await as(db, member(uid), (tx) =>
     tx.query<{ id: string }>(`select public.submit_payment_proof($1, $2, $3, $4, current_date, $5, $6, $7) as id`,
       [o.order_id, account, opts.ref ?? 'GC-0001', o.total_minor, path, opts.hash ?? hash(1), opts.remarks ?? null]));
@@ -131,5 +132,35 @@ describe('checkout guidance', () => {
     expect(await failure(as(db, adminMfa(), (tx) => tx.query(`update public.settings set value = to_jsonb(repeat('x', 61)) where key = 'payment_review_eta'`)))).toMatch(/3 to 60 characters/);
     expect(await failure(as(db, member(alice), (tx) => tx.query(`update public.settings set value = '"Free!"' where key = 'payment_review_eta' returning key`).then((r) => {
       if (r.rows.length === 0) throw new Error('row-level security: no rows changed'); })))).toMatch(/row-level security|permission denied/);
+  });
+});
+
+describe('receipt size and type (1 MB limit)', () => {
+  it('the receipts bucket refuses files over 1 MB', async () => {
+    const { rows } = await db.query<{ file_size_limit: string }>(`select file_size_limit from storage.buckets where id = 'payment-receipts'`);
+    expect(Number(rows[0]!.file_size_limit)).toBe(1048576);
+  });
+
+  it('accepts a receipt of exactly 1 MB in an allowed type', async () => {
+    const o = await start(alice);
+    expect(await submit(alice, o, { meta: { size: 1048576, mimetype: 'image/webp' } })).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('refuses a receipt over 1 MB, even one uploaded before the limit changed', async () => {
+    const o = await start(alice);
+    expect(await failure(submit(alice, o, { meta: { size: 1048577, mimetype: 'image/jpeg' } }))).toMatch(/receipt_too_large/);
+  });
+
+  it('refuses a file type outside PNG, JPG, WebP and PDF', async () => {
+    const o = await start(alice);
+    expect(await failure(submit(alice, o, { meta: { size: 2000, mimetype: 'image/svg+xml' } }))).toMatch(/receipt_type_invalid/);
+  });
+
+  it('a refused receipt creates no submission, so the order stays open for a new upload', async () => {
+    const o = await start(alice);
+    await failure(submit(alice, o, { meta: { size: 5_000_000, mimetype: 'image/png' } }));
+    const { rows } = await as(db, member(alice), (tx) => tx.query(`select 1 from public.payment_submissions where order_id = $1`, [o.order_id]));
+    expect(rows).toHaveLength(0);
+    expect(await submit(alice, o, { meta: { size: 300_000, mimetype: 'image/png' } })).toBeTruthy();
   });
 });

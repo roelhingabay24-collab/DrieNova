@@ -1,6 +1,6 @@
 import { formatDateTime, formatMinor } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CalendarClock, ChevronRight, Clock, Crown, Info, UploadCloud, Zap } from 'lucide-react';
+import { BookOpen, CalendarClock, Check, ChevronRight, Clock, Crown, Info, UploadCloud, Zap } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { db } from '@/lib/supabase';
 import { MethodLogo, methodSubtitle, TransferDetails, type AccountSnapshot, type PaymentAccount } from './parts';
+import { planReceipt, prepareReceipt, RECEIPT_TYPES } from './prepareReceipt';
 import { paymentCode, paymentError } from './provider';
 
 export { qrUrl, type PaymentAccount } from './parts';
@@ -27,8 +28,7 @@ interface Submission {
 
 interface Guidance { order_ttl_hours: number; review_eta: string; checkout_note: string }
 
-const MAX_BYTES = 5 * 1024 * 1024;
-const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+const TYPES = RECEIPT_TYPES;
 const todayInManila = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 
 async function sha256(file: File) {
@@ -59,24 +59,31 @@ const STATUS: Record<Phase, { label: string; className: string }> = {
 const STEPS = ['Method', 'Transfer', 'Proof', 'Verification'];
 
 function Stepper({ current, complete }: { current: number; complete: boolean }) {
+  // Share of steps finished, for the bar under the steps (state indication; transform only).
+  const progress = complete ? 1 : (current - 1) / STEPS.length;
   return (
-    <ol aria-label="Payment steps" className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
-      {STEPS.map((s, i) => {
-        const n = i + 1;
-        const done = complete || n < current;
-        const active = !complete && n === current;
-        return (
-          <li key={s} className="flex items-center gap-2" aria-current={active ? 'step' : undefined}>
-            <span className={cn('flex size-7 items-center justify-center rounded-full border text-xs font-semibold tabular',
-              active ? 'border-accent bg-accent text-white' : done ? 'border-accent text-accent-text' : 'border-line text-muted')}>
-              {n}<span className="sr-only">{done ? ' (done)' : active ? ' (current)' : ''}</span>
-            </span>
-            <span className={cn(active ? 'font-semibold text-ink' : 'text-muted max-sm:sr-only')}>{s}</span>
-            {n < STEPS.length && <span aria-hidden className="mx-0.5 h-px w-4 bg-line sm:mx-1 sm:w-8" />}
-          </li>
-        );
-      })}
-    </ol>
+    <div>
+      <ol aria-label="Payment steps" className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+        {STEPS.map((s, i) => {
+          const n = i + 1;
+          const done = complete || n < current;
+          const active = !complete && n === current;
+          return (
+            <li key={s} className="flex items-center gap-2" aria-current={active ? 'step' : undefined}>
+              <span className={cn('flex size-7 items-center justify-center rounded-full border text-xs font-semibold tabular transition-colors duration-200',
+                active ? 'border-accent bg-accent text-white' : done ? 'border-accent/40 bg-accent-soft text-accent-text' : 'border-line text-muted')}>
+                {done ? <Check aria-hidden className="size-3.5" /> : n}<span className="sr-only">{done ? ` ${n} (done)` : active ? ' (current)' : ''}</span>
+              </span>
+              <span className={cn(active ? 'font-semibold text-ink' : 'text-muted max-sm:sr-only')}>{s}</span>
+              {n < STEPS.length && <span aria-hidden className={cn('mx-0.5 h-px w-4 transition-colors duration-200 sm:mx-1 sm:w-8', done ? 'bg-accent' : 'bg-line')} />}
+            </li>
+          );
+        })}
+      </ol>
+      <div aria-hidden className="mt-3 h-1 max-w-md overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full origin-left rounded-full bg-accent transition-[scale] duration-(--dur-slow) ease-(--ease-out) motion-reduce:transition-none" style={{ scale: `${progress} 1` }} />
+      </div>
+    </div>
   );
 }
 
@@ -154,10 +161,12 @@ export function BankTransferPage() {
   const submit = useMutation({
     mutationFn: async (account: string) => {
       const order = data.data!.order!;
-      const ext = file!.type === 'application/pdf' ? 'pdf' : file!.type.split('/')[1]!.replace('jpeg', 'jpg');
-      const path = `${userId}/${order.id}/${crypto.randomUUID()}.${ext}`;
+      // The fingerprint is taken from the original file, so the same receipt is caught even if it was shrunk differently.
       const hash = await sha256(file!);
-      const up = await db().storage.from('payment-receipts').upload(path, file!, { contentType: file!.type, upsert: false });
+      const upload = await prepareReceipt(file!);
+      const ext = upload.type === 'application/pdf' ? 'pdf' : upload.type.split('/')[1]!.replace('jpeg', 'jpg');
+      const path = `${userId}/${order.id}/${crypto.randomUUID()}.${ext}`;
+      const up = await db().storage.from('payment-receipts').upload(path, upload, { contentType: upload.type, upsert: false });
       if (up.error) throw new Error(up.error.message);
       const { error } = await db().rpc('submit_payment_proof', {
         p_order_id: order.id, p_account_id: account, p_reference: reference.trim(), p_amount_minor: order.total_minor,
@@ -197,7 +206,7 @@ export function BankTransferPage() {
       account: chosen ? null : 'Choose the account you paid to.',
       reference: reference.trim().length >= 4 ? null : 'Enter the reference number from your bank or e-wallet receipt.',
       paidOn: paidOn ? null : 'Enter the date you paid.',
-      file: !file ? 'Attach a screenshot or PDF of the receipt.' : !TYPES.includes(file.type) ? 'Use a PNG, JPEG, WebP or PDF file.' : file.size > MAX_BYTES ? 'The file must be 5 MB or smaller.' : null,
+      file: !file ? 'Attach a screenshot or PDF of the receipt.' : (() => { const plan = planReceipt(file); return plan.ok ? null : plan.error; })(),
       remarks: remarks.trim().length > 500 ? 'Keep remarks to 500 characters.' : null,
     };
     setErrors(next);
@@ -342,7 +351,7 @@ export function BankTransferPage() {
                           <UploadCloud aria-hidden className="size-6 text-accent-text" />
                         )}
                         {file ? <span className="max-w-full truncate font-medium text-ink">{file.name}</span> : <span className="font-medium text-ink">Upload or drop receipt</span>}
-                        <span className="text-xs text-muted">PNG, JPG, WebP or PDF (max 5 MB)</span>
+                        <span className="text-xs text-muted">PNG, JPG, WebP or PDF, up to 1 MB. Larger screenshots are resized for you.</span>
                       </label>
                       {errors.file && <p id="receipt-error" role="alert" className="text-sm text-short">{errors.file}</p>}
                     </div>
@@ -351,8 +360,11 @@ export function BankTransferPage() {
                   </div>
                   <p className="text-xs leading-relaxed text-muted">
                     Payments are verified by hand and are not refundable once access is given, except as the policy or the law provides. By paying, you agree to the{' '}
-                    <Link to="/legal/mentorship" className="underline underline-offset-4 hover:text-ink">mentorship agreement</Link> and the{' '}
-                    <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment and refund policy</Link>.
+                    <Link to="/legal/terms" className="underline underline-offset-4 hover:text-ink">terms</Link>, the{' '}
+                    <Link to="/legal/mentorship" className="underline underline-offset-4 hover:text-ink">mentorship agreement</Link>, the{' '}
+                    <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment policy</Link> and the{' '}
+                    <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation policy</Link>, and confirm you have read the{' '}
+                    <Link to="/legal/risk" className="underline underline-offset-4 hover:text-ink">risk disclosure</Link>.
                   </p>
                   {submit.isError && <Notice kind="error">{(submit.error as Error).message}</Notice>}
                   <Button type="submit" size="lg" loading={submit.isPending} disabled={accounts.length === 0}>Submit proof of payment</Button>

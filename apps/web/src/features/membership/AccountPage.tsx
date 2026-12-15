@@ -2,7 +2,7 @@ import { formatDate, formatDateTime, formatMinor, validateDisplayName } from '@d
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
 import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
@@ -110,9 +110,9 @@ export function AccountPage() {
 
       <section aria-labelledby="orders" className="mt-8">
         <h2 id="orders" className="mb-1 text-sm font-semibold">Orders</h2>
-        <p className="mb-3 text-sm text-muted">Keep your order reference handy if you have a payment issue. <Link to="/legal/payments" className="font-medium text-accent-text underline">Payment help</Link></p>
+        <p className="mb-3 text-sm text-muted">Keep your order reference handy if you have a payment issue. <Link to="/contact" className="font-medium text-accent-text underline">Contact support</Link></p>
         {orders.isPending ? <LoadingBlock /> : orders.isError ? <ErrorNotice error={orders.error} onRetry={() => orders.refetch()} /> :
-         orders.data.rows.length === 0 ? <EmptyState title={page ? 'No orders on this page' : 'No orders yet'}>Purchases and renewals appear here.</EmptyState> : (
+         orders.data.rows.length === 0 ? <EmptyState title={page ? 'No orders on this page' : 'No orders yet'} action={page ? undefined : <ButtonLink to="/courses" variant="secondary" size="sm">Browse courses</ButtonLink>}>Purchases and renewals appear here.</EmptyState> : (
           <Card><ul aria-label="Your orders" className="divide-y divide-line">
             {orders.data.rows.map((o) => {
               const state = memberPaymentState(o);

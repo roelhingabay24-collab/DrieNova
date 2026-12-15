@@ -311,7 +311,7 @@ export function SignupPage() {
         {errors.risk && <p role="alert" className="text-sm text-short">{errors.risk}</p>}
         {serverError && <Notice kind="error">{serverError}</Notice>}
         <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Create account</Button>
-        <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/community" className="underline">community guidelines</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link>.</p>
+        <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link>, <Link to="/legal/community" className="underline">community guidelines</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
       </form>
     </AuthShell>
   );

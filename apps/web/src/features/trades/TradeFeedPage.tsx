@@ -1,6 +1,6 @@
 import type { TradeOutcome } from '@drienova/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, X } from 'lucide-react';
+import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -185,6 +185,9 @@ function TradeJournal() {
   const rawStatus = params.get('status') ?? '';
   const statusFilter = rawStatus === 'open' || rawStatus === 'closed' ? rawStatus : '';
   const filtered = Boolean(instrument || since || outcome || statusFilter);
+  // On phones the full filter form sits behind a button so the entries stay on the first screen.
+  const formFilters = [instrument, since, outcome].filter(Boolean).length;
+  const [filtersOpen, setFiltersOpen] = useState(formFilters > 0);
   const feed = useTradeFeed({ instrument, since, outcome });
   const [chartFor, setChartFor] = useState<TradeWithUpdates | null>(null);
   const [showStats, setShowStats] = useState(false);
@@ -316,7 +319,7 @@ function TradeJournal() {
       <JournalTabs current="trades" />
       {(active || allTrades.length > 0 || filtered) && (
         <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
-          <form key={`${instrument}/${since}/${outcome}`} className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
+          <form id="journal-filters" key={`${instrument}/${since}/${outcome}`} className={cn('grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]', !filtersOpen && 'max-lg:hidden')} onSubmit={(event) => {
             event.preventDefault();
             const next = new URLSearchParams();
             for (const [key, value] of new FormData(event.currentTarget)) {
@@ -334,7 +337,12 @@ function TradeJournal() {
             <TextField label="Published since (PHT)" type="date" name="since" defaultValue={since} />
             <div className="flex items-end gap-2"><Button variant="secondary" type="submit" className="w-full lg:w-auto">Filter</Button>{filtered && <Button variant="ghost" onClick={() => setParams({})}>Clear</Button>}</div>
           </form>
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5">
+          <div className={cn('mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5', !filtersOpen && 'max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0')}>
+            <button type="button" aria-expanded={filtersOpen} aria-controls="journal-filters" onClick={() => setFiltersOpen((v) => !v)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2 pointer-coarse:min-h-11 lg:hidden">
+              <SlidersHorizontal aria-hidden className="size-3.5" />Filters{formFilters > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] tabular text-accent-text">{formFilters}</span>}
+            </button>
+            {filtered && !filtersOpen && <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setParams({})}>Clear</Button>}
             <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
               {STATUS_CHIPS.map((chip) => {
                 const pressed = statusFilter === chip.value;
@@ -499,7 +507,7 @@ function TradeJournal() {
             </div>
           } />
         ) : active ? (
-          <EmptyState icon={<CandlestickChart />} title="No journal entries right now">New entries appear here as soon as they are published.</EmptyState>
+          <EmptyState icon={<CandlestickChart />} title="No journal entries right now" action={<ButtonLink to="/videos" variant="secondary" size="sm">Watch the video library</ButtonLink>}>New entries appear here as soon as they are published.</EmptyState>
         ) : (
           <EmptyState icon={<CandlestickChart />} title="The trading journal is for members" action={<ButtonLink to="/pricing">See membership</ButtonLink>}>
             An active membership shows every entry published in the last 30 days.

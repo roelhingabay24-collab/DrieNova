@@ -32,7 +32,7 @@ export function HeroVideo() {
         {!started && (
           <button type="button" onClick={start} aria-label="Play the 42-second introduction"
             className="absolute inset-0 flex cursor-pointer items-center justify-center scrim-bottom outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white">
-            <span aria-hidden className="inline-flex size-16 items-center justify-center rounded-full bg-white/95 text-[#0b111b] shadow-xl shadow-shade/40 ring-8 ring-white/15 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none sm:size-20">
+            <span aria-hidden className="inline-flex size-16 items-center justify-center rounded-full bg-white/95 text-[#0b111b] shadow-xl shadow-shade/40 ring-8 ring-white/15 hover-zoom-strong sm:size-20">
               <Play className="ml-1 size-7 fill-current sm:size-8" />
             </span>
             <span aria-hidden className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-md bg-black/60 px-2.5 py-1 text-[13px] font-medium text-white backdrop-blur-sm sm:bottom-4 sm:left-4">

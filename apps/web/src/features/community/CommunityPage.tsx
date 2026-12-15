@@ -2,7 +2,7 @@ import type { CommunityPost } from '@drienova/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { MessageCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
@@ -73,7 +73,7 @@ export function CommunityPage() {
       {error ? <ErrorNotice error={error} onRetry={() => { void pinned.refetch(); void rest.refetch(); }} /> :
        pinned.isPending || rest.isPending ? <LoadingBlock label="Loading posts" /> :
        posts.length === 0 ? (
-         <EmptyState icon={<MessageCircle className="size-7" />} title="No posts yet">Your mentor’s posts and announcements appear here.</EmptyState>
+         <EmptyState icon={<MessageCircle className="size-7" />} title="No posts yet" action={<ButtonLink to="/trades" variant="secondary" size="sm">Open the journal</ButtonLink>}>Your mentor’s posts and announcements appear here.</EmptyState>
        ) : (
         <div className="space-y-4">
           <div className="rounded-lg border border-line [&>*+*]:border-t [&>*+*]:border-line">

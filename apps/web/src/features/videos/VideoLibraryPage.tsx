@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { AsyncContent } from '@/components/ui/async-content';
 import { MediaCardLink } from '@/components/ui/media-card-link';
+import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { thumbUrl, useBookmarks, useVideoProgress, useVideos, VideoLibraryReadError, type Progress } from './queries';
@@ -21,7 +22,7 @@ function Thumb({ video, progress }: { video: Video; progress?: Progress }) {
   return (
     <div className="relative aspect-video overflow-hidden rounded-lg border border-line bg-surface-2">
       {src
-        ? <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]', !video.can_watch && 'opacity-60')} />
+        ? <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover hover-zoom', !video.can_watch && 'opacity-60')} />
         : <CourseCover slug={video.id} className={cn('size-full', !video.can_watch && 'opacity-60')} />}
       {video.duration_seconds > 0 && (
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">{formatMinutes(video.duration_seconds)}</span>
@@ -122,7 +123,7 @@ export function VideoLibraryPage() {
       <AsyncContent query={videos} loadingLabel="Loading videos" errorMessage="Check your connection and try loading the video library again."
         onRetry={() => videos.refetch()} retainDataOnError={transientVideoError} empty={(data) => list.length > 0 ? null : (
           <EmptyState icon={<PlayCircle className="size-7" />}
-            action={query ? <button type="button" onClick={() => setQ('')} className="min-h-11 text-sm font-semibold text-accent-text underline">Clear search</button> : undefined}
+            action={query ? <button type="button" onClick={() => setQ('')} className="min-h-11 text-sm font-semibold text-accent-text underline">Clear search</button> : data.length === 0 ? <ButtonLink to="/courses" variant="secondary" size="sm">Browse courses</ButtonLink> : undefined}
             title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : chosenCategory ? `No ${categoryLabel(chosenCategory.value).toLowerCase()} videos yet` : data.length === 0 ? 'No videos yet' : 'No videos to show'}>
             {query ? 'Try another word, or clear the search.' : filter === 'saved' ? 'Use Save on any video to keep it here.' : 'New videos appear here as soon as they are published.'}
           </EmptyState>

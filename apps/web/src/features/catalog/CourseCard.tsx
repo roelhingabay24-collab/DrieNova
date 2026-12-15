@@ -12,7 +12,7 @@ export function CourseCard({ course, index = 0, headingLevel = 3 }: { course: Co
     <MediaCardLink to={`/courses/${course.slug}`} style={{ ['--i' as string]: index }} variant="surface" title={course.title}
       headingLevel={headingLevel} media={
         <div className="relative aspect-[16/9] overflow-hidden">
-          <CourseCover slug={course.slug} className="transition-transform duration-200 ease-out group-hover:scale-[1.02]" />
+          <CourseCover slug={course.slug} className="hover-zoom" />
           {stats.previews > 0 && (
             <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
               <PlayCircle aria-hidden className="size-3.5" /> Free preview

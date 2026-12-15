@@ -9,6 +9,8 @@ import { useAuth } from '@/lib/auth';
 import { Container } from '@/layouts/Layouts';
 import { TradeTicket } from '@/features/trades/TradeTicket';
 import { CourseCard } from './CourseCard';
+import { FAQS } from '@/features/legal/faqs';
+import { FaqList } from '@/features/legal/FaqList';
 import { HeroVideo } from './HeroVideo';
 import { MENTOR, PRINCIPLES } from './mentor';
 import { usePlans, useCourses } from './queries';
@@ -42,18 +44,9 @@ const pillars = [
 
 const steps = [
   { title: 'Request an invitation', body: 'Tell us about your experience and what you want to learn.' },
-  { title: 'Receive your link', body: 'If it is a fit, we email a personal invitation link.' },
+  { title: 'Get your invitation', body: 'If it is a fit, we send you personal sign-up details.' },
   { title: 'Choose and pay', body: 'Pick a course or membership. Pay by bank transfer or QR; no card, no auto-renew.' },
   { title: 'Start learning', body: 'Access opens as soon as your payment is confirmed.' },
-];
-
-const faqs = [
-  { q: 'Who is DrieNova for?', a: 'Traders in the Philippines who want to understand price action and risk properly, from beginners with the basics to traders who want structure and accountability.' },
-  { q: 'Why is membership by invitation?', a: 'To keep the community small and focused, and to make sure the mentor can stay reachable. Every request is read by a person.' },
-  { q: 'Is this financial advice or a signal service?', a: 'No. DrieNova is education. Journal entries show the mentor’s own reasoning for learning, not instructions to copy. We do not manage money, hold funds, or promise returns.' },
-  { q: 'How do I pay?', a: 'By direct bank or e-wallet transfer to the accounts shown at checkout, including their QR codes. You upload your receipt, and access opens once the payment is verified. Nothing is charged automatically.' },
-  { q: 'Can I get a refund?', a: 'Payments are not refundable for change of mind once access is given, but refunds or other remedies apply in cases such as duplicate payments or services not delivered. See the payment and refund policy.', link: { to: '/legal/payments', label: 'Payment and refund policy' } },
-  { q: 'Do you recommend brokers?', a: 'No. You choose your own broker and should check that it is allowed to operate where you live. Any paid relationship with a platform is disclosed where it is mentioned.' },
 ];
 
 function SectionHead({ id, eyebrow, title, children }: { id: string; eyebrow?: string; title: string; children?: ReactNode }) {
@@ -70,7 +63,7 @@ function PrimaryCta({ size = 'lg' }: { size?: 'lg' | 'md' }) {
   const { userId } = useAuth();
   return userId
     ? <ButtonLink to="/dashboard" size={size} className="nudge-arrow">Open the app <ArrowRight aria-hidden className="size-4" /></ButtonLink>
-    : <ButtonLink to="/apply" size={size} className="nudge-arrow">Request an invitation <ArrowRight aria-hidden className="size-4" /></ButtonLink>;
+    : <ButtonLink to="/apply" size={size} className="nudge-arrow">Request invitation <ArrowRight aria-hidden className="size-4" /></ButtonLink>;
 }
 
 function MentorSection() {
@@ -168,7 +161,7 @@ export function LandingPage() {
             </p>
             <div className="motion-rise mt-7 flex flex-wrap items-center gap-3" style={{ ['--i' as string]: 3 }}>
               <PrimaryCta />
-              <ButtonLink to="/courses" size="lg" variant="secondary">Explore the courses</ButtonLink>
+              <ButtonLink to="/courses" size="lg" variant="secondary">Explore courses</ButtonLink>
             </div>
             <ul className="mt-6 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted">
               {['Prices in pesos', 'Bank transfer or QR', 'Education, never signals'].map((t) => (
@@ -203,7 +196,7 @@ export function LandingPage() {
         <Container>
           <div className="mb-8 flex items-end justify-between gap-4">
             <SectionHead id="courses" eyebrow="Courses" title="Start with the fundamentals">
-              Buy once and keep it. Short lessons, one idea and one chart each. Preview lessons are free.
+              Buy once, with no end date. Short lessons, one idea and one chart each. Preview lessons are free.
             </SectionHead>
             <Link to="/courses" className="nudge-arrow hidden shrink-0 items-center gap-1 text-sm font-medium text-accent-text hover:underline sm:inline-flex">All courses <ArrowRight aria-hidden className="size-4" /></Link>
           </div>
@@ -260,22 +253,12 @@ export function LandingPage() {
         <Container className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
           <div>
             <SectionHead id="faq" eyebrow="Questions" title="Before you apply" />
-            <div className="mt-8"><PrimaryCta size="md" /></div>
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <PrimaryCta size="md" />
+              <Link to="/faq" className="nudge-arrow inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">All questions <ArrowRight aria-hidden className="size-4" /></Link>
+            </div>
           </div>
-          <div className="divide-y divide-line border-y border-line">
-            {faqs.map((f) => (
-              <details key={f.q} className="group">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-4 font-medium [&::-webkit-details-marker]:hidden">
-                  <ArrowRight aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                  {f.q}
-                </summary>
-                <div className="pb-5 pl-7 text-[15px] leading-relaxed text-muted">
-                  <p>{f.a}</p>
-                  {f.link && <Link to={f.link.to} className="mt-2 inline-block font-medium text-accent-text hover:underline">{f.link.label}</Link>}
-                </div>
-              </details>
-            ))}
-          </div>
+          <FaqList items={FAQS.filter((f) => f.landing)} />
         </Container>
       </section>
     </>
