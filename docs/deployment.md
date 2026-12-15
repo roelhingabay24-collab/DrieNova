@@ -12,6 +12,13 @@ Record each completed step and its result in `docs/evidence-ledger.md`.
 
 Docker is not needed. `db push` connects directly to the hosted database, and `functions deploy --use-api` bundles on Supabase's side.
 
+**Development project (ADR 0011).** Do not point a local `npm run dev` at production. Every sign-up, upload and payment made while testing would land in live data.
+1. Create a second Free project, for example `drienova-dev`.
+2. Apply the migrations to it: `npx supabase db push --db-url <dev-db-url>`.
+3. Put its URL and public key in the root `.env`.
+
+Keep the production values only in the Cloudflare build variables and in `data/backup.env`.
+
 ## 1. Link the project
 
 ```bash
@@ -150,9 +157,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 
   Do **not** use `supabase db dump` for this: it runs `pg_dump` inside a Docker container. Install the PostgreSQL 17 *client tools* instead, which need no Docker or server install. Use the session-pooler connection string from Dashboard → Connect:
 
-  ```bash
-  pg_dump "$SUPABASE_DB_URL" --schema=public --schema=private --no-owner --no-privileges -Fc -f drienova-YYYYMMDD.dump
-  ```
+  Then run `npm run backup && npm run backup:verify`. It dumps the app schemas, the member accounts (`auth`, data only) and every storage file into the git-ignored `data/backups/` (setup: `data/README.md`). A dump of only `public` and `private` is not enough, because it loses every login.
 
-  Restore into a scratch Supabase project with `pg_restore` to test the backup; see `operations.md`. Keep dump files out of git, since they contain personal data. `auth` and `storage` objects are platform-managed and not included; storage files need a separate export.
+  Practise the restore in a scratch Supabase project (`operations.md` §2).
 - **Payments:** while a fix is prepared, pause new checkouts by disabling the plans (`plans.enabled = false` in Admin) and hiding the receiving accounts. Proofs already submitted can still be reviewed.

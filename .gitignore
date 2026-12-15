@@ -22,3 +22,7 @@ supabase/bundle.sql
 
 # Scratch screenshots, reports and side projects; never committed
 output/
+
+# Local data: backups with member data and receipts, and backup.env with keys (ADR 0011). Never committed.
+data/*
+!data/README.md
