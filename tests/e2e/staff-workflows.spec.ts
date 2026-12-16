@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockSupabase, USER_ID } from './fixtures';
+import { fixtureSession, mockSupabase, USER_ID } from './fixtures';
 
 const staff = { signedIn: true, admin: true, aal: 'aal2' } as const;
 const member = { signedIn: true, member: true } as const;
@@ -235,13 +235,45 @@ test('members see rejected proofs, change password without re-entering email, an
   await shot(page, 'dashboard', info.project.name);
   await page.goto('/account');
   await expect(page.getByText('DN-B5300000')).toBeVisible();
-  await page.getByRole('button', { name: 'Open notifications' }).click();
+  await page.getByRole('button', { name: 'Manage', exact: true }).click();
   await page.getByLabel('Payment decisions').check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
   await expect(page.getByRole('link', { name: 'Payment needs new proof' })).toHaveAttribute('href', `/checkout/${orderId}`);
   await noOverflow(page);
   await shot(page, 'account', info.project.name);
-  await page.getByRole('link', { name: 'Change password' }).click();
+  // Password change: the current password is checked by Supabase Auth before the new one is saved.
+  await page.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => (route.request().postDataJSON() as { password: string }).password === 'current-pass-1'
+    ? route.fulfill({ json: fixtureSession(member) })
+    : route.fulfill({ status: 400, json: { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' } }));
+  let passwordUpdates = 0;
+  await page.route('**/auth/v1/user', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    passwordUpdates += 1;
+    return route.fulfill({ json: fixtureSession(member).user });
+  });
+  // The fields stay hidden until the member asks to change the password.
+  await expect(page.getByLabel(/^Current password/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const passwordForm = page.getByRole('dialog', { name: 'Change password' });
+  await passwordForm.getByRole('button', { name: 'Update password' }).click();
+  await expect(passwordForm.getByText('Enter your current password.')).toBeVisible();
+  await passwordForm.getByLabel(/^Current password/).fill('wrong-pass-00');
+  await passwordForm.getByLabel(/^New password/).fill('brand-new-pass-1');
+  await passwordForm.getByLabel(/^Confirm new password/).fill('brand-new-pass-2');
+  await passwordForm.getByRole('button', { name: 'Update password' }).click();
+  await expect(passwordForm.getByText('The passwords do not match.')).toBeVisible();
+  await passwordForm.getByLabel(/^Confirm new password/).fill('brand-new-pass-1');
+  await passwordForm.getByRole('button', { name: 'Update password' }).click();
+  await expect(passwordForm.getByText('Your current password is incorrect.')).toBeVisible();
+  expect(passwordUpdates).toBe(0);
+  await passwordForm.getByLabel(/^Current password/).fill('current-pass-1');
+  await passwordForm.getByRole('button', { name: 'Update password' }).click();
+  await expect(page.getByText('Password updated')).toBeVisible();
+  expect(passwordUpdates).toBe(1);
+  await expect(passwordForm).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(passwordForm.getByLabel(/^Current password/)).toHaveValue('');
+  await passwordForm.getByRole('link', { name: 'Email me a reset link' }).click();
   await expect(page.getByText('Send a password reset link to', { exact: false })).toBeVisible();
   await expect(page.getByRole('textbox', { name: /Email/ })).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -266,6 +298,8 @@ test('members can retry a knowledge check and keep journal or video filters in t
   await noOverflow(page);
   await shot(page, 'lesson-practice', info.project.name);
   await page.goto('/trades');
+  // On phones the full filter form opens from the Filters button.
+  if (test.info().project.name === 'mobile') await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Instrument', { exact: true }).fill('EUR/USD');
   await page.getByLabel('Outcome', { exact: true }).selectOption('stopped_out');
   const requested = page.waitForRequest((request) => {
@@ -285,7 +319,9 @@ test('members can retry a knowledge check and keep journal or video filters in t
   await page.goto('/videos?filter=saved&q=risk');
   const search = page.getByRole('searchbox', { name: 'Search videos' });
   await expect(search).toHaveValue('risk');
-  await page.getByRole('button', { name: 'All videos' }).click();
+  const show = page.getByRole('combobox', { name: 'Show videos' });
+  await expect(show).toHaveValue('saved');
+  await show.selectOption('all');
   await expect(search).toHaveValue('risk');
   await expect(page).toHaveURL(/\/videos\?q=risk$/);
   await page.getByRole('button', { name: 'Clear search' }).click();

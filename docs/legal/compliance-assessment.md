@@ -2,6 +2,8 @@
 
 Version 0.1 (2026-12-06). Prepared for the owner, and for the Philippine lawyer and accountant who confirm it.
 
+> **Update 2026-12-14.** Several §5 gaps have since been built: invitation-only sign-up, manual refund recording (which revokes access), and the "trade feed" renamed to the trading journal. The policies were restructured and audited in [content-audit.md](content-audit.md). The seller details and invoicing are still open.
+
 **This is not legal or tax advice.** It is a research summary, with each point graded:
 
 - **Verified:** stated by a primary source (a law, a government issuance or a regulator's page).

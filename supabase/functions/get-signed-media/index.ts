@@ -1,9 +1,11 @@
-// POST /functions/v1/get-signed-media  { kind: 'lesson' | 'trade_chart' | 'video', id: uuid }
+// POST /functions/v1/get-signed-media  { kind: 'lesson' | 'trade_chart' | 'trade_update_chart' | 'video' | 'library_chart', id: uuid }
 // Authorization is decided by public.authorize_media() running as the caller (RLS + auth.uid()).
 // Only then does the service role sign a short-lived URL. Signed URLs are not DRM: anyone holding
 // the link can use it until it expires, so the TTL is kept short (settings.signed_url_ttl_seconds).
 import { json, log, preflight, readJson, UUID_RE } from '../_shared/http.ts';
 import { callerClient, serviceClient } from '../_shared/supabase.ts';
+
+const MEDIA_KINDS = new Set(['lesson', 'trade_chart', 'trade_update_chart', 'video', 'library_chart']);
 
 Deno.serve(async (req) => {
   const pre = preflight(req);
@@ -17,7 +19,7 @@ Deno.serve(async (req) => {
     return json(req, 400, { error: 'invalid_request' });
   }
   const { kind, id } = body;
-  if ((kind !== 'lesson' && kind !== 'trade_chart' && kind !== 'trade_update_chart' && kind !== 'video') || typeof id !== 'string' || !UUID_RE.test(id)) {
+  if (typeof kind !== 'string' || !MEDIA_KINDS.has(kind) || typeof id !== 'string' || !UUID_RE.test(id)) {
     return json(req, 400, { error: 'invalid_request' });
   }
 

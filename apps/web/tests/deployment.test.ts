@@ -38,3 +38,13 @@ describe('Cloudflare Workers build', () => {
     expect(() => configureVite(build)).not.toThrow();
   });
 });
+
+describe('font assets and the CSP', () => {
+  it('never inlines fonts as data: URIs, because font-src allows only self', () => {
+    const limit = configureVite(build).build?.assetsInlineLimit as (file: string, content: Buffer) => boolean | undefined;
+    const tiny = Buffer.alloc(100);
+    expect(limit('/src/fonts/inter-latin-ext.woff2', tiny)).toBe(false);
+    expect(limit('/src/fonts/mono.woff', tiny)).toBe(false);
+    expect(limit('/src/icon.svg', tiny)).toBeUndefined();
+  });
+});

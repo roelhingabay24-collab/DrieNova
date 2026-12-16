@@ -17,7 +17,7 @@ import {
   type LessonNote, type PlaybackSpeed,
 } from './lessonNotes';
 import { answers, useLessonPractice, type Answer, type Practice } from './lessonPractice';
-import { useVideoShortcuts, VideoControlsBar } from './VideoControlsBar';
+import { useStageFullscreen, useVideoShortcuts, VideoControlsBar } from './VideoControlsBar';
 
 const SAVE_EVERY_SECONDS = 15;
 
@@ -226,7 +226,9 @@ export function LessonPlayerPage() {
     userId && canWatch && lessons.length > 0
     && lessons.every((l) => l.id === savedLesson || progress.data?.get(l.id)?.completed),
   );
-  useVideoShortcuts(videoRef, speed, setSpeed, canWatch);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useStageFullscreen(stageRef, videoRef);
+  useVideoShortcuts(videoRef, speed, setSpeed, canWatch, fullscreen.toggle);
 
   useEffect(() => {
     lastSaved.current = 0;
@@ -287,7 +289,8 @@ export function LessonPlayerPage() {
             <ChevronLeft aria-hidden className="size-4" /> {course.data.title}
           </Link>
         )}
-        <div className="relative aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
+        <div ref={stageRef} className="video-stage">
+        <div className="video-stage-media relative aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
           {!canWatch && access.isError ? <div className="grid h-full place-items-center p-4"><ErrorNotice error={access.error} onRetry={() => void access.refetch()} /></div> :
           !canWatch && userId && access.isPending ? <div className="grid h-full place-items-center p-6"><LoadingBlock label="Checking course access" /></div> : !canWatch ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink">
@@ -305,8 +308,9 @@ export function LessonPlayerPage() {
               controls
               playsInline
               preload="metadata"
-              controlsList="nodownload"
+              controlsList="nodownload nofullscreen"
               className="size-full bg-black"
+              onDoubleClick={fullscreen.toggle}
               onLoadedMetadata={(e) => {
                 e.currentTarget.playbackRate = speed;
                 const start = progress.data?.get(lesson.id)?.seconds ?? 0;
@@ -359,7 +363,8 @@ export function LessonPlayerPage() {
             </div>
           )}
         </div>
-        {canWatch && media.data && <VideoControlsBar videoRef={videoRef} speed={speed} onSpeed={setSpeed} />}
+        {canWatch && media.data && <VideoControlsBar videoRef={videoRef} speed={speed} onSpeed={setSpeed} fullscreen={fullscreen} />}
+        </div>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
           <div>
             {inApp

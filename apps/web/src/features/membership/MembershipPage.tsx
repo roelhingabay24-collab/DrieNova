@@ -9,6 +9,7 @@ import { db, isConfigured } from '@/lib/supabase';
 import { usePlans } from '../catalog/queries';
 import { useCheckout } from '../checkout/useCheckout';
 import { useMemberships } from '../learning/queries';
+import { PricingCards, PricingFaq } from './PricingCards';
 
 interface PlanOrder {
   id: string; status: string; total_minor: number; created_at: string; paid_at: string | null; expires_at?: string | null;
@@ -28,6 +29,19 @@ function usePlanOrders() {
         .eq('user_id', userId!).order('created_at', { ascending: false }).limit(20);
       if (error) throw error;
       return (data as unknown as PlanOrder[]).filter((o) => o.order_items.some((i) => i.product_kind === 'plan'));
+    },
+  });
+}
+
+/** Names of the bank and e-wallet accounts members can pay into (labels only), to show before checkout. */
+function usePaymentMethods(enabled: boolean) {
+  return useQuery({
+    queryKey: ['payment-methods'],
+    enabled: isConfigured && enabled,
+    queryFn: async () => {
+      const { data, error } = await db().from('payment_accounts').select('id, label, kind').eq('enabled', true).order('sort_order').order('label');
+      if (error) throw error;
+      return data as { id: string; label: string; kind: 'bank' | 'ewallet' }[];
     },
   });
 }
@@ -59,11 +73,52 @@ const STATE: Record<string, { label: string; tone: 'long' | 'warn' | 'neutral' |
   active: { label: 'Active', tone: 'long' }, ending_soon: { label: 'Ending soon', tone: 'warn' }, expired: { label: 'Expired', tone: 'short' }, none: { label: 'No membership', tone: 'neutral' },
 };
 
+const PAY_STEPS = [
+  'Choose a plan. We create an order with your payment code.',
+  'Scan our bank or e-wallet QR code, or transfer to the account shown. Pay the exact amount.',
+  'Send the reference number and a screenshot of your receipt.',
+  'We verify the transfer by hand, usually within one business day. Your days start then.',
+];
+
+const POLICY_LINKS = (
+  <>No cards, no payment gateway and no automatic deductions. See the <Link to="/legal/membership" className="underline">membership</Link>, <Link to="/legal/payments" className="underline">payment</Link> and <Link to="/legal/refunds" className="underline">refund</Link> policies.</>
+);
+
+/** The manual bank-transfer steps: a side panel, or a full-width row of steps when the page has nothing else yet. */
+function HowToPay({ wide = false }: { wide?: boolean }) {
+  if (!wide) {
+    return (
+      <section aria-labelledby="how-to-pay" className="rounded-lg border border-line p-5">
+        <h2 id="how-to-pay" className="flex items-center gap-2 font-semibold"><QrCode aria-hidden className="size-4" /> How to pay</h2>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-muted">{PAY_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
+        <p className="mt-3 text-xs text-muted">{POLICY_LINKS}</p>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="how-to-pay">
+      <h2 id="how-to-pay" className="flex items-center gap-2 font-semibold"><QrCode aria-hidden className="size-4" /> How to pay</h2>
+      <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {PAY_STEPS.map((t, i) => (
+          <li key={t} className="flex gap-3 rounded-lg border border-line p-4 text-sm text-muted">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent-text tabular">{i + 1}</span>
+            <span><span className="sr-only">Step {i + 1}: </span>{t}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-xs text-muted">{POLICY_LINKS}</p>
+    </section>
+  );
+}
+
 export function MembershipPage() {
   const m = useMemberships();
   const plans = usePlans();
   const orders = usePlanOrders();
   const checkout = useCheckout();
+  const memberState = m.data?.summary.state;
+  const offering = Boolean(memberState) && memberState !== 'active' && memberState !== 'ending_soon';
+  const methods = usePaymentMethods(offering && Boolean(plans.data?.length));
 
   if (m.isPending) return <LoadingBlock label="Loading membership" />;
   if (m.isError) return <ErrorNotice error={m.error} onRetry={() => m.refetch()} />;
@@ -82,8 +137,22 @@ export function MembershipPage() {
   return (
     <>
       <PageHeader title="Membership" />
+      {offering && (
+        plans.isPending ? <div className="mb-8"><LoadingBlock label="Loading plans" /></div> : plans.isError ? <div className="mb-8"><ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /></div> : plans.data.length === 0 ? (
+          <div className="mb-8"><Notice kind="info" title="Membership is not open yet">
+            No membership plan is available right now, so there is nothing to pay. <Link to="/contact" className="font-medium underline">Contact support</Link> if you were told to join.
+          </Notice></div>
+        ) : (
+          <>
+            {open && <div className="mb-4"><Notice kind="info">You have an unfinished order. <Link to={`/checkout/${open.id}`} className="font-medium underline">Continue it</Link> instead of starting another.</Notice></div>}
+            <PricingCards plans={plans.data} renew={summary.state === 'expired'} checkout={checkout} methods={methods.data} title={summary.state === 'expired' ? 'Renew your membership' : 'Choose your membership'} />
+          </>
+        )
+      )}
+      {offering && summary.state === 'none' && rows.length === 0 && orders.data?.length === 0 ? <><HowToPay wide /><PricingFaq /></> : (
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
+          {summary.state !== 'none' && (
           <section aria-labelledby="status" className="rounded-lg border border-line p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -107,7 +176,9 @@ export function MembershipPage() {
               <div className="mt-5 border-t border-line pt-4"><Benefits plan={currentPlan} courses={includedCourses} /></div>
             )}
           </section>
+          )}
 
+          {!(offering && orders.data?.length === 0) && (
           <section aria-labelledby="payments">
             <h2 id="payments" className="mb-3 text-sm font-semibold">Payment status</h2>
             {orders.isPending ? <LoadingBlock /> : orders.isError ? <ErrorNotice error={orders.error} onRetry={() => orders.refetch()} /> :
@@ -131,6 +202,7 @@ export function MembershipPage() {
               </ul>
             )}
           </section>
+          )}
 
           {rows.length > 0 && (
             <section aria-labelledby="history">
@@ -149,18 +221,23 @@ export function MembershipPage() {
         </div>
 
         <aside className="space-y-6">
+          {live && (
           <section aria-labelledby="renew" className="rounded-lg border border-line p-5">
-            <h2 id="renew" className="font-semibold">{live ? 'Renew' : summary.state === 'expired' ? 'Renew your membership' : 'Join'}</h2>
-            <p className="mt-1 text-sm text-muted">{live ? 'New days start after your current period ends. Nothing renews automatically.' : 'Nothing renews automatically: you pay for each period.'}</p>
+            <h2 id="renew" className="font-semibold">Renew</h2>
+            <p className="mt-1 text-sm text-muted">New days start after your current period ends. Nothing renews automatically.</p>
             {open && <Notice kind="info" className="mt-3">You have an unfinished order. <Link to={`/checkout/${open.id}`} className="font-medium underline">Continue it</Link> instead of starting another.</Notice>}
-            {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} /> : (
+            {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /> : plans.data.length === 0 ? (
+              <Notice kind="info" className="mt-4" title="Membership is not open yet">
+                No membership plan is available right now, so there is nothing to pay. <Link to="/contact" className="font-medium underline">Contact support</Link> if you were told to join.
+              </Notice>
+            ) : (
               <ul className="mt-4 space-y-2">
                 {plans.data.map((p) => (
                   <li key={p.id} className="rounded-lg border border-line px-3 py-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-sm"><span className="font-medium">{p.name}</span><span className="block text-muted">{formatPrice(p.price_minor)} · {p.duration_days} days</span></span>
-                      <Button size="sm" variant={live ? 'secondary' : 'primary'} loading={checkout.isPending && checkout.variables?.productId === p.id}
-                        onClick={() => checkout.mutate({ kind: 'plan', productId: p.id })}>{live || summary.state === 'expired' ? 'Renew' : 'Join'}</Button>
+                      <Button size="sm" variant="secondary" loading={checkout.isPending && checkout.variables?.productId === p.id}
+                        onClick={() => checkout.mutate({ kind: 'plan', productId: p.id })}>Renew</Button>
                     </div>
                     <details className="mt-2 border-t border-line pt-2">
                       <summary className="cursor-pointer text-sm font-medium text-accent-text">Included benefits</summary>
@@ -172,19 +249,12 @@ export function MembershipPage() {
             )}
             {checkout.isError && <Notice kind="error" className="mt-3">{(checkout.error as Error).message}</Notice>}
           </section>
+          )}
 
-          <section aria-labelledby="how-to-pay" className="rounded-lg border border-line p-5">
-            <h2 id="how-to-pay" className="flex items-center gap-2 font-semibold"><QrCode aria-hidden className="size-4" /> How to pay</h2>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-muted">
-              <li>Choose a plan. We create an order with your payment code.</li>
-              <li>Scan our bank or e-wallet QR code, or transfer to the account shown. Pay the exact amount.</li>
-              <li>Send the reference number and a screenshot of your receipt.</li>
-              <li>We verify the transfer by hand, usually within one business day. Your days start then.</li>
-            </ol>
-            <p className="mt-3 text-xs text-muted">No cards, no payment gateway and no automatic deductions. See <Link to="/legal/payments" className="underline">Payments and refunds</Link>.</p>
-          </section>
+          <HowToPay />
         </aside>
       </div>
+      )}
     </>
   );
 }

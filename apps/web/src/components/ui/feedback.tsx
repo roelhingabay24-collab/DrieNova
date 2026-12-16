@@ -83,7 +83,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        'motion-toast pointer-events-auto flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 shadow-xl shadow-black/25 sm:w-[360px]',
+        'motion-toast pointer-events-auto flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 shadow-xl shadow-shade/25 sm:w-[360px]',
         toastTone[item.kind],
       )}
     >
@@ -188,7 +188,7 @@ function ConfirmModal({ options, onResolve }: { options: ConfirmOptions; onResol
       aria-describedby={descId}
       onCancel={(e) => { e.preventDefault(); finish(false); }}
       onClick={(e) => { if (e.target === e.currentTarget) finish(false); }}
-      className="motion-pop m-auto w-[min(440px,92vw)] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/45 backdrop:bg-black/55"
+      className="motion-pop m-auto w-[min(440px,92vw)] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/45 backdrop:bg-black/55"
     >
       <div className="flex items-start gap-3.5 p-5 sm:p-6">
         <span

@@ -167,7 +167,7 @@ export function CertificateDialog({
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) dialogRef.current?.close(); }}
-      className="motion-pop m-auto w-[min(780px,95vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/50 backdrop:bg-black/65"
+      className="motion-pop m-auto w-[min(780px,95vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/50 backdrop:bg-black/65"
     >
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <h2 id={titleId} className="inline-flex items-center gap-2 text-base font-semibold">

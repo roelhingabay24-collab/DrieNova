@@ -1,11 +1,11 @@
 import { formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoCategory } from '@drienova/shared';
-import { Bookmark, Check, Lock, PlayCircle, Search } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, Lock, PlayCircle, Search } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { AsyncContent } from '@/components/ui/async-content';
-import { FilterGroup } from '@/components/ui/filter-group';
 import { MediaCardLink } from '@/components/ui/media-card-link';
+import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { thumbUrl, useBookmarks, useVideoProgress, useVideos, VideoLibraryReadError, type Progress } from './queries';
@@ -22,7 +22,7 @@ function Thumb({ video, progress }: { video: Video; progress?: Progress }) {
   return (
     <div className="relative aspect-video overflow-hidden rounded-lg border border-line bg-surface-2">
       {src
-        ? <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]', !video.can_watch && 'opacity-60')} />
+        ? <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover hover-zoom', !video.can_watch && 'opacity-60')} />
         : <CourseCover slug={video.id} className={cn('size-full', !video.can_watch && 'opacity-60')} />}
       {video.duration_seconds > 0 && (
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">{formatMinutes(video.duration_seconds)}</span>
@@ -91,7 +91,7 @@ export function VideoLibraryPage() {
       .slice(0, 4).map((p) => byId.get(p.video_id)!);
   }, [videos.data, progress.data]);
 
-  const tabs: { value: Filter; label: string }[] = [{ value: 'all', label: 'All videos' }, ...VIDEO_CATEGORIES, { value: 'saved', label: 'Saved' }];
+  const chosenCategory = VIDEO_CATEGORIES.find((c) => c.value === filter);
 
   return (
     <>
@@ -99,9 +99,20 @@ export function VideoLibraryPage() {
         Tutorials, strategies, market reviews and mentorship sessions from your mentor, added as they are recorded. Education only, not financial advice.
       </PageHeader>
 
-      <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <FilterGroup label="Video categories" options={tabs} value={filter} onChange={setFilter} className="lg:flex-1" />
-        <label className="relative block lg:w-64 lg:shrink-0">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <label className="relative block sm:w-56">
+          <span className="sr-only">Show videos</span>
+          <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}
+            className="min-h-11 w-full cursor-pointer appearance-none rounded-md border border-line bg-surface pl-3 pr-9 text-base outline-none focus-visible:border-accent sm:min-h-9 sm:text-sm">
+            <option value="all">All videos</option>
+            <option value="saved">Saved</option>
+            <optgroup label="Categories">
+              {VIDEO_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </optgroup>
+          </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+        </label>
+        <label className="relative block sm:w-64">
           <span className="sr-only">Search videos</span>
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" maxLength={100} enterKeyHint="search"
@@ -112,8 +123,8 @@ export function VideoLibraryPage() {
       <AsyncContent query={videos} loadingLabel="Loading videos" errorMessage="Check your connection and try loading the video library again."
         onRetry={() => videos.refetch()} retainDataOnError={transientVideoError} empty={(data) => list.length > 0 ? null : (
           <EmptyState icon={<PlayCircle className="size-7" />}
-            action={query ? <button type="button" onClick={() => setQ('')} className="min-h-11 text-sm font-semibold text-accent-text underline">Clear search</button> : undefined}
-            title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : data.length === 0 ? 'No videos yet' : 'No videos in this category yet'}>
+            action={query ? <button type="button" onClick={() => setQ('')} className="min-h-11 text-sm font-semibold text-accent-text underline">Clear search</button> : data.length === 0 ? <ButtonLink to="/courses" variant="secondary" size="sm">Browse courses</ButtonLink> : undefined}
+            title={query ? 'No videos match your search' : filter === 'saved' ? 'No saved videos' : chosenCategory ? `No ${categoryLabel(chosenCategory.value).toLowerCase()} videos yet` : data.length === 0 ? 'No videos yet' : 'No videos to show'}>
             {query ? 'Try another word, or clear the search.' : filter === 'saved' ? 'Use Save on any video to keep it here.' : 'New videos appear here as soon as they are published.'}
           </EmptyState>
         )}>

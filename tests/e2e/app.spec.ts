@@ -13,8 +13,6 @@ test.describe('public', () => {
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn the setup');
     await expect(page.getByText(/By invitation/).first()).toBeVisible();
-    await expect(page.getByRole('img', { name: /Example journal entry on EUR\/USD/ })).toBeVisible();
-    await expect(page.getByText('Journal example', { exact: true })).toBeVisible();
     await expect(page.getByText('Example journal entry, for illustration. Not a recommendation.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'From request to first lesson' })).toBeVisible();
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
@@ -26,8 +24,36 @@ test.describe('public', () => {
     // The primary call to action goes to the invitation request page.
     await expect(page.getByRole('banner').getByRole('link', { name: 'Request invitation' })).toHaveAttribute('href', '/apply');
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
+    // The approved intro video is the hero media: visible on the first screen, never autoplays, downloads nothing
+    // until played, has captions, and its files are served.
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toBeVisible();
+    await expect(intro).toHaveAttribute('preload', 'none');
+    await expect(intro).not.toHaveAttribute('autoplay');
+    await expect(intro).toHaveAttribute('poster', '/media/drienova-intro-poster.jpg');
+    await expect(intro.locator('track[kind=captions]')).toHaveAttribute('src', '/media/drienova-intro.en.vtt');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('.mp4')))).toBe(false);
+    for (const [path, type] of [['/media/drienova-intro.mp4', 'video/mp4'], ['/media/drienova-intro.en.vtt', 'text/vtt'], ['/media/drienova-intro-poster.jpg', 'image/jpeg']]) {
+      const res = await page.request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()['content-type'], path).toContain(type);
+    }
     await still(page);
     await page.screenshot({ path: shot('landing', info.project.name), fullPage: true });
+  });
+
+  test('landing intro video is on the first screen, plays from the hero play button, then shows native controls', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/');
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    // Visible on the first screen, before any scrolling, on desktop and mobile.
+    await expect(intro).toBeInViewport({ ratio: 0.6 });
+    await expect(intro).not.toHaveAttribute('controls');
+    await page.getByRole('button', { name: 'Play the 42-second introduction' }).click();
+    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toHaveCount(0);
+    await expect(intro).toHaveAttribute('controls');
+    await expect.poll(() => intro.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+    expect(await intro.evaluate((v: HTMLVideoElement) => v.error)).toBeNull();
   });
 
   test('landing in light theme (saved choice)', async ({ page }, info) => {
@@ -39,28 +65,52 @@ test.describe('public', () => {
     await page.screenshot({ path: shot('landing-light', info.project.name) });
   });
 
-  test('legal documents are published as drafts, linked from the footer, and the old refunds link still works', async ({ page }, info) => {
+  test('policies are drafts linked from the footer; each policy, About, Contact and FAQ opens', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     const legal = page.getByRole('navigation', { name: 'Legal' });
-    for (const name of ['Terms', 'Mentorship agreement', 'Payments and refunds', 'Privacy', 'Risk disclosure', 'Community guidelines']) {
-      await expect(legal.getByRole('link', { name })).toBeVisible();
+    for (const name of ['Terms', 'Membership and access', 'Payments', 'Refunds and cancellation', 'Mentorship agreement', 'Privacy', 'Intellectual property', 'Risk disclosure', 'Educational disclaimer', 'Community guidelines']) {
+      await expect(legal.getByRole('link', { name, exact: true })).toBeVisible();
     }
-    await legal.getByRole('link', { name: 'Payments and refunds' }).click();
+    const company = page.getByRole('contentinfo').getByRole('navigation', { name: 'DrieNova' });
+    for (const name of ['About', 'FAQ', 'Contact and support']) await expect(company.getByRole('link', { name })).toBeVisible();
+
+    await legal.getByRole('link', { name: 'Payments', exact: true }).click();
     await expect(page).toHaveURL(/\/legal\/payments$/);
-    await expect(page.getByRole('heading', { name: 'Payment and refund policy', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Payment policy', level: 1 })).toBeVisible();
     await expect(page.getByText(/draft pending review by a Philippine lawyer/)).toBeVisible();
     await expect(page.getByText(/official QR code shown on the checkout page/)).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Duplicate or erroneous payments.' })).toBeVisible();
 
     await page.goto('/legal/refunds');
-    await expect(page).toHaveURL(/\/legal\/payments$/);
+    await expect(page.getByRole('heading', { name: 'Refund and cancellation policy', level: 1 })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Duplicate or erroneous payments.' })).toBeVisible();
+    await page.goto('/legal/refund-policy');
+    await expect(page).toHaveURL(/\/legal\/refunds$/);
+
+    await page.goto('/legal/membership');
+    await expect(page.getByText(/the new period starts when the current one ends/)).toBeVisible();
 
     await page.goto('/legal/mentorship');
     await expect(page.getByRole('heading', { name: 'Mentorship agreement', level: 1 })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Managing your money, account or portfolio' })).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('legal-mentorship', info.project.name), fullPage: true });
+
+    await page.goto('/legal');
+    await expect(page.getByRole('heading', { name: 'Policies', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Intellectual property policy/ })).toBeVisible();
+
+    await page.goto('/about');
+    await expect(page.getByRole('heading', { name: 'About DrieNova', level: 1 })).toBeVisible();
+    await page.goto('/contact');
+    await expect(page.getByRole('heading', { name: 'Contact and support', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Business information' })).toBeVisible();
+    await page.goto('/faq');
+    const faq = page.locator('details').filter({ hasText: 'Does my membership renew automatically?' });
+    await faq.locator('summary').click();
+    await expect(faq.getByText(/Nothing renews or is deducted automatically/)).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('faq', info.project.name), fullPage: true });
   });
 
   test('course page locks paid lessons and opens previews', async ({ page }, info) => {
@@ -207,19 +257,6 @@ test.describe('member', () => {
 
     await statusGroup.getByRole('button', { name: /^All/ }).click();
     await expect(list.getByRole('link')).toHaveCount(2);
-  });
-
-  test('risk calculator computes position size, R:R, and supports presets', async ({ page }, info) => {
-    await mockSupabase(page, { signedIn: true, member: true });
-    await page.goto('/calculator');
-    await expect(page.getByRole('heading', { name: 'Position-size & risk calculator' })).toBeVisible();
-    await expect(page.getByTestId('calc-units')).toHaveText('200');
-    await page.getByRole('button', { name: '2%', exact: true }).click();
-    await expect(page.getByTestId('calc-units')).toHaveText('400');
-    await page.getByRole('button', { name: 'Example setup' }).click();
-    await expect(page.getByText('Long', { exact: true })).toBeVisible();
-    await still(page);
-    await page.screenshot({ path: shot('calculator', info.project.name), fullPage: true });
   });
 
   test('member learning hub shows study paths and lesson player saves timestamped notes', async ({ page }, info) => {

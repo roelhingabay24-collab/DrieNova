@@ -10,6 +10,171 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-15: Player full screen keeps the controls; shortcut hints per button
+
+- **Problem:** the native full-screen button and the F key full-screened the bare `<video>`, so the Speed, ±10s and Shortcuts bar was left behind.
+- **Change:**
+  - `useStageFullscreen` full-screens the video and its bar together, in both the library and lesson players. The native full-screen button is hidden (`controlsList="nofullscreen"`, plus the Chromium pseudo-element). Full screen is reached with the bar's new button, F, or a double-click. iPhone Safari cannot full-screen an element and falls back to the native video full screen, without the bar.
+  - Each control shows its key (J, L, `[` `]`, F, Esc) only while that control is hovered or keyboard-focused, and carries `aria-keyshortcuts`.
+- **Checks:**
+  - `tests/e2e/video-fullscreen.spec.ts` passes (3 tests; the hover test is skipped on mobile). It covers controls staying visible and working in full screen, F in and out, and one hint at a time.
+  - Screenshots were inspected in and out of full screen.
+  - Player-related specs: 63 passed, 1 skipped. Web unit tests: 61 passed. `check:standards` and `check:contrast` OK.
+- **Not verified:** real iPhone and Firefox behaviour.
+
+## 2026-12-15: "The video could not be loaded": get-signed-media is not deployed
+
+- **Observed on hosted Supabase:** a POST to `/functions/v1/get-signed-media` with the anon key returned `404 {"code":"NOT_FOUND","message":"Requested function was not found"}`. The same call to `activate-account` returned 400, so that function is deployed and this one is not. Until it is deployed, every video, lesson file and chart signed URL fails.
+- **App fix (local):** `callFunction` in `lib/supabase.ts` now turns function errors into plain messages through `functionErrorMessage`. A missing function shows "This feature is not set up on the server yet. Please contact support.", a network failure shows "The server could not be reached…", and the function's own `message` is shown when it sends one. Before, all three showed "Something went wrong. Try again."
+- **Checks:**
+  - `tests/e2e/media-errors.spec.ts` covers the three cases. It failed 2 of 3 before the fix; after it, 6 of 6 pass (desktop and mobile).
+  - typecheck clean; `check:standards` OK; Vitest 262 passed.
+- **Not verified:** playback after deploying the function. That needs the owner to run `npx supabase functions deploy get-signed-media --project-ref ttjnhjytdtgvjigudwom --use-api` (deployment.md §4) and to confirm the `ALLOWED_ORIGINS` secret.
+
+## 2026-12-15: Pricing cards, app-wide UI polish and motion pass (local only)
+
+- **Pricing:**
+  - One shared `PricingCards` component on `/pricing` and `/membership`. Each plan card shows the services that plan includes, with "Best value" on the plan that is cheapest per day.
+  - When there are several plans, the best-value card shows the saving in pesos: the costliest-per-day plan bought enough times to cover the same days, minus this plan's price.
+  - Signed-in members get a promo-code field; signed-out visitors get "Sign in to join".
+  - A pricing FAQ, built from the `pricing` flag in `faqs.ts`, sits under the cards.
+- **Phones:**
+  - The journal filter form opens from a Filters button. The form opens automatically when a filter is set, and a Clear button appears when only a chip is active.
+  - Sign out moved from the top bar into the avatar menu.
+- **Desktop:** the sidebar avatar menu was removed (owner request). The admin sidebar gained an Account link.
+- **Empty states:** each now offers one next step.
+- **Checkout stepper:** finished steps show a checkmark, and a progress bar fills as steps finish.
+- **Motion** (checked against the `animate` skill rules):
+  - Hover lift and zoom only apply with a fine pointer (a mouse) and when reduced motion is off.
+  - Toasts enter with `@starting-style` transitions, not keyframes.
+  - The Ctrl K command palette no longer animates.
+  - The account menu now opens from its top-right corner, next to the avatar.
+  - Skeletons pulse only with motion allowed.
+  - Buttons use the app's `--ease-out` curve.
+- **New command:** `npm run video:compress` makes a smaller copy of a video before upload. On the 8-minute library video it went from 32.3 MB to 10.0 MB; one frame of the original and a harder-compressed version could not be told apart. The audio has not been listened to.
+- **Verified locally:**
+  - typecheck, `check:standards` and `check:contrast`;
+  - 262 Vitest tests and the production build;
+  - full Playwright suite: 193 passed and 1 skipped (desktop and mobile);
+  - desktop and mobile screenshots of the pricing page, membership page, journal, avatar menu and checkout, inspected.
+- **Design research:** 21st.dev gave only component names and descriptions; Refero gave no content (the page is built by JavaScript); Dribbble was blocked; Mobbin was behind a login. No design values were taken from those sites.
+- **Not verified:** none of this is deployed. Real devices and live data have not been checked.
+
+## 2026-12-15: Local backups in `data/` (ADR 0011, option A)
+
+- **Decision:** the owner chose option A: keep Supabase live and keep local backups. No Supabase data was read, changed or deleted.
+- **Built:**
+  - `data/` is git-ignored except its README;
+  - `scripts/backup.mjs` adds `npm run backup` and `npm run backup:verify` and a `restore-storage` command;
+  - `operations.md` §2 has the new backup and restore steps;
+  - `deployment.md` has a "Development project" step.
+- **Gap found and fixed in the docs:** the earlier backup command dumped only `public` and `private`, so a restore would have lost every member login. The new backup also dumps `auth` data.
+- **Verified locally:**
+  - 11 unit tests (`scripts/backup.test.mjs`): safe Windows file names, folder paging, eTag reuse, checksum verification.
+  - An end-to-end run against a fake Storage server on this PC:
+    - the first backup downloaded 5 files; the second downloaded 0 and linked 5;
+    - names `CON`, `a:b.png` and `r.jpg`/`R.jpg` became separate safe files;
+    - verify passed;
+    - restore refused the source project, a dry run uploaded nothing, and `--apply` uploaded 4 and skipped 1 that already existed;
+    - a wrong key exited 1 with HTTP 401.
+  - A run without `pg_dump` reported "Backup NOT complete" with exit 2.
+- **Not verified:**
+  - Any run against hosted Supabase. The secret key and database password are not yet in `data/backup.env`, and the Supabase CLI is not logged in.
+- **First real storage backup (2026-12-15, `--storage-only`):** it listed 6 hosted buckets: `course-media`, `trade-charts`, `public-assets`, `payment-receipts`, `community-media` and `library-media`. It downloaded 1 object (in `library-media`) and verify passed. The legacy JWT `service_role` key worked for listing and downloading. The other buckets returned 0 objects. That the counts match the dashboard was not checked independently. The database dump is waiting for the database password.
+- **Installed:** PostgreSQL 17.12 client tools from EDB's portable binaries zip, into `%LOCALAPPDATA%\Programs\pgsql17`, without admin rights. The Authenticode signature was valid (EnterpriseDB Corporation). The script finds them there, and a test run against a closed port failed as expected, with the password absent from the output.
+  - How real Storage handles `sb_secret_` keys sent only as `apikey`.
+  - The database restore drill, including whether `--disable-triggers` is allowed on Supabase.
+
+## 2026-12-14: Receipt 1 MB limit, public content and policies, hero button labels
+
+- **Receipts (local only):**
+  - The browser shrinks images over 1 MB to WebP or JPEG (long side 2000 px). It refuses PDFs over 1 MB and sources over 20 MB.
+  - Migration `20261214002300_receipt_limit.sql` sets the `payment-receipts` bucket limit to 1 MB, and `submit_payment_proof` refuses `receipt_too_large` and `receipt_type_invalid` based on `storage.objects.metadata`.
+  - Verified locally: 5 new PGlite tests (allowed and refused) and 7 unit tests; the bank-transfer, payment-configuration and staff-operations suites pass.
+  - **Not verified on hosted Supabase:** the migration is not applied yet, and it is unconfirmed that hosted Storage writes `metadata.size` and `metadata.mimetype` as the check expects. Shrinking a real phone screenshot in Edge and Safari has not been checked by hand.
+  - Feasibility of OCR and automatic activation: `docs/payments/verification-feasibility.md`.
+- **Public content:**
+  - Rewritten policies, all still marked draft: terms, membership and access, payments, refunds and cancellation, mentorship, privacy (with cookies and local storage), intellectual property, risk, educational disclaimer, community.
+  - New About, Contact and support, and FAQ pages, a `/legal` index, and footer, sign-up and checkout links. The audit is in `docs/legal/content-audit.md`.
+  - Operator details are placeholders until the owner supplies them.
+- **Landing:** the hero buttons now read "Request invitation" and "Explore courses".
+
+## 2026-12-14: Landing redesign around the intro video, polish pass and AI-slop cleanup
+
+- **Hero:** the intro video replaced the illustrative hero chart as the hero media. On mobile it comes straight after the headline, so it is on the first screen; on desktop it spans the right column. The poster is now the fully annotated chart frame (frame 530, 17.7 s: support, resistance, entry, stop, 3.0R target, no caption); the end card was dropped as the poster because its "Request your invitation" picture sat beside the real button. A neutral play button with a "Watch the intro 0:42" chip plays it with sound on click, and the native controls appear after that. The separate video section and the hero chart code were removed. The journal section keeps its example ticket.
+- **Owner's "17 design polish tips" list, applied app-wide:**
+  - Tip 2: Open Graph and Twitter meta, a 1200×630 `og-image.jpg` made from the approved end card, `theme-color`, and the title "DrieNova · Private trading mentorship" (it was "Drienova").
+  - Tip 3: the video is 30 fps.
+  - Tip 5: `whitespace-nowrap` on every Button and ButtonLink.
+  - Tip 6: an eased multi-stop `.scrim-bottom` replaces the two-stop overlay gradient.
+  - Tip 9: `::selection` is now 38 % accent with ink text; the old soft accent was nearly invisible on the dark canvas.
+  - Tip 11: the focus ring is kept; the hero play button has its own ring.
+  - Tip 12: `body { overflow-x: clip }`, plus a new `layout.spec.ts` that turns the clip off and fails if any public, member or admin page lays out wider than the viewport.
+  - Tip 15: `min-h-dvh` and `min-h-[calc(100dvh-…)]` became `svh`. Fixed heights and dialog max-heights stay on `dvh`.
+  - Tip 16: a `--shade` token (ink hue) replaces `shadow-black` and the hard-coded hex shadows.
+  - Tip 17: `hanging-punctuation` on blockquotes.
+  - Tips 4 (one-hue neutrals), 10 (design system) and 13 (no thin small text) already held. Tip 7: JetBrains Mono's zero is already dotted, so it can't be confused with O. Tip 14 (urgency) was deliberately not applied: Financial Content Compliance forbids pressure copy.
+- **AI-slop cleanup:** the research sources are listed in the conversation. Removed: the decorative radial glow behind the hero, the pill badge above the H1, and the 2×2 grid of icons in boxes. "What you get" is now a list of rows like the journal anatomy list, with a specific headline instead of "Everything a serious learner needs, in one quiet place."
+- **App-wide AI-slop audit:** every screen outside the design lab was scanned for each tell in the research.
+  - Removed the sign-in pages' decorative backdrop: two blurred accent blobs, a masked grid, wavy SVG lines and an accent-tinted shadow. The form now sits on a plain canvas.
+  - Merged the journal's four floating stat cards into one ruled strip.
+  - Kept, with reasons: course and study-path cards (clickable, with media), plan cards (each holds a form), the left stripe on the selected journal row (it marks selection), the updates timeline line, and the admin QR preview's dot grid (it marks a preview canvas). Form field grids aren't cards.
+  - Not found anywhere: indigo or violet, emoji used as icons, pill badges, icon-in-box tiles (the only icon boxes are close buttons), ALL CAPS without tracking, or generic AI marketing words (the only hit was a code comment).
+- **Checks:**
+  - `npm run ci` passed: standards, typecheck, 227 Vitest tests, contrast and build.
+  - The full Playwright suite passed: 149 passed, 1 skipped on purpose.
+  - After the final hero tweaks (poster frame, column balance), the standards gate and typecheck passed again, and app, layout and motion specs passed (56).
+  - The new tests check that the video is in the first viewport on desktop and mobile, that it plays from the hero button (`currentTime` > 0.5 s, no media error), and that no page scrolls sideways.
+  - Screenshots inspected: the hero in dark and light themes at 1024, 1366 and 1600 px; mobile 390 px; the feature rows.
+  - After the app-wide audit, `npm run ci` hit the known host-load flake: one PGlite test timed out at 60 s and one Vitest worker failed to start. Re-run with `--maxWorkers=4`, all 227 tests passed; contrast (156 pairs) and the build passed too.
+  - The full Playwright run then showed 147 passed and 2 failed. Both failures were the new sideways-scroll test timing out with 7–8 pages in one test on a slow 17-minute run. It was split into one test per page; 44 passed (22 pages × desktop and mobile).
+  - Screenshots inspected: the sign-in page and the journal stats strip, on desktop and mobile. The link preview on real social apps and playback on the deployed site are unverified.
+
+## 2026-12-14: Landing intro video
+
+- The owner approved the narrated intro (`output/drienova-ad/DrieNova-landing-intro-v3-voiced.mp4`, 42.5 s). It was re-encoded for the web: H.264 CRF 25, AAC 128 kb/s, faststart, 1920×1080. That cut it from 12.3 MB to 5.2 MB; frames at 17 s and 21 s were inspected and the text stays sharp. It is saved with a 1280 px poster and an English WebVTT captions track (timed from `make_audio.py`) in `apps/web/public/media/`.
+- On the landing page it sits in a new "In 42 seconds" section below the hero. It uses a native `<video>` with controls and `preload="none"`, has no autoplay and reserves a 16:9 box, so nothing loads until a visitor presses play and the layout doesn't shift. The CSP already allows `media-src 'self'`.
+- The landing Playwright test (desktop and mobile) checks: the video has no autoplay and `preload="none"`, there is no `.mp4` request on load, and the poster, the captions track and the files are served with the right types. A temporary test played the video in Edge: it advanced 2.5 s at 1920×1080 with no media error and 1 text track. Section screenshots inspected at desktop and mobile. Typecheck passed.
+- The four "human" slots still use the fallback footage (see `script-v3.md`). Playback on the deployed Cloudflare site is unverified.
+
+## 2026-12-14: Chart library (phase 1) and Account password dialog
+
+- New migration `20261214002200_chart_library.sql`: the `chart_library` table, the private `chart-library` bucket (2 MB, PNG/JPEG/WebP), `can_view_chart`, and the `authorize_media('library_chart')` branch (ADR 0010). It is applied in PGlite only. **Not yet on hosted Supabase; `get-signed-media` must be redeployed** for the new kind.
+- DB tests (8, PGlite, real migrations) check both sides of each rule:
+  - members list and sign published charts;
+  - accounts without a membership see them listed but cannot sign;
+  - an ended membership locks the image;
+  - drafts and scheduled charts are hidden from members;
+  - anonymous and suspended accounts are refused;
+  - only `aal2` admins can write;
+  - bad symbols, timeframes and paths are rejected;
+  - every app timeframe and setup is accepted;
+  - writes are audited.
+- Playwright (desktop and mobile, fixtures):
+  - the Journal tab and filters;
+  - no media requests while listing;
+  - the viewer with its note and lesson and journal links;
+  - download with a readable file name;
+  - the locked state with an upgrade link;
+  - admin upload: a 2400×1200 source came out at 2000×1000, the watermark corner differs from the flat background while the rest of the image is unchanged, and the symbol is normalised (` btc usdt ` saved as `BTCUSDT`).
+  - Screenshots inspected.
+- Account: password change moved into a dialog (current, new, confirm). The current password is checked by Supabase Auth sign-in before `updateUser`; a "Sign out other devices" row was added. A real password change against hosted Auth is unverified.
+- `npm run ci` passed: standards OK (207 files, 22 migrations), typecheck, 227 Vitest tests, contrast and build. Full Playwright: 141 passed, 1 skipped on purpose. `deno check` of both edge functions passed.
+
+## 2026-12-13: Production journal 400, CSP font block, UI consistency
+
+- After the Cloudflare build variables were set, the live site served the current bundle. Home and the journal then failed in production with HTTP 400. A read-only request with the public key returned `42703 column trade_updates.chart_path does not exist`. The web build reads that column, but hosted Postgres lacks migration `20261208002100_trade_update_charts`. Tables from `…1700` and `…1800` and the `verify_signin_setup` function from `…2000` respond, so only `…2100` is missing. The fix is to apply that migration; no code change is needed. Applying it in production is pending owner approval.
+- The live CSS inlined one small woff2 subset as a `data:` URI, which `font-src 'self'` blocks. The Vite build now never inlines fonts. The rebuilt CSS has 0 `data:font` URLs and 16 font files. A unit test covers it. The CSP is unchanged.
+- The PostgREST schema listing returns 401 to the public key. Anonymous reads of `trade_updates` and `notification_preferences` are refused (42501).
+- UI changes:
+  - App page titles and descriptions now align with the content column.
+  - The Video Library categories are one dropdown.
+  - The Account page uses settings rows.
+  - Checkout copies only the destination number and the reference code. Its step labels are shorter and fit on one line on mobile. The redundant read-only "Amount paid" field was removed; the server still uses the order total.
+  - The Risk Calculator page, route, navigation and tests were removed at the owner's request.
+- Desktop (1366 × 900) and mobile (390 × 844) screenshots of Account, Video Library and Checkout were inspected. `npm run ci` passed: standards, typecheck, 211 Vitest tests, 156 contrast pairs and the build. This ran before the calculator removal and the font test. All 10 `staff-workflows` Playwright cases passed.
+- Later the same day the owner ran `supabase/bundle.sql`, which contains only `20261208002100`, in the SQL Editor. A read-only request with the public key then returned `42501 permission denied` instead of `42703`, so `trade_updates.chart_path` now exists and anonymous reads stay refused. A signed-in journal read and the `get-signed-media` redeploy (still `404`) remain unverified.
+
 ## 2026-12-13: Scratch output untracked; Cloudflare build and temporary-password sign-in
 
 - `output/` is now gitignored and its 285 files tracked on `main` are removed from git; local copies stay on disk. With it out of scope, `npm run ci` passed locally: standards OK (199 files, 21 migrations), typecheck, 211 Vitest tests, 156 contrast pairs and the build.

@@ -23,6 +23,9 @@ export default defineConfig(({ command }) => {
   build: {
     target: 'es2022',
     sourcemap: false,
+    // Never inline fonts as data: URIs. The CSP allows fonts only from 'self' (public/_headers),
+    // so an inlined small font subset is blocked in production. Other small assets keep the default.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
     rolldownOptions: {
       output: {
         codeSplitting: {

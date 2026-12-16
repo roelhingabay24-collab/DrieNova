@@ -39,6 +39,8 @@
   --chart-down-text: #ff7b7f;
   --warn: #8a5800;
   --warn-soft: #fdf3dc;
+  /* Shadows take the ink's blue-slate hue instead of pure black, so depth matches the palette. */
+  --shade: #0d1521;
 }
 
 .dark {
@@ -68,6 +70,7 @@
   --chart-down-text: #ff7b7f;
   --warn: #e3b34f;
   --warn-soft: #2a2212;
+  --shade: #01050d;
 }
 
 @theme inline {
@@ -87,6 +90,7 @@
   --color-short-soft: var(--short-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-shade: var(--shade);
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Archivo Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --color-chart-bg: var(--chart-bg);
@@ -114,17 +118,24 @@
     -webkit-font-smoothing: antialiased;
   }
   body {
-    min-height: 100dvh;
+    /* svh, not dvh: the page doesn't resize when a mobile address bar shows or hides. */
+    min-height: 100svh;
     line-height: 1.55;
+    /* Nothing scrolls sideways. clip (not hidden) creates no scroll container, so sticky headers keep working. */
+    overflow-x: clip;
   }
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: 6px;
   }
+  /* Selected text must stand out in both themes; the soft accent alone vanished on the dark canvas. */
   ::selection {
-    background: var(--accent-soft);
+    background: color-mix(in oklab, var(--accent) 38%, transparent);
+    color: var(--ink);
   }
+  /* Quote marks hang outside the text edge, so every line starts on the same edge (Safari; ignored elsewhere). */
+  blockquote, q, .hang-punctuation { hanging-punctuation: first last; }
   ::placeholder { color: color-mix(in oklab, var(--muted) 80%, transparent); }
   h1, h2, h3 {
     font-family: var(--font-display);
@@ -139,6 +150,12 @@
 
 @layer utilities {
   .tabular { font-variant-numeric: tabular-nums; }
+  /* Bottom scrim over media with eased stops: a plain two-stop gradient shows a hard band where it ends. */
+  .scrim-bottom {
+    background-image: linear-gradient(to top,
+      rgb(4 8 15 / 0.62) 0%, rgb(4 8 15 / 0.52) 12%, rgb(4 8 15 / 0.38) 26%, rgb(4 8 15 / 0.24) 40%,
+      rgb(4 8 15 / 0.12) 55%, rgb(4 8 15 / 0.05) 70%, rgb(4 8 15 / 0.01) 85%, rgb(4 8 15 / 0) 100%);
+  }
   /* Perforated edge used by the trade ticket: the one decorative device in the system. */
   .perforated {
     background-image: radial-gradient(circle at 6px 50%, var(--bg) 4px, transparent 4.5px);
@@ -189,9 +206,6 @@
 @keyframes dn-pop {
   from { opacity: 0; scale: 0.96; }
 }
-@keyframes dn-toast {
-  from { opacity: 0; translate: 0 8px; scale: 0.98; }
-}
 
 @layer utilities {
   .motion-rise {
@@ -223,9 +237,11 @@
       animation: dn-pop 160ms var(--ease-out) both;
     }
   }
+  /* A transition, not keyframes: toasts can fire in quick succession and must retarget, not restart. */
   .motion-toast {
     @media (prefers-reduced-motion: no-preference) {
-      animation: dn-toast var(--dur-base) var(--ease-out) both;
+      transition: opacity var(--dur-base) var(--ease-out), translate var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out);
+      @starting-style { opacity: 0; translate: 0 8px; scale: 0.98; }
     }
   }
   /* Scroll-driven entrance. Progressive enhancement: without support the section is simply shown. */
@@ -240,16 +256,28 @@
   }
   /* Interactive surfaces (links styled as cards) lift slightly; colour change carries the meaning. */
   .lift {
-    transition: border-color var(--dur-fast) ease-out, background-color var(--dur-fast) ease-out, translate var(--dur-base) var(--ease-out);
-    @media (prefers-reduced-motion: no-preference) {
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, translate var(--dur-base) var(--ease-out);
+    /* Only with a real pointer: touch screens fire a hover on tap and would leave the card lifted. */
+    @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
       &:hover { translate: 0 -2px; }
     }
+  }
+  /* Media inside a hovered card zooms slightly; same pointer and reduced-motion gating as .lift. */
+  .hover-zoom {
+    transition: scale var(--dur-base) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+    .group:hover .hover-zoom { scale: 1.02; }
+    .group:hover .hover-zoom-strong { scale: 1.05; }
+  }
+  .hover-zoom-strong {
+    transition: scale var(--dur-base) var(--ease-out);
   }
   /* A trailing arrow nudges toward where the link goes. */
   .nudge-arrow > svg:last-child {
     transition: translate var(--dur-fast) var(--ease-out);
   }
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
     .nudge-arrow:hover > svg:last-child { translate: 3px 0; }
   }
 }
@@ -265,6 +293,11 @@
   @media (width >= 40rem) { width: min(64rem, 100% - 3rem); }
 }
 .app-page > :where(.page-bar, .page-sub) + :where(:not(.page-sub, .page-bleed)) { margin-top: 1.5rem; }
+/* The toolbar and its description span the panel, but their text starts on the column's left edge. */
+.app-page > :is(.page-bar, .page-sub) {
+  padding-inline: max(1rem, (100% - 64rem) / 2);
+  @media (width >= 40rem) { padding-inline: max(1.5rem, (100% - 64rem) / 2); }
+}
 
 /* Theme switch: the new theme spreads from the toggle (see ThemeToggle). */
 ::view-transition-old(root),
@@ -286,4 +319,37 @@
   @keyframes dn-zone { from { opacity: 0; } }
   .chart-candle { animation: dn-candle 260ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i, 0) * 10ms + 80ms); }
   .chart-zone { animation: dn-zone 280ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: 420ms; }
+}
+
+/* Player full screen: the whole stage (video + controls bar) goes full screen, so speed, skip
+   and shortcut controls stay reachable. Unlayered on purpose so it beats the inline utilities. */
+.video-stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+.video-stage:fullscreen .video-stage-media {
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.video-stage:fullscreen video {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 0;
+}
+.video-stage:fullscreen .video-stage-bar {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: var(--color-surface);
+}
+/* Chromium still draws a greyed native full-screen button with controlsList="nofullscreen";
+   our stage button replaces it. */
+.video-stage video::-webkit-media-controls-fullscreen-button {
+  display: none;
 }

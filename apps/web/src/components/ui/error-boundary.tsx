@@ -17,7 +17,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
   override render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-bg p-6 text-ink">
+      <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
         <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-xl">
           <span aria-hidden className="mx-auto flex size-12 items-center justify-center rounded-xl border border-short/30 bg-short-soft text-short">
             <AlertTriangle className="size-6" />
@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
 /** Route-level fallback used by React Router `errorElement`. */
 export function RouteErrorFallback() {
   return (
-    <div className="flex min-h-[60dvh] items-center justify-center p-6 text-ink">
+    <div className="flex min-h-[60svh] items-center justify-center p-6 text-ink">
       <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center">
         <span aria-hidden className="mx-auto flex size-11 items-center justify-center rounded-xl border border-short/30 bg-short-soft text-short">
           <AlertTriangle className="size-5" />

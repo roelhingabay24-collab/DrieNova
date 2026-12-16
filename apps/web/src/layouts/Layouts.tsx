@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, Calculator, CalendarClock, CandlestickChart, ChevronDown, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
   Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -11,7 +11,7 @@ import { AppShellContext, LoadingBlock } from '@/components/ui/misc';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/supabase';
-import { legalNav } from '@/features/legal/content';
+import { companyNav, legalNav } from '@/features/legal/content';
 
 function SkipLink() {
   return (
@@ -47,15 +47,28 @@ function RoutedPage({ app = false }: { app?: boolean }) {
   return <div key={pathname} className={cn('motion-page', app && 'app-page')}><Outlet /></div>;
 }
 
-function SignOutButton({ compact = false }: { compact?: boolean }) {
+function useSignOut() {
   const { signOut } = useAuth();
   const navigate = useNavigate();
+  return async () => { await signOut(); navigate('/'); };
+}
+
+function SignOutButton() {
+  const signOut = useSignOut();
   return (
-    <button type="button" onClick={async () => { await signOut(); navigate('/'); }}
-      className={cn('inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-ink pointer-coarse:min-h-11',
-        compact && 'size-11 justify-center px-0')}>
-      <LogOut aria-hidden className="size-4" /> {!compact && 'Sign out'}
-      {compact && <span className="sr-only">Sign out</span>}
+    <button type="button" onClick={signOut}
+      className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-ink pointer-coarse:min-h-11">
+      <LogOut aria-hidden className="size-4" /> Sign out
+    </button>
+  );
+}
+
+/** Sign out inside the account menu: on phones it is the only place, so it cannot be tapped by accident in the top bar. */
+function MenuSignOut({ className }: { className: string }) {
+  const signOut = useSignOut();
+  return (
+    <button type="button" onClick={signOut} className={cn(className, 'w-full cursor-pointer')}>
+      <LogOut aria-hidden className="size-4 text-muted" />Sign out
     </button>
   );
 }
@@ -71,7 +84,7 @@ export function PublicLayout() {
   const home = userId ? homeForRole(roles) : '/';
   useAreaTheme('public');
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-svh flex-col">
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-line bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -114,10 +127,15 @@ export function PublicLayout() {
             <Logo />
             <p className="mt-2 text-sm text-muted">Trading education from the Philippines. Prices in PHP.</p>
           </div>
-          <div className="space-y-4">
-            <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-              {legalNav.map((n) => <Link key={n.doc} to={`/legal/${n.doc}`} className="text-muted hover:text-ink">{n.label}</Link>)}
-            </nav>
+          <div className="space-y-6">
+            <div className="grid gap-6 text-sm sm:grid-cols-[10rem_1fr]">
+              <nav aria-label="DrieNova" className="flex flex-col gap-2">
+                {companyNav.map((n) => <Link key={n.to} to={n.to} className="text-muted hover:text-ink">{n.label}</Link>)}
+              </nav>
+              <nav aria-label="Legal" className="flex flex-wrap content-start gap-x-5 gap-y-2">
+                {legalNav.map((n) => <Link key={n.doc} to={`/legal/${n.doc}`} className="text-muted hover:text-ink">{n.label}</Link>)}
+              </nav>
+            </div>
             <RiskNote />
           </div>
         </div>
@@ -137,7 +155,6 @@ const memberNav: NavItem[] = [
 ];
 
 const personalNav: NavItem[] = [
-  { to: '/calculator', label: 'Risk Calculator', icon: Calculator },
   { to: '/membership', label: 'Membership', icon: BadgeCheck },
   { to: '/account', label: 'Account', icon: UserRound },
 ];
@@ -147,6 +164,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
   { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
   { to: '/admin/trades', label: 'Journal', icon: CandlestickChart },
+  { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
   { to: '/admin/community', label: 'Community', icon: MessagesSquare },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
   { to: '/admin/plans', label: 'Plans', icon: CalendarClock },
@@ -157,6 +175,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/moderation', label: 'Moderation', icon: Flag },
   { to: '/admin/audit', label: 'Audit log', icon: ClipboardList, group: 'System' },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/account', label: 'Account', icon: UserRound },
 ];
 
 function SideNav({ items, label }: { items: NavItem[]; label: string }) {
@@ -219,7 +238,7 @@ function AccountMenu({ name, email, inAdmin }: { name: string; email: string | n
         <Avatar name={name} /><ChevronDown aria-hidden className="size-3 text-muted" />
       </button>
       {open && <div
-        className="motion-pop absolute right-0 top-full mt-1 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+        className="motion-pop origin-top-right absolute right-0 top-full mt-1 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
         <div className="mb-1 border-b border-line px-2.5 py-2">
           <p className="truncate text-sm font-medium text-ink">{name}</p>
           {email && <p className="truncate text-xs text-muted">{email}</p>}
@@ -227,11 +246,7 @@ function AccountMenu({ name, email, inAdmin }: { name: string; email: string | n
         <Link className={linkStyle} to={inAdmin ? '/admin/account' : '/account'} onClick={() => setOpen(false)}>
           <UserRound aria-hidden className="size-4 text-muted" />Account settings
         </Link>
-        {!inAdmin && (
-          <Link className={linkStyle} to="/calculator" onClick={() => setOpen(false)}>
-            <Calculator aria-hidden className="size-4 text-muted" />Risk calculator
-          </Link>
-        )}
+        <div className="mt-1 border-t border-line pt-1"><MenuSignOut className={linkStyle} /></div>
       </div>}
     </div>
   );
@@ -270,7 +285,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
   return (
     <AppShellContext.Provider value>
-      <div className="min-h-dvh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      <div className="min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -278,7 +293,6 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
               <Logo to={home} />
               {badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}
             </div>
-            <AccountMenu name={name} email={email} inAdmin={inAdmin} />
           </div>
           <button type="button" onClick={() => setPalette(true)}
             className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-2/60 px-2.5 text-[13px] text-muted transition-colors hover:border-muted/40 hover:text-ink">
@@ -295,7 +309,9 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
               </div>
             )}
             <SideGroup title="Help">
-              {legalNav.map((n) => <SideLink key={n.doc} to={`/legal/${n.doc}`}>{n.label}</SideLink>)}
+              <SideLink to="/faq">FAQ</SideLink>
+              <SideLink to="/contact">Contact and support</SideLink>
+              <SideLink to="/legal">Policies</SideLink>
             </SideGroup>
           </div>
           <div className="flex shrink-0 items-center justify-between border-t border-line pt-3">
@@ -310,7 +326,6 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
             <button type="button" onClick={() => setPalette(true)} aria-label="Search or jump to"
               className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink"><Search aria-hidden className="size-4" /></button>
             <ThemeToggle />
-            <SignOutButton compact />
             <AccountMenu name={name} email={email} inAdmin={inAdmin} />
           </div>
         </header>
@@ -334,7 +349,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
         <div className="min-w-0 lg:flex lg:min-h-0 lg:py-2 lg:pr-2">
           <main id="main" ref={mainRef} tabIndex={-1}
-            className={cn('min-h-[calc(100dvh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
+            className={cn('min-h-[calc(100svh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
               mobileStrip ? 'pb-8' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
             <RoutedPage app />
           </main>

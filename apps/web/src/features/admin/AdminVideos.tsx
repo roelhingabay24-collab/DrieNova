@@ -1,6 +1,6 @@
 import { formatDate, formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoAccess, type VideoCategory } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlayCircle, Plus } from 'lucide-react';
+import { Play, PlayCircle, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
@@ -10,6 +10,7 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { failedUploadMessage } from './uploadCleanup';
+import { openSignedMedia } from '../trades/queries';
 import { thumbUrl, VIDEO_COLUMNS } from '../videos/queries';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
@@ -62,6 +63,29 @@ function readDuration(file: File): Promise<number> {
   });
 }
 
+/**
+ * Staff preview. Staff stay in /admin (ADR 0009), so this is where they watch a video. The link is
+ * signed by get-signed-media, which calls authorize_media; that allows staff with MFA. Drafts and
+ * scheduled videos can be checked before members see them.
+ */
+function PreviewDialog({ video, onDismiss }: { video: VideoSummary; onDismiss: () => void }) {
+  const src = useQuery({
+    queryKey: ['admin-video-preview', video.id],
+    queryFn: () => openSignedMedia('video', video.id),
+    retry: false,
+    gcTime: 0,
+  });
+  return (
+    <EditorDialog title={video.title} description="Preview. Members see the same file in the Video Library." onDismiss={onDismiss} wide>
+      {src.isPending ? <div className="aspect-video motion-safe:animate-pulse rounded-lg bg-surface-2" /> :
+       src.isError ? <Notice kind="error" title="The video could not be loaded">{friendlyError(src.error)}</Notice> : (
+        <video src={src.data.url} controls autoPlay playsInline preload="metadata" controlsList="nodownload" aria-label={video.title}
+          className="aspect-video w-full rounded-lg bg-black" onError={() => void src.refetch()} />
+      )}
+    </EditorDialog>
+  );
+}
+
 export function AdminVideosPage() {
   const { userId } = useAuth();
   const qc = useQueryClient();
@@ -75,6 +99,7 @@ export function AdminVideosPage() {
   const [fileErrors, setFileErrors] = useState<{ video?: string | null; thumb?: string | null }>({});
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [preview, setPreview] = useState<VideoSummary | null>(null);
   const [page, setPage] = useState(0);
   const [category, setCategory] = useState<VideoCategory | ''>('');
   const [durationPending, setDurationPending] = useState(false);
@@ -252,6 +277,7 @@ export function AdminVideosPage() {
                       </td>
                       <td className="px-1 py-2.5 sm:px-3"><Badge tone={st.tone}>{st.label}</Badge></td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                        <Button size="sm" variant="ghost" className="mr-1" aria-label={`Preview ${v.title}`} onClick={() => setPreview(v)}><Play aria-hidden className="size-3.5" />Preview</Button>
                         <Button size="sm" variant="secondary" aria-label={`Edit ${v.title}`} disabled={edit.isPending} loading={edit.isPending && edit.variables === v.id} onClick={() => edit.mutate(v.id)}>Edit</Button>
                       </td>
                     </tr>
@@ -262,6 +288,7 @@ export function AdminVideosPage() {
             {videos.data && <ListPages page={page} hasNext={videos.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
           </Section>
 
+          {preview && <PreviewDialog video={preview} onDismiss={() => setPreview(null)} />}
           {editorOpen && <EditorDialog title={f.id ? 'Edit video' : 'Add a video'} onDismiss={closeEditor} busy={busy}
             dirty={Boolean(video || thumb || (!f.id && JSON.stringify(f) !== JSON.stringify(empty)))}>
             <form onSubmit={submit} className="space-y-4" noValidate>

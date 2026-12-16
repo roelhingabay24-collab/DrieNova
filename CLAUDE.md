@@ -41,6 +41,9 @@ npm run test:e2e            # Playwright (Edge, desktop and mobile)
 npm run db:push             # DB tests, then npx supabase db push (production; needs approval)
 npm run predeploy           # ci plus edge-function typecheck
 npm run smoke -- <url>      # after deploy: headers and assets
+npm run backup              # read-only dump of hosted DB + storage into git-ignored data/backups (data/README.md)
+npm run backup:verify       # recheck the newest backup's checksums
+npm run video:compress -- f.mp4  # smaller .web.mp4 copy (720p, CRF 28) before uploading; saves storage and egress
 ```
 
 Run a single test:

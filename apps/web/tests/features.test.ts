@@ -2,41 +2,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildCertificateSvg, certificateId } from '@/features/learning/CertificateDialog';
 import { formatTimestamp, loadLessonNotes, loadPlaybackSpeed, saveLessonNotes, savePlaybackSpeed } from '@/features/learning/lessonNotes';
 import { buildStudyTracks } from '@/features/learning/tracks';
-import { calculatePositionRisk } from '@/features/tools/riskCalc';
+import { normalizeChartSymbol, type LibraryChart } from '@drienova/shared';
+import { validateChartForm } from '@/features/admin/AdminCharts';
+import { chartSourceError, fitWithin } from '@/features/charts/prepareChartImage';
+import { chartFileName, chartLessonHref } from '@/features/charts/queries';
+import { initials } from '@/features/membership/AccountPage';
+import { validatePasswordChange } from '@/features/membership/ChangePasswordForm';
 import { summarizeJournal } from '@/features/trades/analytics';
 import type { TradeWithUpdates } from '@/features/trades/queries';
 
 afterEach(() => {
   window.localStorage.clear();
-});
-
-describe('risk calculator (#5)', () => {
-  it('calculates long sizing, R:R, and breakeven win rate accurately', () => {
-    const res = calculatePositionRisk({ balance: 100_000, riskPercent: 1, entry: 100, stop: 95, target: 115 });
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.data.direction).toBe('long');
-    expect(res.data.riskAmount).toBe(1000);
-    expect(res.data.positionUnits).toBe(200);
-    expect(res.data.positionValue).toBe(20_000);
-    expect(res.data.rewardRiskRatio).toBe(3);
-    expect(res.data.breakevenWinRatePct).toBeCloseTo(25, 4);
-    expect(res.data.targetInvalid).toBe(false);
-  });
-
-  it('infers short direction and flags target on the wrong side', () => {
-    const res = calculatePositionRisk({ balance: 10_000, riskPercent: 2, entry: 100, stop: 105, target: 110 });
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.data.direction).toBe('short');
-    expect(res.data.targetInvalid).toBe(true);
-    expect(res.data.rewardRiskRatio).toBeNull();
-  });
-
-  it('rejects equal entry and stop-loss', () => {
-    const res = calculatePositionRisk({ balance: 10_000, riskPercent: 1, entry: 50, stop: 50 });
-    expect(res.ok).toBe(false);
-  });
 });
 
 describe('journal outcome analytics (#7)', () => {
@@ -111,5 +87,55 @@ describe('certificates (#2) & study tracks (#3)', () => {
     expect(tracks[0]?.nextAction).toEqual({ label: 'Continue track', to: '/courses/price-action-101/lessons/l3' });
     expect(tracks[1]?.percent).toBe(100);
     expect(tracks[1]?.nextAction.label).toBe('Review track');
+  });
+});
+
+describe('account password change validation', () => {
+  const ok = { current: 'old-password-1', next: 'new-password-22', confirm: 'new-password-22' };
+  it('accepts a valid change', () => expect(validatePasswordChange(ok)).toEqual({}));
+  it('requires the current password', () => expect(validatePasswordChange({ ...ok, current: '' }).current).toMatch(/current password/));
+  it('enforces the 10-character minimum', () => expect(validatePasswordChange({ ...ok, next: 'short', confirm: 'short' }).next).toMatch(/10/));
+  it('refuses reusing the current password', () => expect(validatePasswordChange({ ...ok, next: ok.current, confirm: ok.current }).next).toMatch(/different/));
+  it('requires a matching confirmation', () => {
+    expect(validatePasswordChange({ ...ok, confirm: 'new-password-23' }).confirm).toMatch(/do not match/);
+    expect(validatePasswordChange({ ...ok, confirm: '' }).confirm).toMatch(/again/);
+  });
+});
+
+describe('account initials', () => {
+  it('uses two initials for two words, else one letter', () => {
+    expect(initials('Ana Reyes')).toBe('AR');
+    expect(initials('roelpogi1234')).toBe('R');
+    expect(initials('ana.reyes@example.test')).toBe('AR');
+    expect(initials('')).toBe('?');
+  });
+});
+
+describe('chart library helpers', () => {
+  it('shrinks large charts to 2000 px on the long side and never enlarges small ones', () => {
+    expect(fitWithin(4000, 2500)).toEqual({ width: 2000, height: 1250 });
+    expect(fitWithin(1200, 3000)).toEqual({ width: 800, height: 2000 });
+    expect(fitWithin(1280, 720)).toEqual({ width: 1280, height: 720 });
+  });
+  it('accepts only PNG, JPEG and WebP sources under 15 MB', () => {
+    expect(chartSourceError({ type: 'image/png', size: 1_000_000 })).toBeNull();
+    expect(chartSourceError({ type: 'image/gif', size: 1000 })).toMatch(/PNG, JPEG or WebP/);
+    expect(chartSourceError({ type: 'image/jpeg', size: 20 * 1024 * 1024 })).toMatch(/15 MB/);
+  });
+  it('normalises symbols and validates the admin form', () => {
+    expect(normalizeChartSymbol(' eur/usd ')).toBe('EUR/USD');
+    expect(validateChartForm({ title: 'Clean retest', symbol: 'btcusdt', image_path: null }, true)).toEqual({ title: null, symbol: null, image: null });
+    const bad = validateChartForm({ title: 'ab', symbol: 'EUR USD!', image_path: null }, false);
+    expect(bad.title).toMatch(/3 to 120/);
+    expect(bad.symbol).toMatch(/letters, numbers/);
+    expect(bad.image).toMatch(/image/);
+  });
+  it('builds a readable download name and the related lesson link', () => {
+    const chart = { id: 'c1', symbol: 'EUR/USD', timeframe: '1H', title: 'Liquidity sweep & reclaim!', image_path: 'library/x.webp',
+      lessons: { id: 'l9', title: 'Sweeps', chapters: { courses: { slug: 'price-action-101' } } } } as LibraryChart;
+    expect(chartFileName(chart)).toBe('EURUSD-1H-liquidity-sweep-reclaim.webp');
+    expect(chartFileName({ ...chart, image_path: 'library/x.jpg' })).toMatch(/\.jpg$/);
+    expect(chartLessonHref(chart)).toBe('/courses/price-action-101/lessons/l9');
+    expect(chartLessonHref({ ...chart, lessons: null })).toBeNull();
   });
 });

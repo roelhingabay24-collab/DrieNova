@@ -23,6 +23,9 @@ const CourseDetailPage = lazy(() => catalog().then((m) => ({ default: m.CourseDe
 const NotFoundPage = lazy(() => catalog().then((m) => ({ default: m.NotFoundPage })));
 const PricingPage = lazy(() => catalog().then((m) => ({ default: m.PricingPage })));
 const LegalPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalPage })));
+const LegalIndexPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalIndexPage })));
+const InfoPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.InfoPage })));
+const FaqPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.FaqPage })));
 const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
 const member = () => import('@/features/learning/MemberPages');
 const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
@@ -45,6 +48,7 @@ const AdminAuditPage = lazy(() => ops().then((m) => ({ default: m.AdminAuditPage
 const AdminSettingsPage = lazy(() => ops().then((m) => ({ default: m.AdminSettingsPage })));
 const payments = () => import('@/features/admin/AdminPayments');
 const AdminPaymentsPage = lazy(() => payments().then((m) => ({ default: m.AdminPaymentsPage })));
+const AdminChartsPage = lazy(() => import('@/features/admin/AdminCharts').then((m) => ({ default: m.AdminChartsPage })));
 const AdminVideosPage = lazy(() => import('@/features/admin/AdminVideos').then((m) => ({ default: m.AdminVideosPage })));
 const VideoLibraryPage = lazy(() => import('@/features/videos/VideoLibraryPage').then((m) => ({ default: m.VideoLibraryPage })));
 const VideoPlayerPage = lazy(() => import('@/features/videos/VideoPlayerPage').then((m) => ({ default: m.VideoPlayerPage })));
@@ -54,7 +58,6 @@ const AdminInvitationsPage = lazy(() => import('@/features/admin/AdminInvitation
 const AdminAccountPage = lazy(() => import('@/features/admin/AdminAccountPage').then((m) => ({ default: m.AdminAccountPage })));
 const AdminPlansPage = lazy(() => payments().then((m) => ({ default: m.AdminPlansPage })));
 const BankTransferPage = lazy(() => import('@/features/payments/BankTransferPage').then((m) => ({ default: m.BankTransferPage })));
-const RiskCalculatorPage = lazy(() => import('@/features/tools/RiskCalculatorPage').then((m) => ({ default: m.RiskCalculatorPage })));
 
 const s = (node: ReactNode) => <Suspense fallback={<div className="p-6"><LoadingBlock /></div>}>{node}</Suspense>;
 
@@ -108,6 +111,10 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { path: 'legal/:doc', element: s(<LegalPage />) },
+      { path: 'legal', element: s(<LegalIndexPage />) },
+      { path: 'about', element: s(<InfoPage page="about" />) },
+      { path: 'contact', element: s(<InfoPage page="contact" />) },
+      { path: 'faq', element: s(<FaqPage />) },
     ],
   },
   {
@@ -121,7 +128,6 @@ export const router = createBrowserRouter([
       { path: 'videos/:videoId', element: s(<VideoPlayerPage />) },
       { path: 'community', element: s(<CommunityPage />) },
       { path: 'membership', element: s(<MembershipPage />) },
-      { path: 'calculator', element: s(<RiskCalculatorPage />) },
       { path: 'account', element: s(<AccountPage />) },
       { path: 'checkout/:orderId', element: s(<BankTransferPage />) },
     ],
@@ -139,6 +145,7 @@ export const router = createBrowserRouter([
       { path: 'plans', element: s(<AdminPlansPage />) },
       { path: 'promotions', element: s(<AdminPromotionsPage />) },
       { path: 'videos', element: s(<AdminVideosPage />) },
+      { path: 'charts', element: s(<AdminChartsPage />) },
       { path: 'community', element: s(<AdminCommunityPage />) },
       { path: 'invitations', element: s(<AdminInvitationsPage />) },
       { path: 'members', element: s(<AdminMembersPage />) },

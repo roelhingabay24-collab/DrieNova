@@ -258,7 +258,7 @@ export function FileUploadCard({
           <div className="flex flex-col gap-3 p-3">
             <div className="flex items-center gap-3">
               <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-accent-soft/50 text-accent-text">
-                {busy ? <Loader2 className="size-5 animate-spin" /> : <Icon className="size-5" />}
+                {busy ? <Loader2 className="size-5 animate-spin motion-reduce:[animation-duration:2.5s]" /> : <Icon className="size-5" />}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-ink">
@@ -304,7 +304,7 @@ export function FileUploadCard({
         ) : (
           <label htmlFor={id} className="flex cursor-pointer flex-col items-center justify-center gap-2 p-4 text-center">
             <span aria-hidden className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-accent-text shadow-xs">
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
+              {busy ? <Loader2 className="size-4 animate-spin motion-reduce:[animation-duration:2.5s]" /> : <Icon className="size-4" />}
             </span>
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink shadow-xs transition-colors hover:border-accent/60 hover:text-accent-text">
               <Upload aria-hidden className="size-3.5" />

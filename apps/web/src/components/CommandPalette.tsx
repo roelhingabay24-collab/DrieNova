@@ -44,7 +44,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
   return (
     <dialog ref={ref} onClose={onClose} aria-label="Command menu"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="motion-pop m-auto mt-[12vh] w-[min(620px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/40 backdrop:bg-black/50">
+      className="m-auto mt-[12vh] w-[min(620px,92vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/40 backdrop:bg-black/50">
       <div className="flex items-center gap-3 border-b border-line px-4">
         <Search aria-hidden className="size-4 shrink-0 text-muted" />
         <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKey}

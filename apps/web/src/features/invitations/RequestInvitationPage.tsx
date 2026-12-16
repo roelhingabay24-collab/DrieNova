@@ -66,7 +66,7 @@ export function RequestInvitationPage() {
         </ol>
       </div>
 
-      <div className="rounded-xl border border-line bg-surface p-6 shadow-xl shadow-black/[0.06]">
+      <div className="rounded-xl border border-line bg-surface p-6 shadow-xl shadow-shade/[0.06]">
         <ConfigNotice />
         {sent ? (
           <Notice kind="success" title="Request received">

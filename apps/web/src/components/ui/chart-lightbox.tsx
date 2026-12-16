@@ -1,5 +1,5 @@
 import { Moon, MoveHorizontal, RotateCcw, Sun, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LoadingBlock, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 
@@ -17,6 +17,10 @@ export interface ChartLightboxProps {
   afterLabel?: string;
   loading?: boolean;
   error?: string | null;
+  /** Extra header controls, such as a download button. */
+  actions?: ReactNode;
+  /** Content under the image, such as the mentor's note. */
+  footer?: ReactNode;
   onClose: () => void;
 }
 
@@ -35,6 +39,8 @@ export function ChartLightbox({
   afterLabel = 'After · Outcome',
   loading = false,
   error = null,
+  actions,
+  footer,
   onClose,
 }: ChartLightboxProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -127,7 +133,7 @@ export function ChartLightbox({
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}
       aria-label={ariaLabel}
-      className="motion-pop m-auto w-[min(1040px,96vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-black/50 backdrop:bg-black/70"
+      className="motion-pop m-auto w-[min(1040px,96vw)] overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl shadow-shade/50 backdrop:bg-black/70"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
         <p className="text-sm font-semibold">{canCompare ? 'Before / After chart comparison' : title}</p>
@@ -195,6 +201,7 @@ export function ChartLightbox({
               <span className="hidden sm:inline">{lightBackdrop ? 'Dark canvas' : 'Light canvas'}</span>
             </button>
           )}
+          {actions}
           <button
             type="button"
             onClick={() => ref.current?.close()}
@@ -273,6 +280,7 @@ export function ChartLightbox({
             </span>
           </p>
         )}
+        {footer}
       </div>
     </dialog>
   );

@@ -169,6 +169,21 @@ describe('admin review', () => {
     expect(Number(rows[0]!.days)).toBe(180);
   });
 
+  it('a paid membership opens membership videos only after the admin approves the transfer', async () => {
+    const video = (await as(db, adminMfa(), (tx) => tx.query<{ id: string }>(
+      `insert into public.videos (title, category, access, object_path, publish_at, created_by)
+       values ('Members only', 'tutorial', 'membership', 'videos/clip.mp4', now(), $1) returning id`, [admin]))).rows[0]!.id;
+    const watch = async () =>
+      (await as(db, member(alice), (tx) => tx.query(`select * from public.authorize_media('video', $1)`, [video]))).rows.length === 1;
+    const o = await start(alice, 'plan', ids.planId);
+    expect(await watch()).toBe(false);
+    const sub = await submit(alice, o, { ref: 'GC-VID-1', hash: hash(31) });
+    expect(await watch()).toBe(false); // a receipt alone opens nothing
+    await review(sub, true);
+    expect(await watch()).toBe(true);
+    expect(await as(db, member(bob), (tx) => tx.query(`select * from public.authorize_media('video', $1)`, [video])).then((r) => r.rows.length)).toBe(0);
+  });
+
   it('rejection grants nothing and lets the buyer submit a corrected proof', async () => {
     const o = await start(alice, 'course', ids.courseId);
     const sub = await submit(alice, o, { ref: 'TYPO-1', hash: hash(21) });

@@ -8,7 +8,7 @@ const appearance = {
     title: 'line-clamp-2 text-sm font-medium leading-snug group-hover:underline',
   },
   surface: {
-    link: 'motion-rise lift group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm shadow-black/[0.03] hover:border-muted/40 hover:shadow-md',
+    link: 'motion-rise lift group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm shadow-shade/[0.03] hover:border-muted/40 hover:shadow-md',
     body: 'flex flex-1 flex-col p-5',
     title: 'text-lg font-semibold leading-snug tracking-[-0.01em] group-hover:text-accent-text',
   },

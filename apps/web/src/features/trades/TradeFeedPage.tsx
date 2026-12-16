@@ -1,6 +1,6 @@
 import type { TradeOutcome } from '@drienova/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, X } from 'lucide-react';
+import { BarChart3, Bookmark, BookmarkPlus, Calendar, CandlestickChart, Check, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -21,6 +21,8 @@ import {
 import { openSignedMedia, useTradeFeed } from './queries';
 import { TradeRow, useMediaQuery, type TradeWithUpdates } from './TradeList';
 import { TradeTicket } from './TradeTicket';
+import { JournalTabs } from './JournalTabs';
+import { ChartLibraryView } from '@/features/charts/ChartLibraryView';
 
 function ChartDialog({ trade, onClose }: { trade: TradeWithUpdates; onClose: () => void }) {
   const qc = useQueryClient();
@@ -87,20 +89,21 @@ function JournalStatsPanel({ trades }: { trades: TradeWithUpdates[] }) {
   const stats = useMemo(() => summarizeJournal(trades), [trades]);
   return (
     <section aria-label="Journal educational review summary" className="page-bleed border-b border-line bg-surface-2/15 px-4 py-3.5 sm:px-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+      {/* One ruled strip, not four floating stat cards. */}
+      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+        <div className="bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Loaded entries</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.total} <span className="font-sans text-xs font-normal text-muted">({stats.open} open · {stats.closed} closed)</span>
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Avg planned R : R</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.avgPlannedRR !== null ? `${stats.avgPlannedRR.toFixed(1)} : 1` : '—'}
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Recorded outcomes</p>
           <p className="mt-0.5 font-mono text-lg font-semibold tabular text-ink">
             {stats.outcomeTotal}
@@ -111,7 +114,7 @@ function JournalStatsPanel({ trades }: { trades: TradeWithUpdates[] }) {
             )}
           </p>
         </div>
-        <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="min-w-0 bg-surface px-3.5 py-2.5">
           <p className="text-xs text-muted">Most covered</p>
           <p className="mt-0.5 truncate text-sm font-medium text-ink">
             {stats.topInstruments.length > 0
@@ -163,7 +166,13 @@ const STATUS_CHIPS: { value: '' | 'open' | 'closed'; label: string }[] = [
   { value: 'closed', label: 'Closed' },
 ];
 
+/** Journal route: trade entries by default, the chart library with ?view=charts. */
 export function TradeFeedPage() {
+  const [params] = useSearchParams();
+  return params.get('view') === 'charts' ? <ChartLibraryView /> : <TradeJournal />;
+}
+
+function TradeJournal() {
   const { userId } = useAuth();
   const toast = useToast();
   const membership = useMemberships();
@@ -176,6 +185,9 @@ export function TradeFeedPage() {
   const rawStatus = params.get('status') ?? '';
   const statusFilter = rawStatus === 'open' || rawStatus === 'closed' ? rawStatus : '';
   const filtered = Boolean(instrument || since || outcome || statusFilter);
+  // On phones the full filter form sits behind a button so the entries stay on the first screen.
+  const formFilters = [instrument, since, outcome].filter(Boolean).length;
+  const [filtersOpen, setFiltersOpen] = useState(formFilters > 0);
   const feed = useTradeFeed({ instrument, since, outcome });
   const [chartFor, setChartFor] = useState<TradeWithUpdates | null>(null);
   const [showStats, setShowStats] = useState(false);
@@ -304,9 +316,10 @@ export function TradeFeedPage() {
         The mentor’s own trades and market observations, for learning. Each entry stays for 30 days; outcomes and corrections are
         added under the original, which is never edited. Not a recommendation to buy or sell.
       </PageHeader>
+      <JournalTabs current="trades" />
       {(active || allTrades.length > 0 || filtered) && (
         <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
-          <form key={`${instrument}/${since}/${outcome}`} className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => {
+          <form id="journal-filters" key={`${instrument}/${since}/${outcome}`} className={cn('grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]', !filtersOpen && 'max-lg:hidden')} onSubmit={(event) => {
             event.preventDefault();
             const next = new URLSearchParams();
             for (const [key, value] of new FormData(event.currentTarget)) {
@@ -324,7 +337,12 @@ export function TradeFeedPage() {
             <TextField label="Published since (PHT)" type="date" name="since" defaultValue={since} />
             <div className="flex items-end gap-2"><Button variant="secondary" type="submit" className="w-full lg:w-auto">Filter</Button>{filtered && <Button variant="ghost" onClick={() => setParams({})}>Clear</Button>}</div>
           </form>
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5">
+          <div className={cn('mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5', !filtersOpen && 'max-lg:mt-0 max-lg:border-t-0 max-lg:pt-0')}>
+            <button type="button" aria-expanded={filtersOpen} aria-controls="journal-filters" onClick={() => setFiltersOpen((v) => !v)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2 pointer-coarse:min-h-11 lg:hidden">
+              <SlidersHorizontal aria-hidden className="size-3.5" />Filters{formFilters > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] tabular text-accent-text">{formFilters}</span>}
+            </button>
+            {filtered && !filtersOpen && <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setParams({})}>Clear</Button>}
             <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
               {STATUS_CHIPS.map((chip) => {
                 const pressed = statusFilter === chip.value;
@@ -489,14 +507,14 @@ export function TradeFeedPage() {
             </div>
           } />
         ) : active ? (
-          <EmptyState icon={<CandlestickChart />} title="No journal entries right now">New entries appear here as soon as they are published.</EmptyState>
+          <EmptyState icon={<CandlestickChart />} title="No journal entries right now" action={<ButtonLink to="/videos" variant="secondary" size="sm">Watch the video library</ButtonLink>}>New entries appear here as soon as they are published.</EmptyState>
         ) : (
           <EmptyState icon={<CandlestickChart />} title="The trading journal is for members" action={<ButtonLink to="/pricing">See membership</ButtonLink>}>
             An active membership shows every entry published in the last 30 days.
           </EmptyState>
         )
       ) : (
-        <div className="page-bleed lg:grid lg:min-h-[calc(100dvh-14rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+        <div className="page-bleed lg:grid lg:min-h-[calc(100svh-14rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
           <div className="min-w-0">
             <ul aria-label="Journal entries" className="divide-y divide-line border-b border-line">
               {trades.map((t, i) => (

@@ -42,13 +42,19 @@ These are manual checks; there are no paid monitoring tools.
 ## 2. Backups and restore drill
 
 - Free has **no point-in-time recovery**, and you should not rely on platform backups.
-- Weekly, run the `pg_dump` command from `deployment.md` §9. Encrypt the file and store it off-platform (for example, the owner's own cloud drive).
-- Quarterly, run a **restore drill**:
+- Weekly, run `npm run backup`, then `npm run backup:verify`. The backup covers the database (app schemas plus member accounts) and every storage file. It goes into the git-ignored `data/backups/` folder (setup: `data/README.md`, ADR 0011).
+- Copy the newest backup folder off this PC (external drive or a private cloud folder). Keep the drive encrypted with BitLocker, because the backup holds receipts and member data.
+- Quarterly, run a **restore drill**. These steps have not been run yet:
   1. Create a scratch Free project.
-  2. Run `supabase db push` to apply the schema, then `pg_restore --data-only` the latest dump.
-  3. Point a local dev build at it, sign in, and open a course.
-  4. Record the result here.
-  5. Delete the scratch project.
+  2. Run `supabase db push --db-url <scratch>` to apply the schema.
+  3. Restore the member accounts first, then the app data, each as a data-only restore (the session-pooler URL of the scratch project):
+     `pg_restore --data-only --no-owner --dbname "<scratch-db-url>" data/backups/<stamp>/database/auth-data.dump`
+     `pg_restore --data-only --no-owner --disable-triggers --dbname "<scratch-db-url>" data/backups/<stamp>/database/app.dump`
+     If `--disable-triggers` is refused for lack of superuser, run without it and note that restored rows add fresh audit rows.
+  4. Restore the files: set `RESTORE_SUPABASE_URL` and `RESTORE_SERVICE_ROLE_KEY` in `data/backup.env` to the scratch project, then run `node scripts/backup.mjs restore-storage data/backups/<stamp> --apply`.
+  5. Point a local dev build at it, sign in, open a course and a receipt.
+  6. Record the result here.
+  7. Delete the scratch project.
 
 | Drill date | Dump date | Result | Time taken |
 |---|---|---|---|
