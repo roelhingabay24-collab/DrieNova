@@ -10,6 +10,26 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-16: Chart library "This could not be loaded" on production
+
+- **Observed on hosted Supabase** (anon key, read-only): `GET /rest/v1/chart_library` returned `404 PGRST205 "Could not find the table 'public.chart_library' in the schema cache"`. Migration `20261214002200_chart_library` is not applied to production. `20261214002300_receipt_limit` is pending too.
+- **App fix (local, not pushed):**
+  - `friendlyError` now reads plain supabase-js error objects; before, it returned "[object Object]" for them.
+  - It maps a missing table, column or RPC (`PGRST205`, `PGRST202`, `42P01`, `42703`, `42883`) to "This feature is not set up on the server yet. Please contact support."
+  - `ErrorNotice` uses it, so every page shows the reason instead of "Something went wrong."
+- **Checks:**
+  - `apps/web/tests/error-messages.test.tsx` failed 3 of 4 before the fix; all 4 pass after it.
+  - New chart-library e2e test passes on desktop and mobile.
+  - `read-reliability`, `admin-navigation` and `app` specs: 64 passed. Web unit tests: 65 passed. Typecheck and `check:standards` OK.
+- **Production fix (owner approved, 2026-12-16):**
+  - Applied after `test:db` passed (134 tests) and the new web build (which shrinks receipts) was confirmed live.
+  - `supabase db push` applied `20261214002200_chart_library` and `20261214002300_receipt_limit`. `migration list` now shows 0 of 23 differing.
+  - Redeployed `get-signed-media`.
+- **Checked afterwards with the anon key:**
+  - `chart_library` now exists and refuses anon (`42501`, as intended).
+  - `get-signed-media` with `kind: library_chart` returns `not_entitled` for an unknown id, not `invalid_request`.
+- **Not verified:** a signed-in member opening a real chart on the live site.
+
 ## 2026-12-15: Player full screen keeps the controls; shortcut hints per button
 
 - **Problem:** the native full-screen button and the F key full-screened the bare `<video>`, so the Speed, ±10s and Shortcuts bar was left behind.
