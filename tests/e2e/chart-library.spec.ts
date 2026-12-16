@@ -138,3 +138,16 @@ test('admins upload a chart that is resized, watermarked and saved with a normal
   expect(typeof inserted!.published_at).toBe('string');
   expect(errors).toEqual([]);
 });
+
+test('a server without the chart library table says the feature is not set up, not "Something went wrong"', async ({ page }) => {
+  await mockSupabase(page, member);
+  // What hosted Supabase returned on 2026-12-16 before migration 20261214002200 was applied.
+  await page.route('https://fixture.supabase.test/rest/v1/chart_library**', (route) => route.fulfill({
+    status: 404, contentType: 'application/json',
+    body: JSON.stringify({ code: 'PGRST205', details: null, hint: null, message: "Could not find the table 'public.chart_library' in the schema cache" }),
+  }));
+  await page.goto('/trades?view=charts');
+  await expect(page.getByText('This could not be loaded')).toBeVisible();
+  await expect(page.getByText('This feature is not set up on the server yet. Please contact support.')).toBeVisible();
+  await expect(page.getByText('Something went wrong.')).toHaveCount(0);
+});

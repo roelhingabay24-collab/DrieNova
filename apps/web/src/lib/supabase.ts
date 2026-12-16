@@ -22,9 +22,11 @@ export function db(): SupabaseClient {
   return supabase;
 }
 
-/** Calls an edge function and surfaces its JSON error message, if any. */
+/** Plain text for an Edge Function call that got no response. */
 export const FUNCTION_UNREACHABLE = 'The server could not be reached. Check your connection and try again.';
-export const FUNCTION_NOT_DEPLOYED = 'This feature is not set up on the server yet. Please contact support.';
+/** The server lacks a function, table, column or RPC this build uses (not deployed or migrated yet). */
+export const NOT_SET_UP = 'This feature is not set up on the server yet. Please contact support.';
+export const FUNCTION_NOT_DEPLOYED = NOT_SET_UP;
 
 /**
  * Plain text for a failed Edge Function call. The function's own message wins; two platform cases get
@@ -54,7 +56,15 @@ export async function callFunction<T>(name: string, body: Record<string, unknown
 
 /** Maps database error codes to plain explanations. */
 export function friendlyError(error: unknown): string {
-  const msg = error instanceof Error ? error.message : String(error ?? '');
+  // supabase-js returns plain objects ({ code, message }), not Error instances.
+  const obj = typeof error === 'object' && error !== null ? (error as { code?: unknown; message?: unknown }) : null;
+  const msg = error instanceof Error ? error.message
+    : typeof obj?.message === 'string' ? obj.message
+    : obj ? '' : String(error ?? '');
+  const code = typeof obj?.code === 'string' ? obj.code : '';
+  // The web build expects a newer schema than the server has: a migration is not applied yet.
+  // Codes: PGRST205 table, PGRST202 RPC, 42P01 relation, 42703 column, 42883 function.
+  if (['PGRST205', 'PGRST202', '42P01', '42703', '42883'].includes(code) || /in the schema cache/.test(msg)) return NOT_SET_UP;
   if (/rate_limited|Posting limit/.test(msg)) return 'You are posting too quickly. Try again later.';
   if (/row-level security|permission denied|forbidden/.test(msg)) return 'You do not have permission to do that.';
   if (/reason_required/.test(msg)) return 'Add a reason of at least 5 characters for the audit log.';

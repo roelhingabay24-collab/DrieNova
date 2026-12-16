@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronRight, Info, XCircle } from 'lucide-react';
 import { createContext, useContext, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { friendlyError } from '@/lib/supabase';
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('rounded-xl border border-line bg-surface', className)} {...rest} />;
@@ -102,7 +103,7 @@ export function PageHeader({ eyebrow, title, children, actions }: { eyebrow?: st
 }
 
 export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const message = error instanceof Error ? error.message : 'Something went wrong.';
+  const message = friendlyError(error);
   return (
     <Notice kind="error" title="This could not be loaded" action={onRetry && (
       <button type="button" onClick={onRetry} className="cursor-pointer text-sm font-semibold text-accent-text underline underline-offset-4">Try again</button>
