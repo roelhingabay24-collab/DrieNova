@@ -10,6 +10,18 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-19: Tutorials only; journal and community switched off for members (local only)
+
+- **Owner decisions:** video tutorials only; journal and community removed from the member app; policies without coaching, community or journal wording and without personal details. Pushed as commit `ce0a0f3` (UI) on `fix/clear-error-messages`.
+- **UI checks:**
+  - Typecheck, `check:standards`, unit tests (137) and `check:contrast` (171 pairs, minimum 4.64) passed. The build passed.
+  - Full Playwright run: 199 passed, 5 failed, 10 skipped (journal-only tests). The 5 were outdated assertions (mobile "Charts" label, journal pricing row). They were fixed; membership, chart-library and motion re-ran green. The full suite was not re-run after that.
+  - Screenshots of the landing in light mode, /legal, the dashboard and /charts on mobile were inspected.
+- **Database (migration `20261219002400_member_feature_switches`):**
+  - Adds the `journal_for_members` and `community_for_members` settings, both off, and gates `private.can_view_trades` and `private.can_use_community` on them. Staff are unaffected; no rows are deleted.
+  - `test:db`: 139 passed across 15 files, including the new `member-feature-switches.test.ts`. That file covers: members are refused even with a plan that includes both features; staff keep access; switches accept only true/false and only staff can change them; switching on restores access.
+- **Not verified:** the migration is **not applied** to hosted Supabase (`db push` needs owner approval). Until it is, journal and community data stay readable to members through the API. The UI changes are not deployed.
+
 ## 2026-12-16: Chart library "This could not be loaded" on production
 
 - **Observed on hosted Supabase** (anon key, read-only): `GET /rest/v1/chart_library` returned `404 PGRST205 "Could not find the table 'public.chart_library' in the schema cache"`. Migration `20261214002200_chart_library` is not applied to production. `20261214002300_receipt_limit` is pending too.

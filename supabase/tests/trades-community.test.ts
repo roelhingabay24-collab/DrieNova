@@ -31,6 +31,9 @@ beforeAll(async () => {
     `insert into public.memberships (user_id, plan_id, starts_at, ends_at, granted_by, reason)
      values ($1, $2, now() - interval '1 day', now() + interval '29 days', $3, 'test membership')`,
     [member, ids.planId, admin]);
+  // These rules apply once the owner switches the features back on (both are off by default since
+  // 2026-12-19; see member-feature-switches.test.ts for the switched-off state).
+  await db.query(`update public.settings set value = 'true' where key in ('journal_for_members', 'community_for_members')`);
 });
 
 describe('daily trades', () => {

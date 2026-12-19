@@ -92,7 +92,10 @@ it('counts real queue states and makes manual refunds and journal outcomes atomi
       "select public.admin_record_trade_outcome($1, 'stopped_out', 'Stopped at high', 'trades/updates/eth-after.png') as id",
       [trade2!.id],
     ));
-    expect((await as(db, person, (tx) => tx.query("select bucket, object_path from public.authorize_media('trade_update_chart', $1)", [withChart!.id]))).rows).toEqual([
+    const updateChart = () => as(db, person, (tx) => tx.query("select bucket, object_path from public.authorize_media('trade_update_chart', $1)", [withChart!.id]));
+    expect((await updateChart()).rows).toEqual([]); // journal switched off for members (2026-12-19)
+    await db.query(`update public.settings set value = 'true' where key = 'journal_for_members'`);
+    expect((await updateChart()).rows).toEqual([
       { bucket: 'trade-charts', object_path: 'trades/updates/eth-after.png' },
     ]);
     expect((await as(db, { role: 'anon' }, (tx) => tx.query("select * from public.authorize_media('trade_update_chart', $1)", [withChart!.id]))).rows).toEqual([]);
