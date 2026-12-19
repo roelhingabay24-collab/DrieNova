@@ -45,8 +45,8 @@ const BLUEPRINTS: TrackBlueprint[] = [
   {
     id: 'mindset-review',
     step: 3,
-    title: 'Psychology & Mentorship Review',
-    subtitle: 'Trading discipline, post-trade review habits, and mentor Q&A replays.',
+    title: 'Psychology & Trade Review',
+    subtitle: 'Trading discipline, post-trade review habits, and Q&A replays.',
     coursePattern: /psych|mindset|disciplin|journal|review|mentor/i,
     videoCategories: ['psychology', 'mentorship', 'highlight'],
   },

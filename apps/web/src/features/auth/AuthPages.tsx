@@ -16,9 +16,10 @@ function AuthShell({ title, subtitle, children, footer }: {
   title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[calc(100svh-3.5rem)] items-start justify-center px-4 py-10 md:items-center md:py-14">
-      {/* A plain canvas: the form is the only thing on the page. (The glow blobs, grid and curves were removed as decoration.) */}
-      <div className="w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-shade/10 sm:p-10">
+    <div className="atmosphere mx-auto grid min-h-[calc(100svh-3.5rem)] w-full max-w-6xl items-start justify-items-center gap-16 px-4 py-10 md:items-center md:py-14 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:justify-items-stretch">
+      {/* The form stays the only interactive thing. On wide screens an example trading-plan page sits beside it:
+          what members sign in for, shown rather than described. */}
+      <div className="motion-rise w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-shade/10 sm:p-10">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight sm:text-[34px]">{title}</h1>
         {subtitle && <p className="mt-2 leading-relaxed text-muted">{subtitle}</p>}
         <ConfigNotice />
@@ -29,6 +30,12 @@ function AuthShell({ title, subtitle, children, footer }: {
           <Link to="/legal/privacy" className="text-muted underline-offset-4 hover:text-ink hover:underline">Privacy</Link>
         </nav>
       </div>
+      <figure className="motion-rise hidden lg:block" style={{ ['--i' as string]: 2 }}>
+        <div aria-hidden className="journal-plate h-[min(40rem,calc(100svh-14rem))] rounded-2xl border border-line shadow-2xl shadow-shade/30" />
+        <figcaption className="mt-4 max-w-md text-sm leading-relaxed text-muted">
+          Every trading plan starts with one question: where is the idea wrong? <span className="text-ink">Example notes, for illustration.</span>
+        </figcaption>
+      </figure>
     </div>
   );
 }
@@ -293,7 +300,7 @@ export function SignupPage() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="DrieNova is a private community. You need an invitation to join."
+    <AuthShell title="Create your account" subtitle="DrieNova is invitation-only. You need an invitation to join."
       footer={<>No invitation yet? <Link to="/apply" className="font-medium text-accent-text underline-offset-4 hover:underline">Request one</Link>
         <span className="mt-1 block">Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></span></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
@@ -301,7 +308,7 @@ export function SignupPage() {
           name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} enterKeyHint="next"
           hint="12 characters, from your invitation link or email." required />
         <TextField label="Display name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name}
-          name="nickname" autoComplete="nickname" enterKeyHint="next" hint="Shown on your community posts." required />
+          name="nickname" autoComplete="nickname" enterKeyHint="next" hint="Shown in your account." required />
         <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email}
           name="email" autoComplete="username" spellCheck={false} enterKeyHint="next" required />
         <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} error={errors.password}
@@ -311,7 +318,7 @@ export function SignupPage() {
         {errors.risk && <p role="alert" className="text-sm text-short">{errors.risk}</p>}
         {serverError && <Notice kind="error">{serverError}</Notice>}
         <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Create account</Button>
-        <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link>, <Link to="/legal/community" className="underline">community guidelines</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
+        <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
       </form>
     </AuthShell>
   );

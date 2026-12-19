@@ -30,6 +30,13 @@ for (const [name, t] of [['product light', pl], ['product dark', pd]]) {
     ['chart-accent/chart-bg', 'chart-accent', 'chart-bg'], ['chart-up-text/chart-bg', 'chart-up-text', 'chart-bg'], ['chart-down-text/chart-bg', 'chart-down-text', 'chart-bg']])
     rows.push([name, k, cr(t[a], t[b])]);
 }
+// The landing page's pure-black dark palette (.dark .landing-noir) layered over the product dark tokens.
+const noir = { ...pd, ...parse(prod, '.dark .landing-noir') };
+for (const [k, a, b] of [['ink/bg', 'ink', 'bg'], ['muted/bg', 'muted', 'bg'], ['muted/surface', 'muted', 'surface'], ['muted/surface-2', 'muted', 'surface-2'],
+  ['ink/surface-2', 'ink', 'surface-2'], ['accent-text/bg', 'accent-text', 'bg'], ['accent-ink/accent', 'accent-ink', 'accent'], ['long/bg', 'long', 'bg'], ['short/bg', 'short', 'bg'],
+  ['short/short-soft', 'short', 'short-soft'], ['chart-text/chart-bg', 'chart-text', 'chart-bg'], ['chart-muted/chart-bg', 'chart-muted', 'chart-bg'],
+  ['chart-accent/chart-bg', 'chart-accent', 'chart-bg'], ['chart-up-text/chart-bg', 'chart-up-text', 'chart-bg'], ['chart-down-text/chart-bg', 'chart-down-text', 'chart-bg']])
+  rows.push(['landing noir', k, cr(noir[a], noir[b])]);
 const lab = readFileSync(labPath, 'utf8');
 for (const c of ['desk', 'clock', 'ledger', 'brief', 'floor']) {
   const l = parse(lab, `[data-concept='${c}']`);

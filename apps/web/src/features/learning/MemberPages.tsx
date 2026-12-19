@@ -1,12 +1,10 @@
 import { formatDate, formatMinor } from '@drienova/shared';
-import { ArrowRight, Award, BookOpen, CandlestickChart, Compass, Play } from 'lucide-react';
+import { Award, BookOpen, Compass, Play } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
-import { TradeRow, type TradeWithUpdates } from '@/features/trades/TradeList';
-import { useRecentTrades } from '@/features/trades/queries';
 import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { useVideoProgress, useVideos } from '@/features/videos/queries';
 import { CertificateDialog } from './CertificateDialog';
@@ -127,7 +125,7 @@ function MembershipPanel() {
         </p>
         {live && <DaysLeft until={s.activeUntil!} endingSoon={s.state === 'ending_soon'} />}
         {s.state === 'ending_soon' && <p className="text-[13px] text-muted">Your membership ends soon. Renew any time: new days start after the current period.</p>}
-        {!live && <p className="text-sm text-muted">Membership unlocks the trading journal and the community.</p>}
+        {!live && <p className="text-sm text-muted">Membership unlocks the membership videos and the chart library.</p>}
         <ButtonLink to="/membership" variant={live ? 'secondary' : 'primary'} size="sm">{live ? 'Renew' : 'See membership'}</ButtonLink>
       </div>
     </Panel>
@@ -137,7 +135,6 @@ function MembershipPanel() {
 export function DashboardPage() {
   const { userId, displayName, email } = useAuth();
   const library = useLibrary();
-  const trades = useRecentTrades(3);
   const payments = useMemberOrders({ size: 1, pendingOnly: true });
   const [certCourse, setCertCourse] = useState<LibraryCourse | null>(null);
   const open = payments.data?.rows[0];
@@ -146,9 +143,13 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title="Home" />
-      <div>
-        <h2 className="text-xl font-semibold tracking-[-0.02em]">{displayName ? `Hi, ${displayName}` : 'Welcome back'}</h2>
-        <p className="mt-1 text-sm text-muted">{today}</p>
+      {/* The greeting sits on a strip of the example chart, masked away under the text. Decorative only. */}
+      <div className="relative isolate overflow-hidden rounded-xl border border-line bg-bg">
+        <div aria-hidden className="horizon-art -z-10 [background-position:right_46%] opacity-70 [mask-image:linear-gradient(to_right,transparent_15%,#000_70%)]" />
+        <div className="px-5 py-6 sm:px-6 sm:py-8">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] sm:text-2xl">{displayName ? `Hi, ${displayName}` : 'Welcome back'}</h2>
+          <p className="mt-1 text-sm text-muted">{today}</p>
+        </div>
       </div>
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="contents min-w-0 lg:block lg:space-y-8">
@@ -164,20 +165,6 @@ export function DashboardPage() {
             ) : library.data.map((c, i) => <CourseRow key={c.id} c={c} index={i} onCertificate={setCertCourse} />)}
           </Panel></div>
 
-          <div className="order-3"><Panel id="recent" title="Latest journal entries"
-            action={<Link to="/trades" className="nudge-arrow inline-flex min-h-8 items-center gap-1 text-[13px] text-muted hover:text-ink">Open journal <ArrowRight aria-hidden className="size-3.5" /></Link>}>
-            {trades.isError ? <div className="p-4"><ErrorNotice error={trades.error} onRetry={() => trades.refetch()} /></div> :
-             trades.isPending ? <div className="p-4"><LoadingBlock label="Loading journal entries" /></div> :
-             trades.data.length === 0 ? (
-              <div className="p-4">
-                <EmptyState icon={<CandlestickChart />} title="No entries to show">Journal entries appear here for members with an active plan.</EmptyState>
-              </div>
-            ) : (trades.data as TradeWithUpdates[]).map((t, i) => (
-              <article key={t.id} aria-label={`${t.instrument} ${t.direction}`}>
-                <TradeRow trade={t} to={`/trades?post=${t.id}`} index={i} compact />
-              </article>
-            ))}
-          </Panel></div>
         </div>
         <div className="order-2 space-y-6 lg:sticky lg:top-4 lg:self-start">
           {(payments.isError || (open && payment)) && <Panel id="payment" title="Payment to follow up">

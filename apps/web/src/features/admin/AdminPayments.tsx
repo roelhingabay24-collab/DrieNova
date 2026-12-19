@@ -546,8 +546,7 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
         {!plan && <TextField label="Plan identifier" value={slug} required maxLength={80} hint="Lowercase letters, numbers and hyphens. Generated from the name unless you edit it." onChange={(e) => setF({ ...f, slug: e.target.value })} />}
         <TextArea label="Description" className="sm:col-span-2" value={f.description} maxLength={2000} rows={3} onChange={(e) => setF({ ...f, description: e.target.value })} />
         <div className="flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2">
-          <Checkbox label="Includes the trading journal" checked={f.feed} onChange={(e) => setF({ ...f, feed: e.target.checked })} />
-          <Checkbox label="Includes community" checked={f.community} onChange={(e) => setF({ ...f, community: e.target.checked })} />
+          {/* Journal and community are switched off (owner, 2026-12-19): their plan flags are kept as they are, not offered. */}
           <Checkbox label="On sale" hint={plan ? undefined : 'Enable when you want members to be able to buy this plan.'} checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
         </div>
         {errorMessage && <Notice kind="error" className="sm:col-span-2">{errorMessage}</Notice>}

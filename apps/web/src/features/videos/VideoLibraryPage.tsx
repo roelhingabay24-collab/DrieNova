@@ -12,7 +12,7 @@ import { thumbUrl, useBookmarks, useVideoProgress, useVideos, VideoLibraryReadEr
 
 const SINGULAR: Record<VideoCategory, string> = {
   tutorial: 'Tutorial', strategy: 'Strategy', highlight: 'Highlight', market_review: 'Market review',
-  mentorship: 'Mentorship', risk_management: 'Risk management', psychology: 'Psychology',
+  mentorship: 'Q&A replays', risk_management: 'Risk management', psychology: 'Psychology',
 };
 const categoryLabel = (c: VideoCategory) => SINGULAR[c];
 
@@ -96,7 +96,7 @@ export function VideoLibraryPage() {
   return (
     <>
       <PageHeader title="Video Library">
-        Tutorials, strategies, market reviews and mentorship sessions from your mentor, added as they are recorded. Education only, not financial advice.
+        Video tutorials, strategies and market reviews, added as they are recorded. Education only, not financial advice.
       </PageHeader>
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

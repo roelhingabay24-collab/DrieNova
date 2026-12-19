@@ -65,7 +65,7 @@ export function AccountPage() {
           <h2 id="profile" className="mb-3 text-sm font-semibold">Profile</h2>
           <Card><ul className="divide-y divide-line">
             <SettingRow label={username ? 'Username' : 'Email'}><span className="wrap-anywhere">{username ?? email}</span></SettingRow>
-            <SettingRow label="Display name" hint="Shown on your community comments.">
+            <SettingRow label="Display name" hint="Shown in your account.">
               <form className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={(e) => { e.preventDefault(); const v = validateDisplayName(name); setNameError(v); if (!v) rename.mutate(); }}>
                 <TextField label="Display name" value={name} onChange={(e) => { setName(e.target.value); rename.reset(); }} error={nameError} maxLength={40}
                   className="sm:max-w-xs sm:flex-1 [&>label]:sr-only" />

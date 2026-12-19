@@ -1,13 +1,16 @@
 import { Play } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-const LABEL = 'DrieNova introduction video, 42 seconds, narrated';
+const LABEL = 'DrieNova introduction video, 42 seconds, with captions';
 
 // The owner-approved 42-second intro, shown as the landing hero's media.
 // - The poster (the fully annotated chart frame at 17.7 s) paints immediately.
 // - preload="none" keeps the 5 MB file off the network until someone presses play.
-// - It never autoplays: it is narrated, and sound must not start unasked.
+// - It never autoplays. Silent since 2026-12-19: the TTS narration was removed (licence unclear); captions carry the words.
 // - Captions are burned into the picture and also offered as a track.
+// - No download affordance: controlsList="nodownload" removes Chromium's menu item, and the context menu
+//   ("Save video as…", every browser) is suppressed on the player. This is a deterrent, not protection:
+//   any video a browser can play can be captured. Play, pause, seek, volume, captions and full screen stay.
 export function HeroVideo() {
   const ref = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
@@ -23,6 +26,7 @@ export function HeroVideo() {
     <figure className="motion-rise" style={{ ['--i' as string]: 2 }}>
       <div className="group relative overflow-hidden rounded-xl border border-black/10 bg-chart-bg shadow-2xl shadow-shade/25 dark:border-white/10 dark:shadow-shade/40">
         <video ref={ref} controls={started} preload="none" playsInline width={1920} height={1080}
+          controlsList="nodownload" onContextMenu={(e) => e.preventDefault()}
           poster="/media/drienova-intro-poster.jpg" aria-label={LABEL}
           onPlay={() => setStarted(true)}
           className="block aspect-video h-auto w-full bg-chart-bg">

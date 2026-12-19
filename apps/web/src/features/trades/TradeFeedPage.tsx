@@ -313,7 +313,7 @@ function TradeJournal() {
     <>
       <PageHeader eyebrow="Journal" title="Trading journal"
         actions={trades.length > 0 && <span className="text-xs tabular text-muted">{trades.length} {trades.length === 1 ? 'entry' : 'entries'}</span>}>
-        The mentor’s own trades and market observations, for learning. Each entry stays for 30 days; outcomes and corrections are
+        Worked examples from the instructor’s own trades, for learning. Each entry stays for 30 days; outcomes and corrections are
         added under the original, which is never edited. Not a recommendation to buy or sell.
       </PageHeader>
       <JournalTabs current="trades" />

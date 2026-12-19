@@ -44,6 +44,7 @@ npm run smoke -- <url>      # after deploy: headers and assets
 npm run backup              # read-only dump of hosted DB + storage into git-ignored data/backups (data/README.md)
 npm run backup:verify       # recheck the newest backup's checksums
 npm run video:compress -- f.mp4  # smaller .web.mp4 copy (720p, CRF 28) before uploading; saves storage and egress
+npm run art:render          # re-render background art (chart horizon, journal page, grain) into apps/web/public/media/art; Windows + Edge
 ```
 
 Run a single test:

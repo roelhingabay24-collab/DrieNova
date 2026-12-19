@@ -9,7 +9,6 @@ import { ChartLightbox } from '@/components/ui/chart-lightbox';
 import { useToast } from '@/components/ui/feedback';
 import { SelectField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
-import { JournalTabs } from '@/features/trades/JournalTabs';
 import { openSignedMedia } from '@/features/trades/queries';
 import { chartFileName, chartLessonHref, useChartLibrary, useChartSymbols, type ChartFilters } from './queries';
 
@@ -27,7 +26,7 @@ function useFilters(): [ChartFilters, (patch: Partial<ChartFilters>) => void, bo
   };
   const set = (patch: Partial<ChartFilters>) => {
     const next = { ...filters, ...patch };
-    const out = new URLSearchParams({ view: 'charts' });
+    const out = new URLSearchParams();
     if (next.setup) out.set('setup', next.setup);
     if (next.symbol) out.set('symbol', next.symbol);
     if (next.timeframe) out.set('tf', next.timeframe);
@@ -45,11 +44,10 @@ export function ChartLibraryView() {
 
   return (
     <>
-      <PageHeader eyebrow="Journal" title="Chart library"
+      <PageHeader eyebrow="Library" title="Chart library"
         actions={rows.length > 0 && <span className="text-xs tabular text-muted">{rows.length}{charts.hasNextPage ? '+' : ''} {rows.length === 1 ? 'chart' : 'charts'}</span>}>
-        Annotated charts from the mentor, for study. Each one shows what to notice and why. Education only, not a signal to buy or sell.
+        Annotated charts from the lessons, for study. Each one shows what to notice and why. Education only, not a signal to buy or sell.
       </PageHeader>
-      <JournalTabs current="charts" />
       <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
         <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[repeat(3,minmax(0,14rem))_auto]">
           <SelectField label="Setup" value={filters.setup} onChange={(e) => setFilters({ setup: e.target.value as ChartSetup | '' })}>
@@ -72,7 +70,7 @@ export function ChartLibraryView() {
        rows.length === 0 ? (
         <div className="p-4 sm:p-6">
           <EmptyState icon={<ImageIcon />} title={filtered ? 'No charts match these filters' : 'No charts yet'}>
-            {filtered ? 'Try another setup, symbol or timeframe.' : 'Annotated charts from the mentor will appear here.'}
+            {filtered ? 'Try another setup, symbol or timeframe.' : 'Annotated charts from the lessons will appear here.'}
           </EmptyState>
         </div>
       ) : (
@@ -160,12 +158,11 @@ function ChartViewer({ chart, onClose }: { chart: LibraryChart; onClose: () => v
       alt={`${setupLabel(chart.setup)} chart for ${chart.symbol} on the ${chart.timeframe} timeframe: ${chart.title}`}
       loading={!src && !error} error={error} onClose={onClose}
       actions={src && <Button size="sm" variant="secondary" loading={downloading} onClick={() => void download()}><Download aria-hidden className="size-4" />Download</Button>}
-      footer={(chart.note || lesson || chart.trade_id) && (
+      footer={(chart.note || lesson) && (
         <div className="mt-3 space-y-2 border-t border-line pt-3 text-sm">
           {chart.note && <p className="whitespace-pre-line wrap-anywhere"><span className="font-semibold">What to notice: </span>{chart.note}</p>}
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {lesson && <Link to={lesson} className="font-medium text-accent-text underline-offset-4 hover:underline">Related lesson: {chart.lessons?.title}</Link>}
-            {chart.trade_id && <Link to={`/trades?post=${chart.trade_id}`} className="font-medium text-accent-text underline-offset-4 hover:underline">Related journal entry</Link>}
           </p>
         </div>
       )} />

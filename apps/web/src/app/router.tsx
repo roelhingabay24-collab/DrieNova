@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, Navigate, useSearchParams } from 'react-router';
 import { LoadingBlock } from '@/components/ui/misc';
 import { RouteErrorFallback } from '@/components/ui/error-boundary';
 import { AdminLayout, CatalogLayout, LegalLayout, MemberLayout, PublicLayout } from '@/layouts/Layouts';
@@ -31,8 +31,13 @@ const member = () => import('@/features/learning/MemberPages');
 const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
 const LearningPage = lazy(() => member().then((m) => ({ default: m.LearningPage })));
 const LessonPlayerPage = lazy(() => import('@/features/learning/LessonPlayerPage').then((m) => ({ default: m.LessonPlayerPage })));
-const TradeFeedPage = lazy(() => import('@/features/trades/TradeFeedPage').then((m) => ({ default: m.TradeFeedPage })));
-const CommunityPage = lazy(() => import('@/features/community/CommunityPage').then((m) => ({ default: m.CommunityPage })));
+const ChartLibraryPage = lazy(() => import('@/features/charts/ChartLibraryView').then((m) => ({ default: m.ChartLibraryView })));
+
+/** /trades was the journal (switched off 2026-12-19). Its chart view moved to /charts; anything else goes home. */
+function TradesRedirect() {
+  const [params] = useSearchParams();
+  return <Navigate to={params.get('view') === 'charts' ? '/charts' : '/dashboard'} replace />;
+}
 const AccountPage = lazy(() => import('@/features/membership/AccountPage').then((m) => ({ default: m.AccountPage })));
 const content = () => import('@/features/admin/AdminContent');
 const ops = () => import('@/features/admin/AdminOps');
@@ -123,10 +128,13 @@ export const router = createBrowserRouter([
     children: [
       { path: 'dashboard', element: s(<DashboardPage />) },
       { path: 'learn', element: s(<LearningPage />) },
-      { path: 'trades', element: s(<TradeFeedPage />) },
+      // The journal is switched off (owner, 2026-12-19); the chart library has its own page. Old links redirect.
+      { path: 'trades', element: <TradesRedirect /> },
+      { path: 'charts', element: s(<ChartLibraryPage />) },
       { path: 'videos', element: s(<VideoLibraryPage />) },
       { path: 'videos/:videoId', element: s(<VideoPlayerPage />) },
-      { path: 'community', element: s(<CommunityPage />) },
+      // The member community is switched off (owner, 2026-12-19). Posts and comments stay in the database.
+      { path: 'community', element: <Navigate to="/dashboard" replace /> },
       { path: 'membership', element: s(<MembershipPage />) },
       { path: 'account', element: s(<AccountPage />) },
       { path: 'checkout/:orderId', element: s(<BankTransferPage />) },

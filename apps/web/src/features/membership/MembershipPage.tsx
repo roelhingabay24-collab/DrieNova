@@ -55,11 +55,10 @@ function paymentState(o: PlanOrder): { label: string; tone: 'long' | 'warn' | 's
   return { label: o.status[0]!.toUpperCase() + o.status.slice(1), tone: 'neutral', detail: '' };
 }
 
-function Benefits({ plan, courses }: { plan: Pick<Plan, 'includes_trade_feed' | 'includes_community'> | null; courses: string[] }) {
+function Benefits({ courses }: { plan?: Pick<Plan, 'includes_trade_feed' | 'includes_community'> | null; courses: string[] }) {
   const items = [
     'Membership videos in the Video Library',
-    ...(plan?.includes_trade_feed ? ['The mentor’s trading journal'] : []),
-    ...(plan?.includes_community !== false ? ['The private community'] : []),
+    'The chart library',
     ...courses.map((c) => `${c}, while your membership is active`),
   ];
   return (
@@ -168,9 +167,9 @@ export function MembershipPage() {
                 <div><dt className="text-muted">Days left</dt><dd className={`mt-0.5 font-medium ${summary.state === 'ending_soon' ? 'text-warn' : ''}`}>{daysLeft}</dd></div>
               </dl>
             ) : summary.state === 'expired' ? (
-              <p className="mt-3 text-sm text-muted">Ended {summary.lastEndedAt ? formatDate(summary.lastEndedAt) : ''}. Membership videos, the journal and the community are locked until you renew. Courses you bought stay yours.</p>
+              <p className="mt-3 text-sm text-muted">Ended {summary.lastEndedAt ? formatDate(summary.lastEndedAt) : ''}. Membership videos and the chart library are locked until you renew. Courses you bought stay yours.</p>
             ) : (
-              <p className="mt-3 text-sm text-muted">Membership unlocks the membership videos, the trading journal and the community.</p>
+              <p className="mt-3 text-sm text-muted">Membership unlocks the membership videos and the chart library.</p>
             )}
             {(live || summary.state === 'expired') && (
               <div className="mt-5 border-t border-line pt-4"><Benefits plan={currentPlan} courses={includedCourses} /></div>

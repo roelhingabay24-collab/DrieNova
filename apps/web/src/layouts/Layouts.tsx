@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, CandlestickChart, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, MessagesSquare,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus,
   Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -84,9 +84,11 @@ export function PublicLayout() {
   const home = userId ? homeForRole(roles) : '/';
   useAreaTheme('public');
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className={cn('flex min-h-svh flex-col', pathname === '/' && 'landing-noir')}>
       <SkipLink />
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/80 backdrop-blur-md">
+      {/* Solid, so it never turns muddy over the page. On the landing page it stays dark in both themes, to sit
+          as one piece with the always-dark hero (owner-approved 2026-12-19). */}
+      <header id="site-header" className={cn('sticky top-0 z-30 border-b border-line bg-bg', pathname === '/' && 'dark bg-black text-ink')}>
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Logo to={home} />
           {!userId && (
@@ -125,7 +127,7 @@ export function PublicLayout() {
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-[1fr_2fr]">
           <div>
             <Logo />
-            <p className="mt-2 text-sm text-muted">Trading education from the Philippines. Prices in PHP.</p>
+            <p className="mt-2 text-sm text-muted">Trading education through video tutorials. Prices in PHP.</p>
           </div>
           <div className="space-y-6">
             <div className="grid gap-6 text-sm sm:grid-cols-[10rem_1fr]">
@@ -150,8 +152,7 @@ const memberNav: NavItem[] = [
   { to: '/dashboard', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/learn', label: 'Courses', icon: BookOpen },
   { to: '/videos', label: 'Video Library', short: 'Videos', icon: PlayCircle },
-  { to: '/trades', label: 'Journal', icon: CandlestickChart },
-  { to: '/community', label: 'Community', icon: MessagesSquare },
+  { to: '/charts', label: 'Chart library', short: 'Charts', icon: ImageIcon },
 ];
 
 const personalNav: NavItem[] = [
@@ -163,9 +164,7 @@ const adminNav: NavItem[] = [
   { to: '/admin', label: 'Overview', icon: Gauge, end: true },
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
   { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
-  { to: '/admin/trades', label: 'Journal', icon: CandlestickChart },
   { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
-  { to: '/admin/community', label: 'Community', icon: MessagesSquare },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
   { to: '/admin/plans', label: 'Plans', icon: CalendarClock },
   { to: '/admin/promotions', label: 'Promotions', icon: Tag },
@@ -285,7 +284,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
   return (
     <AppShellContext.Provider value>
-      <div className="min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      <div className="grain min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">

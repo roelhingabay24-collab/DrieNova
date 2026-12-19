@@ -1,5 +1,5 @@
 import { formatPrice, type Plan } from '@drienova/shared';
-import { BookOpen, CandlestickChart, Landmark, MessagesSquare, Minus, PlayCircle, Smartphone } from 'lucide-react';
+import { BookOpen, Image as ImageIcon, Landmark, Minus, PlayCircle, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -28,8 +28,7 @@ export type OfferPlan = ReturnType<typeof usePlans>['data'] extends (infer P)[] 
 function planFeatures(p: OfferPlan) {
   return [
     { icon: PlayCircle, title: 'Membership video library', detail: 'Every video marked for members, streamed privately', included: true },
-    { icon: CandlestickChart, title: 'Mentor’s trading journal', detail: 'Published trade ideas with their levels and follow-up updates', included: p.includes_trade_feed },
-    { icon: MessagesSquare, title: 'Private community', detail: 'Mentor posts you can comment on and ask about', included: p.includes_community },
+    { icon: ImageIcon, title: 'Chart library', detail: 'Annotated charts from the lessons, by setup and timeframe', included: true },
     ...p.courseTitles.map((title) => ({ icon: BookOpen, title, detail: 'Course included while your membership is active', included: true })),
   ];
 }
@@ -60,7 +59,7 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
       {best && <Badge tone="accent" className="absolute top-5 right-5">Best value</Badge>}
       <div className="flex flex-col">
         <h3 className="font-display pr-24 text-2xl font-semibold wrap-anywhere">{plan.name}</h3>
-        <p className="mt-2 text-sm text-muted wrap-anywhere">{plan.description || 'Learn alongside the mentor: lessons, live trade ideas and a members-only community.'}</p>
+        <p className="mt-2 text-sm text-muted wrap-anywhere">{plan.description || 'Recorded video tutorials and the chart library.'}</p>
         {/* Every card keeps this row when one card has savings, so the prices line up. */}
         {savingsRow && (
           <p className="mt-6 flex h-6 items-center gap-2 text-sm">

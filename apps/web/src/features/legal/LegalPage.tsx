@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from 'react-router';
 import { ButtonLink } from '@/components/ui/button';
 import { AppShellContext, EmptyState, Notice, PageHeader } from '@/components/ui/misc';
 import { Container } from '@/layouts/Layouts';
-import { companyNav, infoDocs, LEGAL_UPDATED, legalAliases, legalDocs, legalNav, type LegalDoc } from './content';
+import { companyNav, infoDocs, LEGAL_CHANGES, LEGAL_UPDATED, legalAliases, legalDocs, legalNav, type LegalDoc } from './content';
 import { FaqList } from './FaqList';
 import { FAQS } from './faqs';
 
@@ -61,8 +61,8 @@ export function LegalPage() {
   return (
     <PageFrame eyebrow="Legal" title={page.title} summary={page.summary}>
       {page.draft && (
-        <Notice kind="warn" title="Draft" className="mb-8">
-          This document is a draft pending review by a Philippine lawyer. It is not yet in force.
+        <Notice kind="warn" title="Not yet in force" className="mb-8">
+          This policy takes effect once the details of the person who runs DrieNova are published on this page.
         </Notice>
       )}
       <p className="mb-8 text-sm text-muted">Last updated {LEGAL_UPDATED}</p>
@@ -89,6 +89,17 @@ export function LegalIndexPage() {
           </li>
         ))}
       </ul>
+      <section aria-labelledby="changes-title" className="mt-12">
+        <h2 id="changes-title" className="font-display text-xl font-semibold">Changes</h2>
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {LEGAL_CHANGES.map((c) => (
+            <li key={c.date} className="grid gap-1 py-4 sm:grid-cols-[8rem_1fr] sm:gap-6">
+              <span className="font-mono text-sm text-muted">{c.date}</span>
+              <span className="text-sm leading-relaxed">{c.change}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <MoreLinks current="/legal" />
     </PageFrame>
   );

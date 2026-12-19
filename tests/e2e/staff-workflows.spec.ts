@@ -279,7 +279,7 @@ test('members see rejected proofs, change password without re-entering email, an
   expect(errors).toEqual([]);
 });
 
-test('members can retry a knowledge check and keep journal or video filters in the URL', async ({ page }, info) => {
+test('members can retry a knowledge check and keep video filters in the URL', async ({ page }, info) => {
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
   await mockSupabase(page, member);
@@ -297,25 +297,7 @@ test('members can retry a knowledge check and keep journal or video filters in t
   await expect(page.getByText('The open records the first traded price in the candle.')).toBeVisible();
   await noOverflow(page);
   await shot(page, 'lesson-practice', info.project.name);
-  await page.goto('/trades');
-  // On phones the full filter form opens from the Filters button.
-  if (test.info().project.name === 'mobile') await page.getByRole('button', { name: 'Filters' }).click();
-  await page.getByLabel('Instrument', { exact: true }).fill('EUR/USD');
-  await page.getByLabel('Outcome', { exact: true }).selectOption('stopped_out');
-  const requested = page.waitForRequest((request) => {
-    if (!request.url().includes('/trade_posts?')) return false;
-    const params = new URL(request.url()).searchParams;
-    return params.get('instrument') === 'ilike.%EUR/USD%' && params.get('matched_outcome.outcome') === 'eq.stopped_out';
-  });
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
-  await requested;
-  const entries = page.getByRole('list', { name: 'Journal entries' });
-  await expect(entries).toBeVisible();
-  await expect(entries.locator(':scope > li')).toHaveCount(1);
-  await expect(entries.getByRole('link', { name: /EUR\/USD/ })).toBeVisible();
-  await expect(page).toHaveURL(/outcome=stopped_out/);
-  await noOverflow(page);
-  await shot(page, 'journal-filters', info.project.name);
+  // The journal filter checks were removed with the journal (owner, 2026-12-19).
   await page.goto('/videos?filter=saved&q=risk');
   const search = page.getByRole('searchbox', { name: 'Search videos' });
   await expect(search).toHaveValue('risk');

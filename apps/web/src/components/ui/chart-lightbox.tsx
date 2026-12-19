@@ -19,7 +19,7 @@ export interface ChartLightboxProps {
   error?: string | null;
   /** Extra header controls, such as a download button. */
   actions?: ReactNode;
-  /** Content under the image, such as the mentor's note. */
+  /** Content under the image, such as the instructor's note. */
   footer?: ReactNode;
   onClose: () => void;
 }
@@ -34,7 +34,7 @@ export function ChartLightbox({
   src,
   alt,
   afterSrc = null,
-  afterAlt = 'Outcome chart for this journal entry',
+  afterAlt = 'Outcome chart',
   beforeLabel = 'Before · Setup',
   afterLabel = 'After · Outcome',
   loading = false,

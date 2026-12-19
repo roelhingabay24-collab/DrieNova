@@ -146,7 +146,7 @@ export const VIDEO_CATEGORIES: { value: VideoCategory; label: string }[] = [
   { value: 'strategy', label: 'Strategies' },
   { value: 'highlight', label: 'Highlights' },
   { value: 'market_review', label: 'Market reviews' },
-  { value: 'mentorship', label: 'Mentorship' },
+  { value: 'mentorship', label: 'Q&A replays' }, // stored value kept; label renamed (owner, 2026-12-19)
   { value: 'risk_management', label: 'Risk management' },
   { value: 'psychology', label: 'Psychology' },
 ];

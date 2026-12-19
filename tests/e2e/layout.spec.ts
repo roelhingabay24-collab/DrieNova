@@ -18,7 +18,7 @@ async function sidewaysOverflow(page: Page) {
 
 const groups: { name: string; scenario: Scenario; paths: string[] }[] = [
   { name: 'public', scenario: {}, paths: ['/', '/courses', '/courses/price-action-101', '/pricing', '/apply', '/login', '/legal/payments'] },
-  { name: 'member', scenario: { signedIn: true, member: true }, paths: ['/dashboard', '/learn', '/trades', '/trades?view=charts', '/community', '/videos', '/membership', '/account'] },
+  { name: 'member', scenario: { signedIn: true, member: true }, paths: ['/dashboard', '/learn', '/charts', '/videos', '/membership', '/account'] },
   { name: 'admin', scenario: { signedIn: true, admin: true, aal: 'aal2' }, paths: ['/admin', '/admin/trades', '/admin/charts', '/admin/payments', '/admin/members', '/admin/invitations', '/admin/account'] },
 ];
 

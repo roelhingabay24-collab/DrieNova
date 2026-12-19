@@ -41,6 +41,11 @@
   --warn-soft: #fdf3dc;
   /* Shadows take the ink's blue-slate hue instead of pure black, so depth matches the palette. */
   --shade: #0d1521;
+  /* Background art, rendered by scripts/art/render-art.mjs from the product's own material (an annotated
+     chart, a journal page, film grain). Decorative only; each theme loads just its own variant. */
+  --art-grain: url('/media/art/grain.webp');
+  --art-horizon: url('/media/art/horizon-light.webp');
+  --art-journal: url('/media/art/journal-light.webp');
 }
 
 .dark {
@@ -71,6 +76,8 @@
   --warn: #e3b34f;
   --warn-soft: #2a2212;
   --shade: #01050d;
+  --art-horizon: url('/media/art/horizon-dark.webp');
+  --art-journal: url('/media/art/journal-dark.webp');
 }
 
 @theme inline {
@@ -352,4 +359,104 @@
    our stage button replaces it. */
 .video-stage video::-webkit-media-controls-fullscreen-button {
   display: none;
+}
+
+/*
+  Atmosphere and art (2026-12-19, owner direction: richer, less plain backgrounds, more motion).
+  The rule stays "the trade call is the material": every image is a chart or a journal page, rendered
+  by scripts/art/render-art.mjs, never stock or AI art. Text never sits on busy art: the art is faded
+  or masked where copy runs, and every label over it sits on a token pair checked by check:contrast.
+*/
+/* Film grain over flat colour, so large dark areas read as a surface rather than an empty screen. */
+html { background-image: var(--art-grain); }
+.grain { background-image: var(--art-grain); }
+
+/* Sign-in atmosphere: a faint chart grid that fades out from the centre. No glow. */
+.atmosphere { position: relative; isolation: isolate; }
+.atmosphere::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--muted) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--muted) 10%, transparent) 1px, transparent 1px);
+  background-size: 4rem 4rem, 4rem 4rem;
+  background-position: calc(50% + 0.5px) 0, 0 0;
+  mask-image: radial-gradient(ellipse 85% 75% at 55% 25%, #000 25%, transparent 80%);
+}
+
+/* A strip of the example chart, used behind the member home greeting. */
+.horizon-art { position: absolute; inset: 0; background: var(--art-horizon) center / cover no-repeat; }
+
+/* The journal page, used beside the sign-in form. */
+.journal-plate { background: var(--art-journal) center top / cover no-repeat; }
+
+@keyframes dn-settle { from { opacity: 0; translate: 0 4px; } }
+@keyframes dn-candle-print { from { opacity: 0; scale: 1 0.2; } }
+@keyframes dn-photo { from { opacity: 0; scale: 1.035; } }
+
+/*
+  Landing (2026-12-19, editorial direction). Market replay: notes appear as the replay reaches them
+  (opacity is a colour change, so it stays on with reduced motion; the replay itself then opens finished).
+  Candles print in place, and the photo settles once on load. Nothing loops.
+*/
+.replay-note { opacity: 0; transition: opacity 360ms var(--ease-out); }
+.replay-note[data-on='true'] { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .replay-candle { transform-box: fill-box; transform-origin: center bottom; animation: dn-candle-print 200ms var(--ease-out) both; }
+  .replay-body { animation: dn-settle 260ms var(--ease-out) both; }
+  .photo-settle { animation: dn-photo 1400ms var(--ease-out) both; }
+}
+
+/*
+  Landing page, TradingView-style presentation (2026-12-19). Pure black in dark mode, neutral greys, thin
+  lines. Scoped to the landing route (PublicLayout adds .landing-noir on "/"); the member app keeps its palette.
+  Every pair is checked by check:contrast.
+*/
+.dark .landing-noir {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #161616;
+  --ink: #f4f4f5;
+  --muted: #8e8e93;
+  --line: #222222;
+  --chart-bg: #050505;
+  --chart-grid: #151515;
+}
+.landing-noir { background-color: var(--bg); }
+/* Anchored sections stop below the sticky header and section nav (SectionNav measures them). */
+.landing-noir section[id] { scroll-margin-top: var(--landing-offset, 7rem); }
+
+@keyframes dn-progress { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes dn-marquee { to { translate: -50% 0; } }
+@keyframes dn-reveal { from { translate: 0 105%; } }
+
+/* Accordion autoplay: the open item's line fills, then the next item opens. CSS drives the timing, so
+   pausing is animation-play-state, not a timer. */
+.feature-progress { transform-origin: left center; animation: dn-progress var(--feature-ms, 7000ms) linear both; }
+
+/* Stories marquee: two copies of the list slide left; hover, focus or the pause button stops it. */
+.marquee { mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
+.marquee-track { display: flex; width: max-content; animation: dn-marquee var(--marquee-s, 70s) linear infinite; }
+.marquee-track[data-reverse='true'] { animation-direction: reverse; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track, .marquee[data-paused='true'] .marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { mask-image: none; }
+  .marquee-track { animation: none; width: auto; flex-wrap: wrap; }
+  .marquee-copy { display: none; }
+}
+
+/* Headline lines rise out of a mask once, on load. */
+.reveal-line { display: block; overflow: hidden; padding-bottom: 0.06em; }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-line > span { display: block; animation: dn-reveal 900ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 90ms + 120ms); }
+}
+
+/* Card stack: the back screenshot fans out from under the front one on hover (pointer devices only). */
+.stack-back, .stack-front { transition: translate var(--dur-slow) var(--ease-out), rotate var(--dur-slow) var(--ease-out); }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .stack:hover .stack-back { translate: -2.5rem -1.25rem; rotate: -2deg; }
+  .stack:hover .stack-front { translate: 1rem 0.5rem; }
 }

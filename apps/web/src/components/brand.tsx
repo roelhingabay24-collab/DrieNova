@@ -116,7 +116,7 @@ export function RiskNote({ className = '' }: { className?: string }) {
   return (
     <p className={`text-xs leading-relaxed text-muted ${className}`}>
       Trading carries a substantial risk of loss. DrieNova content is education, not investment advice or a
-      recommendation to buy or sell. Journal entries show one trader’s reasoning; past entries say nothing about future results.
+      recommendation to buy or sell. Examples show one trader’s reasoning; past examples say nothing about future results.
     </p>
   );
 }

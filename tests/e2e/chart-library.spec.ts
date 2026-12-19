@@ -11,7 +11,7 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test('members open the chart library from the Journal, filter it, view and download a chart', async ({ page }) => {
+test('members open the chart library from the menu, filter it, view and download a chart', async ({ page }) => {
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
   await mockSupabase(page, member);
@@ -22,18 +22,18 @@ test('members open the chart library from the Journal, filter it, view and downl
     return route.fulfill({ json: { url: `data:image/png;base64,${PNG_1PX}`, mediaType: 'image', expiresIn: 300 } });
   });
 
-  await page.goto('/trades');
-  await page.getByRole('navigation', { name: 'Journal sections' }).getByRole('link', { name: 'Chart library' }).click();
-  await expect(page).toHaveURL(/\/trades\?view=charts$/);
-  await expect(page.getByRole('link', { name: 'Chart library' })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/charts$/);
+  await expect(page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first()).toHaveAttribute('aria-current', 'page');
   const list = page.getByRole('list', { name: 'Charts' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   expect(signed.filter((k) => k.startsWith('library_chart:'))).toEqual([]); // listing the library makes no media requests
 
   await page.getByRole('combobox', { name: 'Setup' }).selectOption('breakout');
-  await expect(page).toHaveURL(/view=charts&setup=breakout/);
+  await expect(page).toHaveURL(/\/charts\?setup=breakout/);
   await page.getByRole('button', { name: 'Clear' }).click();
-  await expect(page).toHaveURL(/\/trades\?view=charts$/);
+  await expect(page).toHaveURL(/\/charts$/);
   await noOverflow(page);
 
   await list.getByRole('button', { name: 'View chart: Liquidity sweep and reclaim' }).click();
@@ -42,17 +42,15 @@ test('members open the chart library from the Journal, filter it, view and downl
   expect(signed.filter((k) => k.startsWith('library_chart:'))).toEqual(['library_chart:chart-1']);
   await expect(viewer.getByText('What to notice:')).toBeVisible();
   await expect(viewer.getByRole('link', { name: 'Related lesson: Reading liquidity' })).toHaveAttribute('href', '/courses/price-action-101/lessons/l1');
-  await expect(viewer.getByRole('link', { name: 'Related journal entry' })).toHaveAttribute('href', '/trades?post=t1');
+  await expect(viewer.getByRole('link', { name: 'Related journal entry' })).toHaveCount(0); // journal switched off
   const download = page.waitForEvent('download');
   await viewer.getByRole('button', { name: 'Download' }).click();
   expect((await download).suggestedFilename()).toBe('EURUSD-1H-liquidity-sweep-and-reclaim.webp');
   await page.screenshot({ path: `tests/e2e/screenshots/${test.info().project.name}-chart-viewer.png` });
   await viewer.getByRole('button', { name: 'Close chart' }).click();
 
-  await page.getByRole('link', { name: 'Trades', exact: true }).click();
-  await expect(page).toHaveURL(/\/trades$/);
-  await expect(page.getByRole('heading', { name: 'Trading journal' })).toBeVisible();
-  await page.goto('/trades?view=charts');
+  await page.goto('/trades?view=charts'); // old link
+  await expect(page).toHaveURL(/\/charts$/);
   await expect(page.getByRole('list', { name: 'Charts' }).getByRole('listitem')).toHaveCount(2);
   await page.screenshot({ path: `tests/e2e/screenshots/${test.info().project.name}-chart-library.png`, fullPage: true });
   expect(errors).toEqual([]);
@@ -62,7 +60,7 @@ test('accounts without an active membership see charts locked with an upgrade li
   await mockSupabase(page, lapsed);
   let signRequests = 0;
   await page.route('**/functions/v1/get-signed-media', (route) => { signRequests += 1; return route.fulfill({ status: 403, json: {} }); });
-  await page.goto('/trades?view=charts');
+  await page.goto('/charts');
   const row = page.getByRole('list', { name: 'Charts' }).getByRole('listitem').filter({ hasText: 'Liquidity sweep and reclaim' });
   await expect(row.getByText('Membership needed')).toBeVisible();
   await expect(row.getByRole('link', { name: 'Upgrade to view' })).toHaveAttribute('href', '/membership');
@@ -146,7 +144,7 @@ test('a server without the chart library table says the feature is not set up, n
     status: 404, contentType: 'application/json',
     body: JSON.stringify({ code: 'PGRST205', details: null, hint: null, message: "Could not find the table 'public.chart_library' in the schema cache" }),
   }));
-  await page.goto('/trades?view=charts');
+  await page.goto('/charts');
   await expect(page.getByText('This could not be loaded')).toBeVisible();
   await expect(page.getByText('This feature is not set up on the server yet. Please contact support.')).toBeVisible();
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);

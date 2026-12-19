@@ -31,6 +31,7 @@
     "backup": "node scripts/backup.mjs create",
     "backup:verify": "node scripts/backup.mjs verify",
     "video:compress": "node scripts/compress-video.mjs",
+    "art:render": "node scripts/art/render-art.mjs",
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {

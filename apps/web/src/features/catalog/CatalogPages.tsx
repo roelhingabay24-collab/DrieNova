@@ -284,7 +284,7 @@ export function PricingPage() {
   const checkout = useCheckout();
   return (
     <Container className="py-12">
-      <PageHeader eyebrow="Membership" title="The journal, the community and the courses">
+      <PageHeader eyebrow="Membership" title="Video tutorials, the chart library and courses">
         For invited members. Memberships run for a fixed number of days and renew manually: nothing is charged automatically.
         Renewing early adds the new period after your current one ends, so no days are lost.
       </PageHeader>

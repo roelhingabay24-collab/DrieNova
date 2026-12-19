@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessInfo, companyNav, infoDocs, legalAliases, legalDocs, legalNav, OPERATOR, type LegalDoc } from '@/features/legal/content';
+import { businessInfo, companyNav, infoDocs, legalAliases, legalDocs, legalNav, OPERATOR, OPERATOR_COMPLETE, type LegalDoc } from '@/features/legal/content';
 import { FAQS } from '@/features/legal/faqs';
 
 const text = (d: LegalDoc) => d.sections.flatMap((s) => [s.heading, ...(s.paragraphs ?? []), ...(s.list ?? []), ...(s.after ?? [])]).join('\n');
@@ -12,8 +12,14 @@ describe('public policies', () => {
     for (const target of Object.values(legalAliases)) expect(legalDocs[target]).toBeDefined();
   });
 
-  it('stays a draft until a lawyer has reviewed it', () => {
-    for (const [doc, page] of Object.entries(legalDocs)) expect(page.draft, doc).toBe(true);
+  it('comes into force only when the operator details are complete (owner decision 2026-12-19)', () => {
+    for (const [doc, page] of Object.entries(legalDocs)) expect(page.draft, doc).toBe(!OPERATOR_COMPLETE);
+  });
+
+  it('describes tutorials only: no coaching, mentorship, community or journal wording (owner decision 2026-12-19)', () => {
+    const corpus = [...Object.values(allPages).flatMap((d) => [d.title, d.summary, text(d)]), ...FAQS.map((f) => `${f.q} ${f.a}`)].join('\n');
+    expect(corpus).not.toMatch(/coach|mentor|communit|journal/i); // journal removed too (owner, 2026-12-19)
+    expect(corpus).not.toMatch(/invoice/i); // no invoices are issued in the app (owner, 2026-12-19)
   });
 
   it('links only to pages that exist', () => {
@@ -21,16 +27,14 @@ describe('public policies', () => {
     for (const n of companyNav) expect(routes.has(n.to), n.to).toBe(true);
   });
 
-  it('uses DrieNova as the only public identity: the operator name appears only where the law needs it', () => {
-    const allowed = new Set([text({ title: '', summary: '', draft: false, sections: [businessInfo] })]);
-    for (const [key, page] of Object.entries(allPages)) {
-      for (const sec of page.sections) {
-        const body = text({ title: '', summary: '', draft: false, sections: [sec] });
-        if (!body.includes(OPERATOR.name)) continue;
-        const ok = allowed.has(body) || (key === 'privacy' && sec.heading === 'Who is responsible');
-        expect(ok, `${key} › ${sec.heading}`).toBe(true);
-      }
-    }
+  it('publishes no personal name or address, only DrieNova and one contact email (owner decision 2026-12-19)', () => {
+    expect(Object.keys(OPERATOR).sort()).toEqual(['brand', 'email']);
+    const corpus = Object.values(allPages).map(text).join('\n');
+    expect(corpus).not.toMatch(/legal name|Address:|Data Protection Officer:|\[City\]/);
+    expect(text({ title: '', summary: '', draft: false, sections: [businessInfo] })).toMatch(/run by an individual/);
+    // No location of the person who runs it (owner, 2026-12-19).
+    expect(text({ title: '', summary: '', draft: false, sections: [businessInfo] })).not.toMatch(/Philippines|located|based in/);
+    expect(infoDocs.about.summary).not.toMatch(/Philippines/);
   });
 
   it('makes no social-handle references or misleading promises', () => {

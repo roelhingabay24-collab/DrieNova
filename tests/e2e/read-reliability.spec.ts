@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 import { mockSupabase } from './fixtures';
 
 // Synthetic intercepted backend; these checks do not establish hosted RLS behavior.
+// Journal switched off (owner, 2026-12-19): its page is kept in code but unreachable.
 for (const status of ['open', 'closed'] as const) {
-  test(`journal can load older ${status} entries when the first page has no matches`, async ({ page }) => {
+  test.skip(`journal can load older ${status} entries when the first page has no matches`, async ({ page }) => {
     await mockSupabase(page, { signedIn: true, member: true });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

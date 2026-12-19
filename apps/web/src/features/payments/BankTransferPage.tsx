@@ -361,7 +361,7 @@ export function BankTransferPage() {
                   <p className="text-xs leading-relaxed text-muted">
                     Payments are verified by hand and are not refundable once access is given, except as the policy or the law provides. By paying, you agree to the{' '}
                     <Link to="/legal/terms" className="underline underline-offset-4 hover:text-ink">terms</Link>, the{' '}
-                    <Link to="/legal/mentorship" className="underline underline-offset-4 hover:text-ink">mentorship agreement</Link>, the{' '}
+                    <Link to="/legal/access" className="underline underline-offset-4 hover:text-ink">tutorial access agreement</Link>, the{' '}
                     <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment policy</Link> and the{' '}
                     <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation policy</Link>, and confirm you have read the{' '}
                     <Link to="/legal/risk" className="underline underline-offset-4 hover:text-ink">risk disclosure</Link>.

@@ -15,7 +15,7 @@ const messages: Record<string, string> = {
   about_too_long: 'Keep the note under 1,000 characters.',
 };
 
-/** Public page: ask to join the private community. Admins review each request by hand. */
+/** Public page: ask for an invitation to DrieNova. Admins review each request by hand. */
 export function RequestInvitationPage() {
   const [form, setForm] = useState({ name: '', email: '', about: '' });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
@@ -56,8 +56,8 @@ export function RequestInvitationPage() {
         <p className="text-[13px] font-medium text-accent-text">By invitation</p>
         <h1 className="font-display mt-3 text-4xl font-semibold leading-[1.05] sm:text-5xl">Request an invitation</h1>
         <p className="mt-5 max-w-md text-[17px] leading-relaxed text-muted">
-          DrieNova is a small, private mentorship community. We read every request ourselves, so members share the same
-          approach: learning first, risk first, no shortcuts.
+          DrieNova teaches trading through recorded video tutorials. We read every request ourselves, so every member
+          starts with the same approach: learning first, risk first, no shortcuts.
         </p>
         <ol className="mt-8 max-w-md space-y-4 border-l border-line pl-5 text-[15px]">
           <li><span className="font-medium">Tell us about yourself.</span> <span className="text-muted">Your experience and what you want to learn.</span></li>

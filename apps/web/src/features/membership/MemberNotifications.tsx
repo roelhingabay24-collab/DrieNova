@@ -10,7 +10,9 @@ import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import { useMemberships } from '@/features/learning/queries';
 
-const categories = { payments: 'Payment decisions', membership: 'Membership expiry', replies: 'Community replies' };
+const categories = { payments: 'Payment decisions', membership: 'Membership expiry', replies: 'Comment replies' };
+// The member community is switched off (owner, 2026-12-19): its preference is kept and saved, but not offered.
+const shown: (keyof typeof categories)[] = ['payments', 'membership'];
 type Preferences = Record<keyof typeof categories, boolean>;
 const defaults: Preferences = { payments: false, membership: false, replies: false };
 const events = { payment_approved: 'Payment approved', payment_rejected: 'Payment needs new proof', payment_refunded: 'Payment refunded', comment_reply: 'Reply to your comment' };
@@ -74,7 +76,7 @@ export function MemberNotifications() {
       <Card>
       <div className="grid gap-x-6 gap-y-1.5 px-4 py-3.5 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center">
         <span className="font-medium text-ink">Updates</span>
-        <span className="text-muted">Payment decisions, membership expiry and community replies.</span>
+        <span className="text-muted">Payment decisions and membership expiry.</span>
         <button type="button" aria-expanded={open} aria-controls="notification-settings" onClick={() => setOpen(!open)}
           className="w-fit cursor-pointer text-sm font-medium text-accent-text underline-offset-4 hover:underline sm:justify-self-end">{open ? 'Hide' : 'Manage'}</button>
       </div>
@@ -84,7 +86,7 @@ export function MemberNotifications() {
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (draft && !save.isPending) save.mutate(); }}>
               <fieldset className="grid gap-2" disabled={save.isPending}>
                 <legend className="mb-2 text-sm font-semibold">Show these updates in my account</legend>
-                {(Object.keys(categories) as (keyof Preferences)[]).map((key) => <Checkbox key={key} label={categories[key]} checked={chosen[key]}
+                {shown.map((key) => <Checkbox key={key} label={categories[key]} checked={chosen[key]}
                   onChange={(event) => setDraft({ ...chosen, [key]: event.target.checked })} />)}
               </fieldset>
               {save.isError && <ErrorNotice error={save.error} />}
@@ -98,7 +100,7 @@ export function MemberNotifications() {
               {inbox.isPending ? <LoadingBlock /> : inbox.isError ? <ErrorNotice error={inbox.error} onRetry={() => void inbox.refetch()} />
                 : !inbox.data.length ? <p className="mt-2 text-sm text-muted">You’re caught up.</p> : <ul className="divide-y divide-line">
                   {inbox.data.map((item) => {
-                    const target = item.payload.order_id ? `/checkout/${encodeURIComponent(item.payload.order_id)}` : '/community';
+                    const target = item.payload.order_id ? `/checkout/${encodeURIComponent(item.payload.order_id)}` : '/dashboard';
                     return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                       <div><Link to={target} className="font-medium text-accent-text hover:underline">{events[item.type]}</Link><p className="text-xs text-muted">{formatDateTime(item.created_at)}</p></div>
                       {!item.read_at && <div className="flex items-center gap-1"><Badge tone="accent">New</Badge><Button size="sm" variant="ghost" disabled={read.isPending} onClick={() => read.mutate(item.id)}>Mark read</Button></div>}

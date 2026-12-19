@@ -8,7 +8,8 @@ const running = (page: Page) =>
   page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName).filter(Boolean));
 
 test.describe('motion', () => {
-  test('feed rows rise in staggered; the selected ticket prints in and its meter fills', async ({ page }) => {
+  // Journal switched off (owner, 2026-12-19): its page is kept in code but unreachable.
+  test.skip('feed rows rise in staggered; the selected ticket prints in and its meter fills', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/trades');
@@ -27,8 +28,8 @@ test.describe('motion', () => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
-    await page.getByRole('link', { name: 'Journal' }).first().click();
-    await expect(page.getByRole('heading', { name: 'Trading journal' })).toBeVisible();
+    await page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Chart library' })).toBeVisible();
     expect(await running(page)).toContain('dn-rise');
   });
 
@@ -43,8 +44,8 @@ test.describe('motion', () => {
   test('reduced motion: no animations, final state fully visible', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockSupabase(page, { signedIn: true, member: true });
-    await page.goto('/trades');
-    await expect(page.getByRole('heading', { name: 'BTCUSDT' })).toBeVisible();
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
     expect(await running(page)).toEqual([]);
     const hidden = await page.locator('.motion-print, .motion-page, .motion-fill, .chart-candle, .chart-zone').evaluateAll((els) =>
       els.filter((el) => { const s = getComputedStyle(el); return s.opacity !== '1' || s.clipPath !== 'none' || s.scale !== 'none'; }).length);

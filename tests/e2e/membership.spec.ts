@@ -3,8 +3,8 @@ import { mockSupabase } from './fixtures';
 
 // SYNTHETIC plans and receiving accounts for the pricing-card layout.
 const threePlans = [
-  { id: 'p1', slug: 'monthly', name: 'Monthly', description: 'Videos and the community for one month.', price_minor: 99900, duration_days: 30, includes_trade_feed: false, includes_community: true, enabled: true, plan_courses: [] },
-  { id: 'p2', slug: 'quarterly', name: 'Quarterly', description: 'Everything, including the mentor’s trading journal.', price_minor: 249900, duration_days: 90, includes_trade_feed: true, includes_community: true, enabled: true, plan_courses: [{ courses: { id: 'c2', title: 'Risk First', status: 'published' } }] },
+  { id: 'p1', slug: 'monthly', name: 'Monthly', description: 'Video tutorials for one month.', price_minor: 99900, duration_days: 30, includes_trade_feed: false, includes_community: true, enabled: true, plan_courses: [] },
+  { id: 'p2', slug: 'quarterly', name: 'Quarterly', description: 'Every tutorial for three months.', price_minor: 249900, duration_days: 90, includes_trade_feed: true, includes_community: true, enabled: true, plan_courses: [{ courses: { id: 'c2', title: 'Risk First', status: 'published' } }] },
   { id: 'p3', slug: 'yearly', name: 'Yearly', description: '', price_minor: 1199900, duration_days: 365, includes_trade_feed: true, includes_community: true, enabled: true, plan_courses: [] },
 ];
 const accounts = [{ id: 'a1', label: 'GCash', kind: 'ewallet' }, { id: 'a2', label: 'BDO Savings', kind: 'bank' }];
@@ -21,13 +21,13 @@ test('a signed-in non-member sees the plan as a pricing card with what it includ
   await expect(page.getByRole('heading', { name: 'Choose your membership' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Join for ₱499' })).toBeVisible();
   await expect(page.getByText('Membership video library')).toBeVisible();
-  await expect(page.getByText('Mentor’s trading journal')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Chart library', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('list', { name: 'Accepted payment accounts' }).getByText('GCash')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How to pay' })).toBeVisible();
   await expect(page.getByText('No membership payments yet')).toHaveCount(0);
 });
 
-test('several plans: the lowest price per day is marked best value and missing services are shown as not included', async ({ page }) => {
+test('several plans: the lowest price per day is marked best value and each card lists its own courses', async ({ page }) => {
   await mockSupabase(page, { signedIn: true });
   await override(page, 'plans', threePlans);
   await page.goto('/membership');
@@ -35,7 +35,9 @@ test('several plans: the lowest price per day is marked best value and missing s
   await expect(cards).toHaveCount(3);
   await expect(cards.filter({ hasText: 'Quarterly' }).getByText('Best value')).toBeVisible();
   await expect(page.getByText('Best value')).toHaveCount(1);
-  await expect(cards.filter({ hasText: 'Monthly' }).getByText('Not included in this plan')).toBeVisible();
+  // The journal and community rows are gone (owner, 2026-12-19), so plans differ only by their courses.
+  await expect(page.getByText('Not included in this plan')).toHaveCount(0);
+  await expect(cards.filter({ has: page.getByRole('heading', { level: 3, name: 'Monthly' }) }).getByText('Risk First')).toHaveCount(0);
   await expect(cards.filter({ hasText: 'Quarterly' }).getByText('Risk First')).toBeVisible();
 });
 

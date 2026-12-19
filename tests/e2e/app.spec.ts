@@ -7,13 +7,16 @@ const shot = (name: string, project: string) => `tests/e2e/screenshots/${project
 const still = (page: import('@playwright/test').Page) => page.emulateMedia({ reducedMotion: 'reduce' });
 
 test.describe('public', () => {
-  test('landing leads with private mentorship: invitation CTA, labelled journal example, how it works, FAQ and risk note', async ({ page }, info) => {
+  test('landing leads with video tutorials: invitation CTA, tutorial panels, how it works, FAQ and risk note', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn the setup');
-    await expect(page.getByText(/By invitation/).first()).toBeVisible();
-    await expect(page.getByText('Example journal entry, for illustration. Not a recommendation.')).toBeVisible();
+    await expect(page.getByText(/Video tutorials/).first()).toBeVisible(); // positioning (owner, 2026-12-19)
+    // The feature accordion covers tutorials only: no journal, no community (owner, 2026-12-19).
+    await page.getByRole('button', { name: /Video library/ }).click();
+    await expect(page.getByText('The member app, shown with sample data.').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /journal|Worked examples/i })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'From request to first lesson' })).toBeVisible();
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
     // FAQ: native disclosure, closed until opened.
@@ -26,7 +29,7 @@ test.describe('public', () => {
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
     // The approved intro video is the hero media: visible on the first screen, never autoplays, downloads nothing
     // until played, has captions, and its files are served.
-    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, with captions');
     await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toBeVisible();
     await expect(intro).toHaveAttribute('preload', 'none');
     await expect(intro).not.toHaveAttribute('autoplay');
@@ -45,7 +48,7 @@ test.describe('public', () => {
   test('landing intro video is on the first screen, plays from the hero play button, then shows native controls', async ({ page }) => {
     await mockSupabase(page);
     await page.goto('/');
-    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, narrated');
+    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, with captions');
     // Visible on the first screen, before any scrolling, on desktop and mobile.
     await expect(intro).toBeInViewport({ ratio: 0.6 });
     await expect(intro).not.toHaveAttribute('controls');
@@ -65,12 +68,16 @@ test.describe('public', () => {
     await page.screenshot({ path: shot('landing-light', info.project.name) });
   });
 
-  test('policies are drafts linked from the footer; each policy, About, Contact and FAQ opens', async ({ page }, info) => {
+  test('policies (not yet in force until the owner’s details are set) are linked from the footer; each policy, About, Contact and FAQ opens', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     const legal = page.getByRole('navigation', { name: 'Legal' });
-    for (const name of ['Terms', 'Membership and access', 'Payments', 'Refunds and cancellation', 'Mentorship agreement', 'Privacy', 'Intellectual property', 'Risk disclosure', 'Educational disclaimer', 'Community guidelines']) {
+    for (const name of ['Terms', 'Membership and access', 'Payments', 'Refunds and cancellation', 'Tutorial access agreement', 'Privacy', 'Intellectual property', 'Risk disclosure', 'Educational disclaimer']) {
       await expect(legal.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    // Positioning (owner, 2026-12-19): tutorials only, no coaching wording and no community guidelines.
+    for (const name of ['Mentorship agreement', 'Community guidelines']) {
+      await expect(legal.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
     const company = page.getByRole('contentinfo').getByRole('navigation', { name: 'DrieNova' });
     for (const name of ['About', 'FAQ', 'Contact and support']) await expect(company.getByRole('link', { name })).toBeVisible();
@@ -78,7 +85,7 @@ test.describe('public', () => {
     await legal.getByRole('link', { name: 'Payments', exact: true }).click();
     await expect(page).toHaveURL(/\/legal\/payments$/);
     await expect(page.getByRole('heading', { name: 'Payment policy', level: 1 })).toBeVisible();
-    await expect(page.getByText(/draft pending review by a Philippine lawyer/)).toBeVisible();
+    await expect(page.getByText(/takes effect once the details of the person who runs DrieNova are published/)).toBeVisible();
     await expect(page.getByText(/official QR code shown on the checkout page/)).toBeVisible();
 
     await page.goto('/legal/refunds');
@@ -90,11 +97,15 @@ test.describe('public', () => {
     await page.goto('/legal/membership');
     await expect(page.getByText(/the new period starts when the current one ends/)).toBeVisible();
 
-    await page.goto('/legal/mentorship');
-    await expect(page.getByRole('heading', { name: 'Mentorship agreement', level: 1 })).toBeVisible();
+    await page.goto('/legal/mentorship'); // old link
+    await expect(page).toHaveURL(/\/legal\/access$/);
+    await expect(page.getByRole('heading', { name: 'Tutorial access agreement', level: 1 })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Managing your money, account or portfolio' })).toBeVisible();
+    await expect(page.getByText(/coach|mentor/i)).toHaveCount(0);
+    await page.goto('/legal/community'); // old link
+    await expect(page).toHaveURL(/\/legal\/terms$/);
     await still(page);
-    await page.screenshot({ path: shot('legal-mentorship', info.project.name), fullPage: true });
+    await page.screenshot({ path: shot('legal-access', info.project.name), fullPage: true });
 
     await page.goto('/legal');
     await expect(page.getByRole('heading', { name: 'Policies', level: 1 })).toBeVisible();
@@ -104,7 +115,7 @@ test.describe('public', () => {
     await expect(page.getByRole('heading', { name: 'About DrieNova', level: 1 })).toBeVisible();
     await page.goto('/contact');
     await expect(page.getByRole('heading', { name: 'Contact and support', level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Business information' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Who runs DrieNova' })).toBeVisible();
     await page.goto('/faq');
     const faq = page.locator('details').filter({ hasText: 'Does my membership renew automatically?' });
     await faq.locator('summary').click();
@@ -172,8 +183,8 @@ test.describe('public', () => {
 
   test('member routes require sign-in', async ({ page }) => {
     await mockSupabase(page);
-    await page.goto('/trades');
-    await expect(page).toHaveURL(/\/login\?next=%2Ftrades/);
+    await page.goto('/charts');
+    await expect(page).toHaveURL(/\/login\?next=%2Fcharts/);
   });
 });
 
@@ -184,12 +195,13 @@ test.describe('member', () => {
     await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
     await expect(page.getByText('1 of 2 lessons complete')).toBeVisible();
     await expect(page.getByText(/membership ends soon/)).toBeVisible();
-    await expect(page.getByRole('article').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Latest journal entries' })).toHaveCount(0);
     await still(page);
     await page.screenshot({ path: shot('dashboard', info.project.name), fullPage: true });
   });
 
-  test('trading journal lists entries; selecting one shows its ticket and updates, kept in the URL', async ({ page }, info) => {
+// Journal switched off (owner, 2026-12-19): its page is kept in code but unreachable. Re-enable with the route.
+  test.skip('trading journal lists entries; selecting one shows its ticket and updates, kept in the URL', async ({ page }, info) => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/trades');
     const list = page.getByRole('list', { name: 'Journal entries' });
@@ -275,25 +287,22 @@ test.describe('member', () => {
     await expect(page.getByRole('list', { name: 'Saved timestamped notes' }).getByText('Wait for liquidity sweep before entry')).toBeVisible();
   });
 
-  test('non-member sees the membership prompt in the feed', async ({ page }) => {
-    await mockSupabase(page, { signedIn: true, member: false });
+  test('journal is switched off: no menu item, /trades goes home and its chart view moved to /charts', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/trades');
-    await expect(page.getByText('The trading journal is for members')).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('link', { name: 'Journal' })).toHaveCount(0);
+    await page.goto('/trades?view=charts');
+    await expect(page).toHaveURL(/\/charts$/);
+    await expect(page.getByRole('heading', { name: 'Chart library' })).toBeVisible();
   });
 
-  test('community: mentor posts only, pinned first; members comment and empty comments are refused', async ({ page }, info) => {
+  test('community is switched off for members: no menu item, and /community goes home', async ({ page }) => {
+    // Owner decision 2026-12-19. Posts and comments stay in the database; staff keep /admin/community.
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/community');
-    const posts = page.getByRole('article');
-    await expect(posts.first()).toHaveAccessibleName('How to use the community');
-    await expect(posts.nth(1)).toHaveAccessibleName('Weekly market structure review');
-    await expect(page.getByLabel('New post')).toHaveCount(0);
-    await expect(posts.first().getByText('Comments are turned off for this post.')).toBeVisible();
-    await posts.nth(1).getByRole('button', { name: 'Comments' }).click();
-    await posts.nth(1).getByRole('button', { name: 'Comment', exact: true }).click();
-    await expect(page.getByText('Write something first.')).toBeVisible();
-    await still(page);
-    await page.screenshot({ path: shot('community', info.project.name), fullPage: true });
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('link', { name: 'Community' })).toHaveCount(0);
   });
 
   test('account lists orders with snapshot totals', async ({ page }, info) => {
