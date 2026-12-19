@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-DrieNova is a trading-education, membership and community platform. Cloudflare serves the React SPA. Hosted Supabase provides Postgres with row-level security, Auth with TOTP MFA, private Storage and Deno Edge Functions.
+DrieNova is a trading-education and membership platform built around video tutorials. The journal and community still exist, but since 2026-12-19 they are switched off for members (settings `journal_for_members` and `community_for_members`). Cloudflare serves the React SPA. Hosted Supabase provides Postgres with row-level security, Auth with TOTP MFA, private Storage and Deno Edge Functions.
 
 ## Engineering standards and gates
 
@@ -11,7 +11,7 @@ DrieNova is a trading-education, membership and community platform. Cloudflare s
 The rules are enforced by:
 - `npm run check:standards` (`scripts/check-standards.mjs`). It also runs in the pre-commit hook, at the start of `npm run ci`, in GitHub CI, and in the Claude Code `Stop` hook.
 - `.githooks/pre-push`: runs typecheck and the tests.
-- The Claude Code guard (`scripts/hooks/guard.mjs`). It blocks writes to `.env*` files. It asks first before editing existing migrations, `_headers`, CI, hooks or the standards file, and before `supabase db push`, deploys or `--no-verify`.
+- The Claude Code guard (`scripts/hooks/guard.mjs`). It blocks writes to `.env*` files other than `.env.example`. It asks first before editing existing migrations, `_headers`, `supabase/config.toml`, CI, Git hooks, the gate scripts (`check-standards.mjs`, `scripts/hooks/`) or the standards file, and before `supabase db push`/`db reset`, deploys or `--no-verify`.
 
 When you fix a class of defect, follow section 6 of the standards: add the rule, bump the version, and add a check to `check-standards.mjs` where possible.
 
@@ -59,7 +59,7 @@ How Playwright runs:
 - It starts its own dev server with fixture Supabase values. Move it with `PW_PORT` (for example `PW_PORT=5183`) so it doesn't collide with a running dev server.
 - It uses one worker.
 - `PW_CHANNEL=chromium` switches away from Edge, as CI does.
-- The `design-lab` screenshot test is skipped on purpose.
+- The `design-lab` screenshot test runs only in the desktop project; it is skipped on mobile on purpose.
 
 ## Architecture
 
@@ -73,7 +73,7 @@ How Playwright runs:
 **Backend shape:**
 - Reads go through PostgREST under RLS that denies by default.
 - Writes that need checks go through audited RPCs (`admin_*`, `owner_set_role`, `start_bank_transfer`, `submit_payment_proof`, `review_payment`, ...), not edge functions (ADR 0002).
-- `private.*` holds SECURITY DEFINER helpers such as `is_admin()` (which requires a staff role and `aal2`), `can_access_lesson`, `can_watch_video` and `can_use_community`.
+- `private.*` holds SECURITY DEFINER helpers such as `is_active_user()` (active status and a redeemed invitation), `is_admin()` (an active staff account, plus `aal2` while the admin-MFA switch is on, which is the default), `can_access_lesson`, `can_watch_video` and `can_use_community`.
 - Migrations that add `private` helpers end by revoking all `private` function grants and re-granting the ones in use. A new helper called from RLS needs its own `grant execute`.
 - Audit rows come from the `private.audit_row` trigger.
 - PostgREST upserts set every column sent, so column-level `update` grants must include the key columns.
@@ -88,7 +88,7 @@ How Playwright runs:
 - Timestamps are stored in UTC and displayed in Asia/Manila ("PHT").
 - Trade prices are `numeric(20,8)` and shown exactly as entered.
 - Published trade levels are immutable; changes go into `trade_updates`.
-- Community posting is admin-only (enforced by RLS). Members can only comment, reply, edit or delete their own comments, and report.
+- Community posting is admin-only (enforced by RLS). Members can only comment, reply, edit or delete their own comments, and report, and only while `community_for_members` is on.
 - Pinned posts are listed first, then newest; comments never reorder posts.
 
 **Frontend (`apps/web/src`):**
@@ -113,9 +113,13 @@ How Playwright runs:
   - `failure(promise)` returns the error message of an operation that must be rejected.
   - Test new access rules from both sides: who is allowed and who is refused.
   - A row hidden by RLS returns nothing; it does not raise an error.
-- **E2E tests** (`app.spec.ts`, `motion.spec.ts`) intercept Supabase HTTP with the fixtures in `tests/e2e/fixtures.ts`. Fixtures return the same rows regardless of query filters.
+- **E2E tests** (most specs, through `mockSupabase`) intercept Supabase HTTP with the fixtures in `tests/e2e/fixtures.ts`. Fixtures return the same rows regardless of query filters.
 - Required form labels end in `*`, so match them with `getByRole('textbox', { name: /^Post/ })` or `input[name=...]` rather than an exact `getByLabel`.
 
 ## Before claiming something works on the real backend
 
 `docs/evidence-ledger.md` records what has been verified locally and what has been verified against hosted Supabase. Update it when you verify something new. Uploads, signed URLs, playback and deploys of new migrations or functions cannot be verified locally.
+
+## Agent docs (3PKR)
+
+Run the `3pkr-review` skill with `records=docs/3kpr` on every change to this file, to `.claude/skills/`, or to Claude's memory for this project. Its open questions go in `docs/3kpr/DECISIONS.md`. Architecture decisions still go in ADRs under `docs/decisions/`, and `ENGINEERING_STANDARDS.md` keeps its own section 6 process.

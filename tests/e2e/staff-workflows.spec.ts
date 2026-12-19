@@ -313,3 +313,23 @@ test('members can retry a knowledge check and keep video filters in the URL', as
   await shot(page, 'video-search', info.project.name);
   expect(errors).toEqual([]);
 });
+
+test('member search marks accounts that have not entered an invitation code', async ({ page }) => {
+  await mockSupabase(page, staff);
+  await page.route('https://fixture.supabase.test/rest/v1/rpc/admin_find_user', (route) => route.fulfill({ json: [
+    { id: 'u-wait', email: 'waiting@example.test', display_name: 'Member 1a2b3c4d', status: 'active', invited: false },
+    { id: 'u-in', email: 'joined@example.test', display_name: 'Joined', status: 'active', invited: true },
+  ] }));
+  // The shared fixture's entitlement row has no starts_at (the database always sets one); this member has no access yet.
+  await page.route(/\/rest\/v1\/(entitlements|memberships)\?.*user_id=eq\.u-wait/, (route) => route.fulfill({ json: [] }));
+  await page.goto('/admin/members');
+  const field = page.getByRole('textbox', { name: /^Email or name/ });
+  await field.fill('example');
+  await field.press('Enter');
+  const results = page.getByRole('listitem');
+  await expect(results.filter({ hasText: 'waiting@example.test' }).getByText('Waiting for invitation code')).toBeVisible();
+  await expect(results.filter({ hasText: 'joined@example.test' }).getByText('Waiting for invitation code')).toHaveCount(0);
+  await results.filter({ hasText: 'waiting@example.test' }).getByRole('button').click();
+  await expect(page.getByText('This account has not entered an invitation code')).toBeVisible();
+  await page.screenshot({ path: `output/staff/member-waiting-${test.info().project.name}.png` });
+});

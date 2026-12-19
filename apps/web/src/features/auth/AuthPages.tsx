@@ -314,9 +314,10 @@ export function SignupPage() {
       email,
       password: form.password,
       options: {
-        // No name is asked for. The email's first part stands in until the member changes it in Account;
-        // the database uses "Member …" if that is shorter than 2 characters.
-        data: { display_name: email.split('@')[0]!.slice(0, 40), ...(linkCode.length === 12 ? { invite_code: linkCode } : {}) },
+        // No name is asked for, and none is taken from the email (it can reveal a real name to staff and,
+        // if the community returns, to other members). The database names the account "Member <id>"
+        // until the member chooses a name in Account.
+        data: linkCode.length === 12 ? { invite_code: linkCode } : {},
         emailRedirectTo: `${window.location.origin}/login?next=${encodeURIComponent(afterConfirm)}`,
         captchaToken: captcha.token,
       },

@@ -8,13 +8,19 @@ import { startCheckout, type CheckoutInput } from '@/features/payments/provider'
  * the transfer. Never by the browser.
  */
 export function useCheckout() {
-  const { userId } = useAuth();
+  const { userId, invited } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   return useMutation({
     mutationFn: async (input: CheckoutInput) => {
       if (!userId) {
         navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
+        return null;
+      }
+      // The database refuses purchases until an invitation is redeemed; send the account to that step
+      // instead of showing the refusal.
+      if (!invited) {
+        navigate(`/invitation?next=${encodeURIComponent(location.pathname)}`);
         return null;
       }
       const path = await startCheckout(input);

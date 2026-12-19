@@ -31,7 +31,8 @@ const messages: Record<string, string> = {
   promo_exhausted: 'That promo code has been fully used.',
   promo_already_used: 'You have already used that promo code.',
   total_below_minimum: 'The discounted total is below the minimum payment.',
-  account_inactive: 'Your account is suspended. Contact support.',
+  // Raised for suspended accounts and for accounts that have not redeemed an invitation yet.
+  account_inactive: 'Your account cannot buy yet. If you have not entered your invitation code, enter it first; otherwise your account may be suspended, so contact support.',
   order_not_found: 'That order was not found.',
   order_not_pending: 'This order is closed. Start a new purchase from the course or membership page.',
   not_bank_transfer: 'This order is not a bank-transfer order.',

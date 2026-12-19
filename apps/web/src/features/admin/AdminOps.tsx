@@ -192,7 +192,10 @@ export function AdminPromotionsPage() {
 
 // ------------------------------------------------------------------ members
 
-interface FoundUser { id: string; email: string; display_name: string; status: 'active' | 'suspended' }
+/** `invited` is false while the account has not entered an invitation code yet; until then it can open nothing. */
+interface FoundUser { id: string; email: string; display_name: string; status: 'active' | 'suspended'; invited?: boolean }
+
+const waitingForCode = (u: FoundUser) => u.invited === false;
 
 function MemberDetail({ user }: { user: FoundUser }) {
   const qc = useQueryClient();
@@ -235,8 +238,14 @@ function MemberDetail({ user }: { user: FoundUser }) {
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-semibold">{user.display_name}</p><span className="text-sm text-muted">{user.email}</span>
         <Badge tone={user.status === 'active' ? 'long' : 'short'}>{user.status}</Badge>
+        {waitingForCode(user) && <Badge tone="warn">Waiting for invitation code</Badge>}
         {d.roles.map((r) => <Badge key={r} tone="accent">{r}</Badge>)}
       </div>
+      {waitingForCode(user) && (
+        <Notice kind="warn" title="This account has not entered an invitation code">
+          It was created without one and cannot open courses, videos or checkout until it redeems a code. Access you grant here is kept and starts working once it does.
+        </Notice>
+      )}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <div>
@@ -319,6 +328,7 @@ export function AdminMembersPage() {
                 <button type="button" onClick={() => setSelected(u)} aria-current={selected?.id === u.id}
                   className="flex min-h-11 w-full cursor-pointer flex-col rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2 aria-[current=true]:bg-accent-soft">
                   <span className="font-medium">{u.display_name}</span><span className="text-xs text-muted">{u.email}</span>
+                  {waitingForCode(u) && <span className="text-xs text-warn">Waiting for invitation code</span>}
                 </button>
               </li>
             ))}

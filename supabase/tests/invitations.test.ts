@@ -191,3 +191,17 @@ describe('admin review', () => {
     expect(await failure(as(db, adminMfa(), (tx) => tx.query(`select public.admin_create_invitation(null, '', 0)`)))).toMatch(/invitation_days_invalid/);
   });
 });
+
+describe('admin member search', () => {
+  it('shows whether an account has entered its invitation code; members cannot search', async () => {
+    await signUp('waiting.person@example.test', null);
+    await signUp('joined.person@example.test', await createInvitation(db));
+    const found = await as(db, adminMfa(), (tx) => tx.query<{ email: string; invited: boolean; status: string }>(
+      `select email, invited, status from public.admin_find_user('.person@') order by email`));
+    expect(found.rows).toEqual([
+      { email: 'joined.person@example.test', invited: true, status: 'active' },
+      { email: 'waiting.person@example.test', invited: false, status: 'active' },
+    ]);
+    expect(await failure(as(db, asMember(), (tx) => tx.query(`select * from public.admin_find_user('person')`)))).toMatch(/forbidden/);
+  });
+});

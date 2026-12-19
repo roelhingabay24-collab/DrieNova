@@ -10,6 +10,19 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-20: Follow-up fixes to the two-step sign-up (local only)
+
+- **Migration `20261220000100_admin_find_user_invited`:** `admin_find_user` also returns `invited` (whether `invited_at` is set).
+  - `test:db`: 143 passed. The new case checks that admins see the flag for waiting and joined accounts, and that members are refused.
+  - Not applied to hosted Supabase. Apply it together with `20261219002500`.
+- **Admin → Members:**
+  - Accounts without a redeemed code show "Waiting for invitation code", plus a notice explaining that granted access starts once they redeem one.
+  - E2E covers it, and the screenshot was inspected.
+  - Contrast of the warn text on the selected row: 8.24 (dark), 5.19 (light).
+- **Checkout:** `useCheckout` sends a signed-in account without an invitation to `/invitation?next=…` instead of calling `start_bank_transfer`, which used to show "Your account is suspended". The `account_inactive` message now covers both cases. E2E covers it.
+- **Privacy:** sign-up no longer derives `display_name` from the email address. The database default "Member <id8>" applies until the member renames the account. E2E checks the sign-up metadata.
+- **Checks:** `check:standards` OK, typecheck 0 errors, `test:unit` 137 passed, `check:contrast` OK (minimum 4.64).
+
 ## 2026-12-20: Sign-up first, invitation code second; optional Turnstile captcha (local only)
 
 - **Database (migration `20261219002500_invitation_after_signup`):**

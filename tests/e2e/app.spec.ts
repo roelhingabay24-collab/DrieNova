@@ -184,7 +184,7 @@ test.describe('public', () => {
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText('Confirmation sent')).toBeVisible();
-    expect(metadata).toMatchObject({ invite_code: 'A1B2C3D4E5F6', display_name: 'new' });
+    expect(metadata).toEqual({ invite_code: 'A1B2C3D4E5F6' }); // no name taken from the email
   });
 
   test('a signed-in account without an invitation finishes on the code step, then gets in', async ({ page }, info) => {
@@ -210,6 +210,18 @@ test.describe('public', () => {
     await page.getByRole('button', { name: 'Join DrieNova' }).click();
     await expect(page).toHaveURL(/\/videos$/);
     expect(redeemed).toEqual({ p_code: 'A1B2C3D4E5F6' });
+  });
+
+  test('buying without an invitation goes to the code step, not to a "suspended" error', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true });
+    await page.route(/\/rest\/v1\/profiles\?.*invited_at/, (route) => route.fulfill({ json: { display_name: 'Member 00000000', invited_at: null } }));
+    let checkoutCalls = 0;
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/start_bank_transfer', (route) => { checkoutCalls++; return route.fulfill({ status: 400, json: { message: 'account_inactive' } }); });
+    await page.goto('/courses/price-action-101');
+    await page.getByRole('button', { name: 'Buy course' }).click();
+    await expect(page).toHaveURL(/\/invitation\?next=%2Fcourses%2Fprice-action-101/);
+    await expect(page.getByText(/suspended/)).toHaveCount(0);
+    expect(checkoutCalls).toBe(0);
   });
 
   test('the code step explains a code locked to another email', async ({ page }) => {
