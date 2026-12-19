@@ -1,6 +1,6 @@
-import { safeRedirectPath, validateDisplayName, validateEmail, validatePassword } from '@drienova/shared';
+import { safeRedirectPath, validateEmail, validatePassword } from '@drienova/shared';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { Check, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
@@ -242,43 +242,80 @@ function PasswordSetupForm({ credential, onCancel }: { credential: FirstSignIn |
 
 /** Codes are 12 hex characters; accept pasted spaces, dashes and lower case. */
 const normalizeInvite = (v: string) => v.toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 12);
+/** Codes are shown in groups of four (ABCD-EF12-3456) so they are easy to read and compare. */
+const groupInvite = (code: string) => code.match(/.{1,4}/g)?.join('-') ?? '';
+type InviteStatus = 'idle' | 'checking' | 'valid' | 'invalid';
+
+/**
+ * The invitation code, checked as soon as all 12 characters are in. A code that arrives in an invitation
+ * link is shown as a confirmed line instead of a field. This is only an early answer: the database checks
+ * the code again (and any email the invitation is locked to) when the account is created.
+ */
+function useInviteStatus(code: string): InviteStatus {
+  const [result, setResult] = useState<{ code: string; ok: boolean } | null>(null);
+  const complete = code.length === 12;
+  useEffect(() => {
+    if (!complete || !isConfigured) return;
+    let live = true;
+    const t = window.setTimeout(async () => {
+      const { data, error } = await db().rpc('check_invitation', { p_code: code });
+      if (live) setResult({ code, ok: !error && data === true });
+    }, 250);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [code, complete]);
+  if (!complete) return 'idle';
+  if (result?.code !== code) return 'checking';
+  return result.ok ? 'valid' : 'invalid';
+}
+
+const INVALID_INVITE = 'That invitation code is not valid. It may have expired or already been used.';
 
 export function SignupPage() {
   const [params] = useSearchParams();
   const next = safeRedirectPath(params.get('next'));
-  const [form, setForm] = useState({ invite: normalizeInvite(params.get('invite') ?? ''), name: '', email: '', password: '', risk: false });
+  const fromLink = normalizeInvite(params.get('invite') ?? '');
+  const [form, setForm] = useState({ invite: fromLink, email: '', password: '', risk: false });
+  const [editingInvite, setEditingInvite] = useState(fromLink.length !== 12);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const status = useInviteStatus(form.invite);
+  // A link whose code turns out to be unusable falls back to the field, with the reason under it.
+  const showField = editingInvite || status === 'invalid';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next_ = {
-      invite: /^[A-F0-9]{12}$/.test(form.invite) ? null : 'Enter the 12-character code from your invitation.',
-      name: validateDisplayName(form.name),
+      invite: form.invite.length !== 12 ? 'Enter the 12-character code from your invitation.' : status === 'invalid' ? INVALID_INVITE : null,
       email: validateEmail(form.email),
       password: validatePassword(form.password),
       risk: form.risk ? null : 'Confirm you have read the risk disclosure to continue.',
     };
     setErrors(next_);
     if (Object.values(next_).some(Boolean)) {
+      if (next_.invite) setEditingInvite(true);
       focusFirstInvalid(e.currentTarget);
       return;
     }
     setBusy(true);
     setServerError(null);
-    // A friendly early answer; the database checks the code again (and any email lock) when the account is created.
-    const check = await db().rpc('check_invitation', { p_code: form.invite });
-    if (check.error || check.data !== true) {
-      setBusy(false);
-      return setErrors({ ...next_, invite: 'That invitation code is not valid. It may have expired or already been used.' });
+    if (status !== 'valid') {
+      const check = await db().rpc('check_invitation', { p_code: form.invite });
+      if (check.error || check.data !== true) {
+        setBusy(false);
+        setEditingInvite(true);
+        return setErrors({ ...next_, invite: INVALID_INVITE });
+      }
     }
+    const email = form.email.trim();
     const { error } = await db().auth.signUp({
-      email: form.email.trim(),
+      email,
       password: form.password,
       options: {
-        data: { display_name: form.name.trim(), invite_code: form.invite },
+        // No name is asked for. The email's first part stands in until the member changes it in Account;
+        // the database uses "Member …" if that is shorter than 2 characters.
+        data: { display_name: email.split('@')[0]!.slice(0, 40), invite_code: form.invite },
         emailRedirectTo: `${window.location.origin}/login?next=${encodeURIComponent(next)}`,
       },
     });
@@ -299,18 +336,36 @@ export function SignupPage() {
     );
   }
 
+  const inviteHint = status === 'checking' ? 'Checking the code…'
+    : status === 'valid' ? 'Invitation accepted.'
+    : 'From your invitation link or email, for example ABCD-EF12-3456.';
+
   return (
     <AuthShell title="Create your account" subtitle="DrieNova is invitation-only. You need an invitation to join."
       footer={<>No invitation yet? <Link to="/apply" className="font-medium text-accent-text underline-offset-4 hover:underline">Request one</Link>
         <span className="mt-1 block">Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></span></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <TextField label="Invitation code" value={form.invite} onChange={(e) => setForm({ ...form, invite: normalizeInvite(e.target.value) })} error={errors.invite}
-          name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} enterKeyHint="next"
-          hint="12 characters, from your invitation link or email." required />
-        <TextField label="Display name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name}
-          name="nickname" autoComplete="nickname" enterKeyHint="next" hint="Shown in your account." required />
+        {showField ? (
+          <TextField label="Invitation code" value={groupInvite(form.invite)}
+            onChange={(e) => { setForm({ ...form, invite: normalizeInvite(e.target.value) }); setErrors({ ...errors, invite: null }); }}
+            error={errors.invite ?? (status === 'invalid' ? INVALID_INVITE : null)}
+            name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} enterKeyHint="next"
+            style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.06em" }} hint={inviteHint} required />
+        ) : (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Invitation code</p>
+              <p className="mt-0.5 flex items-center gap-2 text-sm text-muted">
+                <span className="font-mono tracking-wider text-ink">{groupInvite(form.invite)}</span>
+                <span aria-live="polite">{status === 'valid' ? <span className="inline-flex items-center gap-1 text-long"><Check aria-hidden className="size-4" />Accepted</span> : 'Checking…'}</span>
+              </p>
+            </div>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditingInvite(true)}>Change</Button>
+          </div>
+        )}
         <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email}
-          name="email" autoComplete="username" spellCheck={false} enterKeyHint="next" required />
+          name="email" autoComplete="username" spellCheck={false} enterKeyHint="next"
+          hint="Use the address your invitation was sent to." required />
         <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} error={errors.password}
           autoComplete="new-password" hint="At least 10 characters." />
         <Checkbox label="I understand trading carries a risk of loss" hint="DrieNova is education, not financial advice." checked={form.risk}

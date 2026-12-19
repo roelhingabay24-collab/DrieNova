@@ -157,16 +157,26 @@ test.describe('public', () => {
     await expect(page.getByText('Request received')).toBeVisible();
   });
 
-  test('an invitation link prefills the code; an unusable code is explained', async ({ page }) => {
-    await mockSupabase(page);
+  test('an invitation link with an unusable code says so right away, before the rest is filled in', async ({ page }) => {
+    await mockSupabase(page); // check_invitation answers false
     await page.goto('/signup?invite=a1b2-c3d4-e5f6');
-    await expect(page.getByLabel('Invitation code')).toHaveValue('A1B2C3D4E5F6');
-    await page.getByLabel('Display name').fill('Juan');
-    await page.getByLabel('Email').fill('juan@example.test');
-    await page.locator('input[name="new-password"]').fill('a-long-password');
-    await page.getByLabel(/risk of loss/).check();
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByLabel('Invitation code')).toHaveValue('A1B2-C3D4-E5F6');
     await expect(page.getByText(/That invitation code is not valid/)).toBeVisible();
+  });
+
+  test('a valid invitation link is confirmed as a line, can be changed, and no name is asked for', async ({ page }) => {
+    await mockSupabase(page);
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/check_invitation', (route) => route.fulfill({ json: true }));
+    await page.goto('/signup?invite=a1b2c3d4e5f6');
+    await expect(page.getByText('A1B2-C3D4-E5F6')).toBeVisible();
+    await expect(page.getByText('Accepted')).toBeVisible();
+    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
+    await expect(page.getByLabel(/Display name/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Change' }).click();
+    const field = page.getByLabel('Invitation code');
+    await field.fill('ffff0000aaaa');
+    await expect(field).toHaveValue('FFFF-0000-AAAA');
+    await expect(page.getByText('Invitation accepted.')).toBeVisible();
   });
 
   test('signup is invitation-only and validates fields next to the inputs', async ({ page }, info) => {
@@ -175,7 +185,7 @@ test.describe('public', () => {
     await expect(page.getByText('You need an invitation to join.')).toBeVisible();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText('Enter the 12-character code from your invitation.')).toBeVisible();
-    await expect(page.getByText('Use 2–40 characters.')).toBeVisible();
+    await expect(page.getByLabel(/Display name/)).toHaveCount(0);
     await expect(page.getByText('Confirm you have read the risk disclosure to continue.')).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('signup-errors', info.project.name) });

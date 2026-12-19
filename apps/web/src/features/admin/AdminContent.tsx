@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { LessonPracticeEditor } from './LessonPracticeEditor';
 import { failedUploadMessage } from './uploadCleanup';
+import { thumbUrl } from '@/features/videos/queries';
 import { Direction, TradeTicket } from '@/features/trades/TradeTicket';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
@@ -178,6 +179,18 @@ export function AdminCourseEditorPage() {
   });
   const [form, setForm] = useState({ title: '', summary: '', description: '', price: '', status: 'draft' as Course['status'] });
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  // Cover image: a new file to upload, or `removeCover` to clear the saved one on the next save.
+  const [cover, setCover] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!cover) { setCoverPreview(null); return; }
+    const url = URL.createObjectURL(cover);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cover]);
   const [newChapter, setNewChapter] = useState('');
   const refresh = () => qc.invalidateQueries({ queryKey: key });
 
@@ -193,9 +206,31 @@ export function AdminCourseEditorPage() {
     e.preventDefault();
     const price = parsePesoToMinor(form.price);
     if (price === null) return setMsg({ kind: 'error', text: 'Enter a valid peso price.' });
-    const { error } = await db().from('courses').update({ title: form.title.trim(), summary: form.summary.trim(), description: form.description.trim(), price_minor: price, status: form.status }).eq('id', c.id);
-    setMsg(error ? { kind: 'error', text: friendlyError(error) } : { kind: 'success', text: 'Course saved. Price changes apply to new orders only.' });
-    void refresh();
+    setSaving(true);
+    try {
+      const previous = c.thumbnail_path;
+      let thumbnail_path = removeCover ? null : previous;
+      let uploaded: string | null = null;
+      if (cover) {
+        const path = `course-covers/${crypto.randomUUID()}.${cover.type.split('/')[1]}`;
+        const { error } = await db().storage.from('public-assets').upload(path, cover, { contentType: cover.type, upsert: false });
+        if (error) return setMsg({ kind: 'error', text: `Cover upload failed: ${error.message}` });
+        thumbnail_path = uploaded = path;
+      }
+      const { error } = await db().from('courses').update({ title: form.title.trim(), summary: form.summary.trim(), description: form.description.trim(), price_minor: price, status: form.status, thumbnail_path }).eq('id', c.id);
+      if (error) {
+        if (uploaded) await db().storage.from('public-assets').remove([uploaded]);
+        return setMsg({ kind: 'error', text: friendlyError(error) });
+      }
+      // The old cover is no longer referenced; removing it is best effort.
+      if (previous && previous !== thumbnail_path) await db().storage.from('public-assets').remove([previous]);
+      setCover(null);
+      setRemoveCover(false);
+      setMsg({ kind: 'success', text: 'Course saved. Price changes apply to new orders only.' });
+      void refresh();
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function addChapter() {
@@ -228,8 +263,29 @@ export function AdminCourseEditorPage() {
             </div>
             <TextArea label="Summary" value={form.summary} maxLength={300} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="sm:col-span-2" rows={2} />
             <TextArea label="Description" value={form.description} maxLength={10000} onChange={(e) => setForm({ ...form, description: e.target.value })} className="sm:col-span-2" rows={6} />
+            <ImageUploadCard
+              label="Cover image"
+              emptyActionLabel="Upload cover"
+              accept="image/png,image/jpeg,image/webp"
+              previewSrc={coverPreview ?? (removeCover ? null : thumbUrl(c.thumbnail_path))}
+              file={cover}
+              disabled={saving}
+              error={coverError}
+              onFile={(file) => {
+                if (!file) return;
+                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                  return setCoverError('Use a PNG, JPEG or WebP image up to 2 MB.');
+                }
+                setCoverError(null);
+                setCover(file);
+                setRemoveCover(false);
+              }}
+              onRemove={() => { setCover(null); setRemoveCover(true); setCoverError(null); }}
+              hint="Optional. Shown on the course list and course page. A 16:9 still from the course works best. Without one, a chart drawing is shown."
+              className="sm:col-span-2"
+            />
             {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
-            <div className="sm:col-span-2"><Button type="submit">Save course</Button></div>
+            <div className="sm:col-span-2"><Button type="submit" loading={saving}>Save course</Button></div>
           </form>
         </Section>
 

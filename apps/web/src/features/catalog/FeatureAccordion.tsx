@@ -50,10 +50,9 @@ export function FeatureAccordion({ items, label, ms = 7000 }: { items: Feature[]
               <div key={item.id} className="relative border-b border-line">
                 <h3>
                   <button type="button" id={`${uid}-${item.id}-tab`} aria-expanded={open} aria-controls={`${uid}-${item.id}-panel`} onClick={() => go(i)}
-                    className={cn('flex w-full cursor-pointer items-baseline justify-between gap-4 py-5 text-left font-display text-xl font-semibold transition-colors sm:text-2xl',
+                    className={cn('flex w-full cursor-pointer items-baseline gap-4 py-5 text-left font-display text-xl font-semibold transition-colors sm:text-2xl',
                       open ? 'text-ink' : 'text-muted hover:text-ink')}>
                     {item.title}
-                    <span aria-hidden className="font-mono text-xs font-normal text-muted tabular">{String(i + 1).padStart(2, '0')}</span>
                   </button>
                 </h3>
                 <div id={`${uid}-${item.id}-panel`} role="region" aria-labelledby={`${uid}-${item.id}-tab`}

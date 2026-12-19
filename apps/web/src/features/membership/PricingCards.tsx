@@ -1,5 +1,5 @@
 import { formatPrice, type Plan } from '@drienova/shared';
-import { BookOpen, Image as ImageIcon, Landmark, Minus, PlayCircle, Smartphone } from 'lucide-react';
+import { Check, Landmark, Minus, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -27,9 +27,9 @@ export type OfferPlan = ReturnType<typeof usePlans>['data'] extends (infer P)[] 
 /** What a plan gives, in the terms of DrieNova's own services. Items a plan lacks are listed as not included. */
 function planFeatures(p: OfferPlan) {
   return [
-    { icon: PlayCircle, title: 'Membership video library', detail: 'Every video marked for members, streamed privately', included: true },
-    { icon: ImageIcon, title: 'Chart library', detail: 'Annotated charts from the lessons, by setup and timeframe', included: true },
-    ...p.courseTitles.map((title) => ({ icon: BookOpen, title, detail: 'Course included while your membership is active', included: true })),
+    { title: 'Membership video library', detail: 'Every video marked for members, streamed privately', included: true },
+    { title: 'Chart library', detail: 'Annotated charts from the lessons, by setup and timeframe', included: true },
+    ...p.courseTitles.map((title) => ({ title, detail: 'Course included while your membership is active', included: true })),
   ];
 }
 
@@ -54,19 +54,22 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
 }) {
   const [promo, setPromo] = useState('');
   return (
-    <li className={cn('relative rounded-xl border p-5 sm:p-7', best || wide ? 'border-accent/60 bg-surface shadow-[0_0_0_1px_var(--color-accent-soft),0_12px_40px_-12px_var(--color-accent-soft)]' : 'border-line bg-surface',
+    <li className={cn('min-w-0 rounded-2xl border bg-surface p-5 sm:p-7', best ? 'border-ink/40' : 'border-line',
       wide ? 'grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' : 'flex flex-col')}>
-      {best && <Badge tone="accent" className="absolute top-5 right-5">Best value</Badge>}
       <div className="flex flex-col">
-        <h3 className="font-display pr-24 text-2xl font-semibold wrap-anywhere">{plan.name}</h3>
-        <p className="mt-2 text-sm text-muted wrap-anywhere">{plan.description || 'Recorded video tutorials and the chart library.'}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="font-display min-w-0 text-2xl font-semibold break-words">{plan.name}</h3>
+          {/* A fact, not a sales label: the lowest price per day among the plans shown. */}
+          {best && <p className="text-[13px] font-medium text-accent-text">Best value</p>}
+        </div>
+        <p className="mt-2 text-sm text-muted break-words">{plan.description || 'Recorded video tutorials and the chart library.'}</p>
         {/* Every card keeps this row when one card has savings, so the prices line up. */}
         {savingsRow && (
           <p className="mt-6 flex h-6 items-center gap-2 text-sm">
             {savings && (
               <>
                 <s className="text-muted tabular"><span className="sr-only">{savings.periods} payments of {savings.than} would cost </span>{formatPrice(savings.total)}</s>
-                <Badge tone="long">Save {formatPrice(savings.amount)}</Badge>
+                <span className="font-medium text-long">Save {formatPrice(savings.amount)}</span>
               </>
             )}
           </p>
@@ -88,13 +91,11 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
       <div className={cn(wide ? 'md:border-l md:border-line md:pl-8' : 'mt-6 border-t border-line pt-6')}>
         <h4 className="text-sm font-semibold">What you get</h4>
         <ul className="mt-4 space-y-4">
-          {planFeatures(plan).map(({ icon: Icon, title, detail, included }) => (
+          {planFeatures(plan).map(({ title, detail, included }) => (
             <li key={title} className={cn('flex gap-3', !included && 'opacity-60')}>
-              <span className={cn('grid size-8 shrink-0 place-items-center rounded-md', included ? 'bg-accent-soft text-accent-text' : 'bg-surface-2 text-muted')}>
-                {included ? <Icon aria-hidden className="size-4" /> : <Minus aria-hidden className="size-4" />}
-              </span>
+              {included ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ink" /> : <Minus aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />}
               <span className="min-w-0 text-sm">
-                <span className="block font-medium wrap-anywhere">{title}{!included && <span className="sr-only"> (not included)</span>}</span>
+                <span className="block font-medium break-words">{title}{!included && <span className="sr-only"> (not included)</span>}</span>
                 <span className="block text-[13px] text-muted">{included ? detail : 'Not included in this plan'}</span>
               </span>
             </li>
@@ -126,7 +127,7 @@ export function PricingCards({ plans, renew = false, checkout, methods, title }:
   const best = plans.find((p) => p.id === bestId);
   const savings = best ? planSavings(best, plans) : null;
   return (
-    <section aria-labelledby="offer" className="relative mb-8 overflow-hidden rounded-2xl border border-line bg-[radial-gradient(ellipse_70%_60%_at_50%_0%,var(--color-accent-soft),transparent)] px-3 py-6 sm:p-8">
+    <section aria-labelledby="offer" className="mb-8">
       {title ? (
         <div className="mx-auto mb-8 max-w-2xl text-center">
           <h2 id="offer" className="font-display text-2xl font-semibold sm:text-3xl">{title}</h2>
@@ -138,7 +139,7 @@ export function PricingCards({ plans, renew = false, checkout, methods, title }:
       </ul>
       {checkout.isError && <div className="mx-auto mt-4 max-w-4xl"><Notice kind="error">{(checkout.error as Error).message}</Notice></div>}
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[13px]">
-        <span className="text-muted">{methods?.length ? 'Pay into' : 'Pay by bank transfer or e-wallet QR, verified by hand within one business day.'}</span>
+        <span className="text-muted">{methods?.length ? 'Pay into' : 'Pay by bank transfer or e-wallet QR. Every payment is checked by hand.'}</span>
         {methods?.length ? (
           <ul aria-label="Accepted payment accounts" className="flex flex-wrap justify-center gap-1.5">
             {methods.map((a) => (
@@ -154,10 +155,12 @@ export function PricingCards({ plans, renew = false, checkout, methods, title }:
 /** The payment and membership questions people ask before paying, under the pricing cards. */
 export function PricingFaq() {
   return (
-    <section aria-labelledby="pricing-faq" className="mt-10 max-w-3xl">
-      <h2 id="pricing-faq" className="text-lg font-semibold">Questions before you pay</h2>
-      <div className="mt-3"><FaqList items={FAQS.filter((f) => f.pricing)} /></div>
-      <p className="mt-4 text-sm text-muted">More answers in the <Link to="/faq" className="font-medium text-accent-text hover:underline">FAQ</Link>.</p>
+    <section aria-labelledby="pricing-faq" className="mt-16 grid gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+      <div>
+        <h2 id="pricing-faq" className="font-display text-2xl font-semibold sm:text-3xl">Questions before you pay</h2>
+        <p className="mt-3 text-sm text-muted">More answers in the <Link to="/faq" className="font-medium text-accent-text hover:underline">FAQ</Link>.</p>
+      </div>
+      <FaqList items={FAQS.filter((f) => f.pricing)} />
     </section>
   );
 }

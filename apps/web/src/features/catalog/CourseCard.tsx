@@ -1,32 +1,44 @@
 import { formatPrice } from '@drienova/shared';
-import { PlayCircle } from 'lucide-react';
+import { ArrowRight, PlayCircle } from 'lucide-react';
+import { Link } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
-import { MediaCardLink } from '@/components/ui/media-card-link';
+import { thumbUrl } from '../videos/queries';
 import { courseStats, formatRunTime, type CourseCard as CourseCardData } from './queries';
 
-/** A course in a storefront grid: cover, title, what it covers, how long it is, and the price. */
-export function CourseCard({ course, index = 0, headingLevel = 3 }: { course: CourseCardData; index?: number; headingLevel?: 2 | 3 }) {
+/**
+ * A course as a row: cover, title, summary and facts, then the price. Used on the landing page and the
+ * course catalog, where rows read better than a card grid (and still work with one course).
+ */
+export function CourseRow({ course, headingLevel = 3, className = '' }: { course: CourseCardData; headingLevel?: 2 | 3; className?: string }) {
   const stats = courseStats(course.chapters);
   const run = formatRunTime(stats.seconds);
+  const facts = [
+    stats.lessons > 0 ? `${stats.lessons} ${stats.lessons === 1 ? 'lesson' : 'lessons'}` : 'Lessons not published yet',
+    run,
+    stats.previews > 0 ? `${stats.previews} free ${stats.previews === 1 ? 'preview' : 'previews'}` : null,
+  ].filter(Boolean);
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
-    <MediaCardLink to={`/courses/${course.slug}`} style={{ ['--i' as string]: index }} variant="surface" title={course.title}
-      headingLevel={headingLevel} media={
-        <div className="relative aspect-[16/9] overflow-hidden">
-          <CourseCover slug={course.slug} className="hover-zoom" />
+    <li className={`border-b border-line ${className}`}>
+      <Link to={`/courses/${course.slug}`} className="group grid items-center gap-5 py-7 sm:grid-cols-[15rem_minmax(0,1fr)_auto] sm:gap-10">
+        <div className="relative aspect-[16/9] overflow-hidden rounded-md border border-line">
+          <CourseCover slug={course.slug} src={thumbUrl(course.thumbnail_path)} className="hover-zoom" />
           {stats.previews > 0 && (
-            <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
-              <PlayCircle aria-hidden className="size-3.5" /> Free preview
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-xs text-white">
+              <PlayCircle aria-hidden className="size-3.5" /> Preview
             </span>
           )}
         </div>
-      }>
-      <p className="mt-1.5 line-clamp-2 flex-1 text-sm leading-relaxed text-muted">{course.summary}</p>
-      <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-3">
-        <p className="text-[13px] text-muted">
-          {stats.lessons > 0 ? <>{stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}{run && <> · {run}</>}</> : 'Video course'}
+        <div className="min-w-0">
+          <Heading className="font-display text-2xl font-semibold break-words sm:text-3xl">{course.title}</Heading>
+          {course.summary && <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-muted">{course.summary}</p>}
+          <p className="mt-2 text-[13px] text-muted">{facts.join(' · ')}</p>
+        </div>
+        <p className="flex items-center gap-3 text-lg font-semibold tabular">
+          {formatPrice(course.price_minor)}
+          <ArrowRight aria-hidden className="size-4 text-muted transition-[color,translate] duration-200 group-hover:translate-x-1 group-hover:text-ink" />
         </p>
-        <p className="text-base font-semibold tabular">{formatPrice(course.price_minor)}</p>
-      </div>
-    </MediaCardLink>
+      </Link>
+    </li>
   );
 }

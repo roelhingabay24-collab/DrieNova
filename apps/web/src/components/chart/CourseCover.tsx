@@ -3,9 +3,10 @@ import { hashSeed, pathCandles } from './CandleChart';
 /**
  * Cover art for a course, drawn from its slug: a dark chart canvas with a price path, so every course
  * gets a distinct, on-subject cover without stock photos. Decorative; the course title is real text nearby.
- * Replaced by the uploaded thumbnail once courses have one.
+ * When the course has an uploaded cover (`src`), that image is shown instead.
  */
-export function CourseCover({ slug, className = '' }: { slug: string; className?: string }) {
+export function CourseCover({ slug, src, className = '' }: { slug: string; src?: string | null; className?: string }) {
+  if (src) return <img src={src} alt="" loading="lazy" decoding="async" className={`block size-full object-cover ${className}`} />;
   const seed = hashSeed(slug);
   const shapes: [number, number][][] = [
     [[0, 50], [10, 42], [18, 58], [26, 46], [36, 70], [44, 64], [52, 82]], // breakout and retest

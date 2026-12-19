@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
-import { useCourse, useCourseAccess } from '@/features/catalog/queries';
+import { formatDuration, useCourse, useCourseAccess } from '@/features/catalog/queries';
 import { openSignedMedia } from '@/features/trades/queries';
 import { CertificateDialog } from './CertificateDialog';
 import {
@@ -20,6 +20,22 @@ import { answers, useLessonPractice, type Answer, type Practice } from './lesson
 import { useStageFullscreen, useVideoShortcuts, VideoControlsBar } from './VideoControlsBar';
 
 const SAVE_EVERY_SECONDS = 15;
+
+/** Course completion as a small ring, with the percentage as text inside for every reader. */
+function ProgressRing({ value }: { value: number }) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  return (
+    <span role="img" aria-label={`${value}% of the course complete`} className="relative grid size-12 shrink-0 place-items-center">
+      <svg viewBox="0 0 44 44" aria-hidden className="absolute inset-0 size-full -rotate-90">
+        <circle cx="22" cy="22" r={r} fill="none" stroke="var(--color-line)" strokeWidth="3" />
+        <circle cx="22" cy="22" r={r} fill="none" stroke="var(--color-long)" strokeWidth="3" strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} className="transition-[stroke-dashoffset] duration-500" />
+      </svg>
+      <span className="text-[11px] font-semibold tabular">{value}%</span>
+    </span>
+  );
+}
 
 function KnowledgeCheck({ practice }: { practice: Practice }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -396,36 +412,61 @@ export function LessonPlayerPage() {
         {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Create an account to save your progress.</Notice>}
       </div>
 
-      <aside aria-label="Course lessons">
+      <aside aria-label="Course lessons" className="lg:sticky lg:top-16 lg:self-start">
         <Card className="overflow-hidden">
-          {course.data.chapters.map((ch) => (
-            <div key={ch.id}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2 px-4 py-2">
-                <h2 className="text-sm font-semibold">{ch.title}</h2>
-                {progress.data && ch.lessons.length > 0 && <span className="text-xs text-muted tabular-nums">{ch.lessons.filter((l) => l.id === savedLesson || progress.data.get(l.id)?.completed).length}/{ch.lessons.length} complete</span>}
-              </div>
-              <ol>
-                {ch.lessons.map((l) => {
-                  const open = l.is_preview || access.data?.has_access;
-                  const current = l.id === lessonId;
-                  return (
-                    <li key={l.id} className="border-b border-line last:border-0">
-                      {open ? (
-                        <Link to={`/courses/${slug}/lessons/${l.id}`} aria-current={current ? 'page' : undefined}
-                          className={cn('flex min-h-11 items-center gap-2 px-4 py-2 text-sm hover:bg-surface-2', current && 'bg-accent-soft font-semibold text-accent-text')}>
-                          {l.id === savedLesson || progress.data?.get(l.id)?.completed
-                            ? <CheckCircle2 aria-label="Completed" className="size-4 shrink-0 text-long" />
-                            : <PlayCircle aria-hidden className="size-4 shrink-0" />} {l.title}
-                        </Link>
-                      ) : (
-                        <span className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm text-muted"><Lock aria-hidden className="size-4 shrink-0" /> {l.title}<span className="sr-only">(locked)</span></span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          ))}
+          {(() => {
+            const isDone = (id: string) => id === savedLesson || Boolean(progress.data?.get(id)?.completed);
+            const done = lessons.filter((l) => isDone(l.id)).length;
+            const pct = lessons.length ? Math.round((done / lessons.length) * 100) : 0;
+            return (
+              <>
+                <div className="flex items-center justify-between gap-4 px-4 pt-4 pb-3">
+                  <div className="min-w-0">
+                    <p className="font-display text-lg font-semibold break-words">{course.data.title}</p>
+                    <p className="mt-0.5 text-[13px] text-muted tabular">{progress.data ? `${done} of ${lessons.length} lessons complete` : `${lessons.length} ${lessons.length === 1 ? 'lesson' : 'lessons'}`}</p>
+                  </div>
+                  {progress.data && <ProgressRing value={pct} />}
+                </div>
+                {course.data.chapters.map((ch) => (
+                  <div key={ch.id} className="border-t border-line">
+                    <h2 className="px-4 pt-3 pb-1 text-[13px] font-semibold text-muted">{ch.title}</h2>
+                    <ol className="px-2 pb-2">
+                      {ch.lessons.map((l) => {
+                        const open = l.is_preview || access.data?.has_access;
+                        const current = l.id === lessonId;
+                        const length = formatDuration(l.duration_seconds);
+                        const icon = isDone(l.id) ? <CheckCircle2 aria-label="Completed" className="mt-0.5 size-4 shrink-0 text-long" />
+                          : open ? <PlayCircle aria-hidden className={cn('mt-0.5 size-4 shrink-0', current ? 'text-accent-text' : 'text-muted')} />
+                          : <Lock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />;
+                        const text = (
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words">{l.title}{!open && <span className="sr-only"> (locked)</span>}</span>
+                            {(length || (l.is_preview && !access.data?.has_access)) && (
+                              <span className="mt-0.5 block text-xs text-muted tabular">
+                                {[length, l.is_preview && !access.data?.has_access ? 'Free preview' : null].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                          </span>
+                        );
+                        return (
+                          <li key={l.id}>
+                            {open ? (
+                              <Link to={`/courses/${slug}/lessons/${l.id}`} aria-current={current ? 'page' : undefined}
+                                className={cn('flex min-h-11 gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-surface-2', current && 'bg-surface-2 font-semibold')}>
+                                {icon}{text}
+                              </Link>
+                            ) : (
+                              <span className="flex min-h-11 gap-3 px-2 py-2.5 text-sm text-muted">{icon}{text}</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                ))}
+              </>
+            );
+          })()}
         </Card>
       </aside>
     </div>

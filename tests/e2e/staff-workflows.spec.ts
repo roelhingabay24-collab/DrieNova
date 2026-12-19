@@ -288,7 +288,8 @@ test('members can retry a knowledge check and keep video filters in the URL', as
     correct_option: 'option_a', explanation: 'The open records the first traded price in the candle.',
   } }));
   await page.goto('/courses/price-action-101/lessons/l1');
-  await expect(page.getByText('1/2 complete')).toBeVisible();
+  await expect(page.getByText('1 of 3 lessons complete')).toBeVisible();
+  await expect(page.getByRole('img', { name: '33% of the course complete' })).toBeVisible();
   await page.getByRole('radio', { name: 'Close', exact: true }).check();
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByText('Try another answer')).toBeVisible();

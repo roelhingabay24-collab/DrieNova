@@ -1,7 +1,7 @@
 import { formatPrice } from '@drienova/shared';
 import { Award, BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useContext, useState } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -13,7 +13,8 @@ import { useCheckout } from '@/features/checkout/useCheckout';
 import { CertificateDialog } from '@/features/learning/CertificateDialog';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { RiskNote } from '@/components/brand';
-import { CourseCard } from './CourseCard';
+import { CourseRow } from './CourseCard';
+import { thumbUrl } from '../videos/queries';
 import { courseStats, formatDuration, formatRunTime, useCourse, useCourseAccess, useCourses, usePlans } from './queries';
 import { PricingCards, PricingFaq, PromoField } from '../membership/PricingCards';
 
@@ -30,8 +31,8 @@ export function CatalogPage() {
           Courses appear here as soon as they are published.
         </EmptyState>
       ) : (
-        <ul className={`grid gap-5 sm:grid-cols-2 ${courses.data.length >= 3 ? 'lg:grid-cols-3' : 'lg:max-w-4xl'}`}>
-          {courses.data.map((c, i) => <li key={c.id}><CourseCard course={c} index={i} headingLevel={2} /></li>)}
+        <ul className="border-t border-line">
+          {courses.data.map((c) => <CourseRow key={c.id} course={c} headingLevel={2} />)}
         </ul>
       )}
     </>
@@ -40,7 +41,7 @@ export function CatalogPage() {
   if (inApp) {
     return (
       <>
-        <PageHeader eyebrow="Courses" title="Course catalog" actions={<ButtonLink to="/learn" variant="secondary" size="sm">Your courses</ButtonLink>}>
+        <PageHeader title="Course catalog" actions={<ButtonLink to="/learn" variant="secondary" size="sm">Your courses</ButtonLink>}>
           One-time purchase with no end date. Every course includes free preview lessons.
         </PageHeader>
         <div className="pb-8">{grid}</div>
@@ -50,14 +51,13 @@ export function CatalogPage() {
 
   return (
     <>
-      <section className="border-b border-line bg-surface">
-        <Container className="py-12 md:py-16">
-          <p className="text-[13px] font-medium text-accent-text">Course library</p>
-          <h1 className="font-display mt-3 text-4xl font-semibold sm:text-5xl">Courses</h1>
-          <p className="mt-3 max-w-2xl text-[17px] text-muted">One-time purchase with no end date. Every course has free preview lessons you can watch without an account.</p>
-        </Container>
-      </section>
-      <Container className="py-12">{grid}</Container>
+      <Container className="py-12 sm:py-16">
+        <h1 className="font-display text-4xl font-semibold break-words sm:text-5xl">Courses</h1>
+        <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-muted">
+          Video courses you buy once and keep, with no end date. Preview lessons are free to watch without an account.
+        </p>
+        <div className="mt-10">{grid}</div>
+      </Container>
     </>
   );
 }
@@ -112,7 +112,7 @@ export function CourseDetailPage() {
 
   const buyBox = (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-shade/[0.06]">
-      <div className="aspect-[16/9]"><CourseCover slug={c.slug} /></div>
+      <div className="aspect-[16/9]"><CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path)} /></div>
       <div className="p-6">
         {hasAccess ? (
           <>
@@ -141,6 +141,7 @@ export function CourseDetailPage() {
           </>
         ) : (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'course', productId: c.id, promoCode: promo || undefined }); }}>
+            {lessons.length === 0 && <Notice title="No lessons published yet">This course has no published lessons at the moment. Lessons are listed on this page as they are released.</Notice>}
             <p className="font-display text-4xl font-semibold tabular">{formatPrice(c.price_minor)}</p>
             <Button type="submit" size="lg" className="w-full" loading={checkout.isPending}>
               {userId ? 'Buy course' : 'Sign in to buy'}
@@ -182,8 +183,11 @@ export function CourseDetailPage() {
       <section aria-labelledby="curriculum" className={c.description ? 'mt-10' : ''}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="curriculum" className="text-xl font-semibold">Curriculum</h2>
-          <p className="text-sm text-muted">{stats.lessons} lessons{run && <> · {run}</>}</p>
+          {stats.lessons > 0 && <p className="text-sm text-muted">{stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}{run && <> · {run}</>}</p>}
         </div>
+        {lessons.length === 0 ? (
+          <p className="mt-4 border-y border-line py-6 text-sm text-muted">No lessons are published yet. Each lesson is listed here when it is released.</p>
+        ) : (
         <div className="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
           {c.chapters.map((ch, i) => {
             const chStats = courseStats([ch]);
@@ -224,6 +228,7 @@ export function CourseDetailPage() {
             );
           })}
         </div>
+        )}
       </section>
       <RiskNote className="mt-10 max-w-2xl" />
     </div>
@@ -263,7 +268,9 @@ export function CourseDetailPage() {
             <h1 className="font-display mt-4 text-4xl font-semibold leading-[1.05] text-white sm:text-5xl">{c.title}</h1>
             <p className="mt-4 max-w-2xl text-lg leading-relaxed text-chart-muted">{c.summary}</p>
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-chart-muted">
-              <li className="flex items-center gap-1.5"><BookOpen aria-hidden className="size-4 text-chart-accent" />{stats.chapters} {stats.chapters === 1 ? 'chapter' : 'chapters'}, {stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}</li>
+              <li className="flex items-center gap-1.5"><BookOpen aria-hidden className="size-4 text-chart-accent" />
+                {stats.lessons > 0 ? <>{stats.chapters} {stats.chapters === 1 ? 'chapter' : 'chapters'}, {stats.lessons} {stats.lessons === 1 ? 'lesson' : 'lessons'}</> : 'Lessons not published yet'}
+              </li>
               {run && <li className="flex items-center gap-1.5"><Clock aria-hidden className="size-4 text-chart-accent" />{run} of video</li>}
               {stats.previews > 0 && <li className="flex items-center gap-1.5"><PlayCircle aria-hidden className="size-4 text-chart-accent" />{stats.previews} free {stats.previews === 1 ? 'preview' : 'previews'}</li>}
             </ul>
@@ -279,29 +286,51 @@ export function CourseDetailPage() {
   );
 }
 
+/** The membership terms in the words of the membership and payment policies (features/legal/content.ts). */
+const MEMBERSHIP_TERMS: { term: string; detail: ReactNode }[] = [
+  { term: 'How long it lasts', detail: 'The number of days shown on the plan, counted from when your payment is verified.' },
+  { term: 'Renewal', detail: 'Never automatic. To continue, make a new payment. Renewing early adds the new days after your current period ends, so none are lost.' },
+  { term: 'How to pay', detail: 'Bank transfer or e-wallet QR from your own app, then upload the receipt. Every payment is checked by hand. No cards, no gateway, no automatic deductions.' },
+  { term: 'When it ends', detail: 'Membership videos, the chart library and courses included only through the plan lock. Your account and any course you bought separately stay.' },
+  { term: 'Refunds', detail: <>Covered by the <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation policy</Link>.</> },
+];
+
 export function PricingPage() {
   const plans = usePlans();
   const checkout = useCheckout();
   return (
-    <Container className="py-12">
-      <PageHeader eyebrow="Membership" title="Video tutorials, the chart library and courses">
-        For invited members. Memberships run for a fixed number of days and renew manually: nothing is charged automatically.
-        Renewing early adds the new period after your current one ends, so no days are lost.
-      </PageHeader>
-      <ConfigNotice />
+    <Container className="py-12 sm:py-16">
+      <header className="max-w-2xl">
+        <h1 className="font-display text-4xl font-semibold break-words sm:text-5xl">Membership</h1>
+        <p className="mt-4 text-[17px] leading-relaxed text-muted">
+          Video tutorials, the chart library and the courses in your plan, for a fixed number of days. For invited members.
+        </p>
+      </header>
+      <div className="mt-10"><ConfigNotice /></div>
       {plans.isError ? <ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /> :
        plans.isPending && plans.fetchStatus !== 'idle' ? <LoadingBlock label="Loading plans" /> :
        !plans.data?.length ? <EmptyState title="Membership opens soon">Plans will be listed here once enabled.</EmptyState> : (
-        <>
-          <PricingCards plans={plans.data} checkout={checkout} />
-          <PricingFaq />
-        </>
+        <PricingCards plans={plans.data} checkout={checkout} />
       )}
-      <p className="mt-6 text-sm text-muted">
-        Before you pay, read the <Link to="/legal/membership" className="underline underline-offset-4 hover:text-ink">membership and access</Link>,{' '}
-        <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and{' '}
-        <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation</Link> policies.
-      </p>
+      <section aria-labelledby="terms" className="mt-16 grid gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+        <div>
+          <h2 id="terms" className="font-display text-2xl font-semibold sm:text-3xl">How membership works</h2>
+          <p className="mt-3 text-sm text-muted">
+            The full terms are in the <Link to="/legal/membership" className="underline underline-offset-4 hover:text-ink">membership and access</Link> and{' '}
+            <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> policies.
+          </p>
+        </div>
+        <dl className="border-t border-line">
+          {MEMBERSHIP_TERMS.map(({ term, detail }) => (
+            <div key={term} className="grid gap-1 border-b border-line py-4 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6">
+              <dt className="text-sm font-semibold">{term}</dt>
+              <dd className="text-sm leading-relaxed text-muted">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <PricingFaq />
+      <RiskNote className="mt-12 max-w-3xl" />
     </Container>
   );
 }

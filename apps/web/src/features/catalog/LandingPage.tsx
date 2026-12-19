@@ -2,7 +2,6 @@ import { formatPrice } from '@drienova/shared';
 import { ArrowRight, Pause, Play } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { CourseCover } from '@/components/chart/CourseCover';
 import { ButtonLink } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
@@ -11,11 +10,12 @@ import { Container } from '@/layouts/Layouts';
 import { FAQS } from '@/features/legal/faqs';
 import { FaqList } from '@/features/legal/FaqList';
 import { FeatureAccordion, type Feature } from './FeatureAccordion';
+import { CourseRow } from './CourseCard';
 import { HeroVideo } from './HeroVideo';
 import { MarketReplay } from './MarketReplay';
 import { HERO_LOOP } from './media';
 import { MENTOR, PRINCIPLES } from './mentor';
-import { courseStats, formatRunTime, usePlans, useCourses, type CourseCard } from './queries';
+import { usePlans, useCourses } from './queries';
 import { SectionNav, type NavSection } from './SectionNav';
 import { useWall, WallOfLove } from './WallOfLove';
 
@@ -44,9 +44,9 @@ function Eyebrow({ children, className }: { children: ReactNode; className?: str
 /** Large display heading with grey supporting text, left-aligned or centred like a product page. */
 function SectionHead({ id, eyebrow, title, children, center = false }: { id: string; eyebrow?: string; title: ReactNode; children?: ReactNode; center?: boolean }) {
   return (
-    <div className={center ? 'mx-auto max-w-4xl text-center' : 'max-w-3xl'}>
+    <div className={cn('min-w-0', center ? 'mx-auto max-w-4xl text-center' : 'max-w-3xl')}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <h2 id={id} className="font-display motion-reveal mt-4 text-[2.5rem] font-semibold leading-[0.95] sm:text-6xl lg:text-[4.25rem]">{title}</h2>
+      <h2 id={id} className={cn('font-display motion-reveal text-[clamp(2rem,10vw,2.5rem)] font-semibold leading-[0.95] break-words sm:text-6xl lg:text-[4.25rem]', eyebrow && 'mt-4')}>{title}</h2>
       {children && <p className={cn('mt-6 text-[17px] leading-relaxed text-muted sm:text-lg', center ? 'mx-auto max-w-2xl' : 'max-w-2xl')}>{children}</p>}
     </div>
   );
@@ -175,7 +175,7 @@ function EducationSection() {
   return (
     <section id="education" aria-labelledby="education-title" className="py-24 sm:py-36">
       <Container>
-        <SectionHead id="education-title" eyebrow="Education" title="Learn trading, one lesson at a time." center>
+        <SectionHead id="education-title" title="Learn trading, one lesson at a time." center>
           Video tutorials that teach one idea at a time, each shown on a real chart: the setup, where it is
           wrong, and what to look for next time.
         </SectionHead>
@@ -189,37 +189,13 @@ function IctSection() {
   return (
     <section id="ict" aria-labelledby="ict-title" className="border-t border-line py-24 sm:py-36">
       <Container>
-        <SectionHead id="ict-title" eyebrow="ICT concepts" title="Read the market in sequence." center>
+        <SectionHead id="ict-title" title="Read the market in sequence." center>
           Where liquidity rests, how it is taken, what confirms the shift, and where the idea is wrong. Watch it
           unfold one candle at a time, or press any step to jump to it.
         </SectionHead>
         <div className="mt-16 sm:mt-20"><MarketReplay /></div>
       </Container>
     </section>
-  );
-}
-
-function CourseRow({ course }: { course: CourseCard }) {
-  const stats = courseStats(course.chapters);
-  const run = formatRunTime(stats.seconds);
-  const facts = [stats.lessons > 0 ? `${stats.lessons} ${stats.lessons === 1 ? 'lesson' : 'lessons'}` : 'Video course', run, stats.previews > 0 ? 'Free preview' : null].filter(Boolean);
-  return (
-    <li className="motion-reveal border-b border-line">
-      <Link to={`/courses/${course.slug}`} className="group grid items-center gap-5 py-7 sm:grid-cols-[15rem_minmax(0,1fr)_auto] sm:gap-10">
-        <div className="aspect-[16/9] overflow-hidden rounded-md border border-line">
-          <CourseCover slug={course.slug} className="hover-zoom" />
-        </div>
-        <div className="min-w-0">
-          <h3 className="font-display text-2xl font-semibold sm:text-3xl">{course.title}</h3>
-          <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-muted">{course.summary}</p>
-          <p className="mt-2 text-[13px] text-muted">{facts.join(' · ')}</p>
-        </div>
-        <p className="flex items-center gap-3 text-lg font-semibold tabular">
-          {formatPrice(course.price_minor)}
-          <ArrowRight aria-hidden className="size-4 text-muted transition-[color,translate] duration-200 group-hover:translate-x-1 group-hover:text-ink" />
-        </p>
-      </Link>
-    </li>
   );
 }
 
@@ -230,7 +206,7 @@ function CoursesSection() {
     <section id="courses" aria-labelledby="courses-title" className="border-t border-line py-24 sm:py-36">
       <Container>
         <div className="flex items-end justify-between gap-6">
-          <SectionHead id="courses-title" eyebrow="Courses" title="Start with the fundamentals.">
+          <SectionHead id="courses-title" title="Start with the fundamentals.">
             Buy once, with no end date. Short lessons, one idea and one chart each. Preview lessons are free.
           </SectionHead>
           <Link to="/courses" className="nudge-arrow hidden shrink-0 items-center gap-1 text-sm font-medium text-accent-text hover:underline sm:inline-flex">All courses <ArrowRight aria-hidden className="size-4" /></Link>
@@ -238,7 +214,7 @@ function CoursesSection() {
         {courses.isPending && courses.fetchStatus !== 'idle' ? (
           <div className="mt-14 space-y-4">{[0, 1].map((i) => <Skeleton key={i} className="h-32" />)}</div>
         ) : list.length > 0 ? (
-          <ul className="mt-14 border-t border-line">{list.map((c) => <CourseRow key={c.id} course={c} />)}</ul>
+          <ul className="mt-14 border-t border-line">{list.map((c) => <CourseRow key={c.id} course={c} className="motion-reveal" />)}</ul>
         ) : (
           <p className="mt-14 text-muted">The first courses are being recorded.</p>
         )}
@@ -252,8 +228,7 @@ function ProcessSection() {
   return (
     <section id="process" aria-labelledby="process-title" className="overflow-hidden border-t border-line">
       <Container className="pt-24 sm:pt-36">
-        <Eyebrow>Our approach</Eyebrow>
-        <h2 id="process-title" className="font-display motion-reveal mt-5 text-[clamp(3rem,11vw,9rem)] font-semibold uppercase leading-[0.84] tracking-[-0.04em]">
+        <h2 id="process-title" className="font-display motion-reveal text-[clamp(2.25rem,11vw,9rem)] font-semibold uppercase leading-[0.84] tracking-[-0.04em]">
           Trust the<br />process.
         </h2>
       </Container>
@@ -310,9 +285,8 @@ function MembershipSection() {
     <section id="membership" aria-labelledby="membership-title" className="border-t border-line bg-chart-bg py-24 text-chart-ink sm:py-36 dark:bg-surface">
       <Container>
         <div className="grid gap-12 lg:grid-cols-[1fr_auto] lg:items-end">
-          <div className="max-w-2xl">
-            <p className="text-[13px] font-medium text-chart-accent">Membership</p>
-            <h2 id="membership-title" className="font-display mt-4 text-[2.5rem] font-semibold leading-[0.95] sm:text-6xl">Every tutorial, every chart, one membership.</h2>
+          <div className="min-w-0 max-w-3xl">
+            <h2 id="membership-title" className="font-display break-words text-[clamp(2rem,10vw,2.5rem)] font-semibold leading-[0.95] sm:text-6xl">Every tutorial. One membership.</h2>
             <ul className="mt-10 grid gap-x-8 gap-y-3 text-[15px] text-chart-muted sm:grid-cols-2">
               {['Membership video tutorials', 'The video library and chart library', 'Courses included in the plan', 'Certificates as you finish courses', 'No auto-renew: you choose when to extend', 'Pay by bank transfer or QR'].map((t) => (
                 <li key={t} className="border-t border-white/10 pt-3">{t}</li>
@@ -337,8 +311,7 @@ function MembershipSection() {
         <ol className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map((s, i) => (
             <li key={s.title} className="motion-reveal border-t border-white/25 pt-5" style={{ ['--i' as string]: i }}>
-              <span className="font-mono text-xs text-chart-text">{String(i + 1).padStart(2, '0')}</span>
-              <p className="mt-3 font-semibold text-chart-ink">{s.title}</p>
+              <p className="font-semibold text-chart-ink"><span className="text-chart-text">Step {i + 1}.</span> {s.title}</p>
               <p className="mt-2 text-[15px] leading-relaxed text-chart-muted">{s.body}</p>
             </li>
           ))}
@@ -353,7 +326,7 @@ function FaqSection() {
     <section id="faq" aria-labelledby="faq-title" className="border-t border-line py-24 sm:py-36">
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
         <div>
-          <SectionHead id="faq-title" eyebrow="Questions" title="Before you apply" />
+          <SectionHead id="faq-title" title="Before you apply" />
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <PrimaryCta size="md" />
             <Link to="/faq" className="nudge-arrow inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">All questions <ArrowRight aria-hidden className="size-4" /></Link>

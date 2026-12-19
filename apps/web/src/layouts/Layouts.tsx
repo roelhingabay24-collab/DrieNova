@@ -89,7 +89,7 @@ export function PublicLayout() {
       {/* Solid, so it never turns muddy over the page. On the landing page it stays dark in both themes, to sit
           as one piece with the always-dark hero (owner-approved 2026-12-19). */}
       <header id="site-header" className={cn('sticky top-0 z-30 border-b border-line bg-bg', pathname === '/' && 'dark bg-black text-ink')}>
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6">
           <Logo to={home} />
           {!userId && (
             <nav aria-label="Main" className="hidden items-center gap-1 text-[13px] md:flex">
@@ -107,7 +107,7 @@ export function PublicLayout() {
             ) : (
               <>
                 <Link to="/login" className="hidden min-h-8 items-center rounded-md px-3 text-[13px] text-muted transition-colors hover:text-ink sm:inline-flex">Sign in</Link>
-                <ButtonLink to="/apply" size="sm">Request invitation</ButtonLink>
+                <ButtonLink to="/apply" size="sm" aria-label="Request invitation"><span className="min-[360px]:hidden">Request invite</span><span className="hidden min-[360px]:inline">Request invitation</span></ButtonLink>
               </>
             )}
           </div>
