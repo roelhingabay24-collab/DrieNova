@@ -25,37 +25,81 @@ beforeEach(async () => {
   member = await createUser(db, 'member@example.test', 'Member');
 });
 
-describe('sign-up requires an invitation', () => {
-  it('refuses sign-up with no code or an unknown code', async () => {
-    expect(await failure(signUp('a@example.test', null))).toMatch(/invitation_required/);
-    expect(await failure(signUp('a@example.test', 'ABCDEF123456'))).toMatch(/invitation_required/);
+/** Whether the account has redeemed an invitation, and so counts as active. */
+async function invited(id: string) {
+  const { rows } = await db.query<{ invited: boolean; active: boolean }>(
+    'select invited_at is not null as invited, private.is_active_user(id) as active from public.profiles where id = $1', [id]);
+  expect(rows[0]!.active).toBe(rows[0]!.invited);
+  return rows[0]!.invited;
+}
+
+const redeem = (uid: string, code: string) =>
+  as(db, { role: 'authenticated', uid }, (tx) => tx.query('select public.redeem_invitation($1)', [code]));
+
+describe('sign-up, then the invitation', () => {
+  it('signs up without a code, but the account stays inactive', async () => {
+    const none = (await signUp('a@example.test', null)).rows[0]!.id;
+    const unknown = (await signUp('b@example.test', 'ABCDEF123456')).rows[0]!.id;
+    expect(await invited(none)).toBe(false);
+    expect(await invited(unknown)).toBe(false);
   });
 
-  it('accepts a valid code once, case-insensitively, and records who used it', async () => {
+  it('redeems a code sent with sign-up once, case-insensitively, and records who used it', async () => {
     const code = await createInvitation(db);
     const { rows } = await signUp('new@example.test', code.toLowerCase());
     const inv = await db.query<{ used_by: string; used_at: string | null }>(`select used_by, used_at from public.invitations where code = $1`, [code]);
     expect(inv.rows[0]!.used_by).toBe(rows[0]!.id);
     expect(inv.rows[0]!.used_at).not.toBeNull();
-    const profile = await db.query(`select 1 from public.profiles where id = $1`, [rows[0]!.id]);
-    expect(profile.rows).toHaveLength(1);
-    expect(await failure(signUp('second@example.test', code))).toMatch(/invitation_required/);
+    expect(await invited(rows[0]!.id)).toBe(true);
+    expect(await invited((await signUp('second@example.test', code)).rows[0]!.id)).toBe(false);
   });
 
-  it('refuses expired and revoked codes', async () => {
+  it('a signed-in account redeems a code in the second step', async () => {
+    const id = (await signUp('later@example.test', null)).rows[0]!.id;
+    const code = await createInvitation(db);
+    await redeem(id, code.toLowerCase());
+    expect(await invited(id)).toBe(true);
+    const inv = await db.query<{ used_by: string }>('select used_by from public.invitations where code = $1', [code]);
+    expect(inv.rows[0]!.used_by).toBe(id);
+    expect(await failure(redeem(id, await createInvitation(db)))).toMatch(/invitation_already_redeemed/);
+  });
+
+  it('refuses unknown, used, expired and revoked codes, and anonymous callers', async () => {
+    const id = (await signUp('later@example.test', null)).rows[0]!.id;
+    expect(await failure(redeem(id, 'ABCDEF123456'))).toMatch(/invitation_invalid/);
+
+    const used = await createInvitation(db);
+    await signUp('first@example.test', used);
+    expect(await failure(redeem(id, used))).toMatch(/invitation_invalid/);
+
     const expired = await createInvitation(db);
     await db.query(`update public.invitations set expires_at = now() - interval '1 minute' where code = $1`, [expired]);
-    expect(await failure(signUp('a@example.test', expired))).toMatch(/invitation_required/);
+    expect(await failure(redeem(id, expired))).toMatch(/invitation_invalid/);
+    expect(await invited((await signUp('a@example.test', expired)).rows[0]!.id)).toBe(false);
 
     const revoked = await createInvitation(db);
     await db.query(`update public.invitations set revoked_at = now() where code = $1`, [revoked]);
-    expect(await failure(signUp('a@example.test', revoked))).toMatch(/invitation_required/);
+    expect(await failure(redeem(id, revoked))).toMatch(/invitation_invalid/);
+
+    const fresh = await createInvitation(db);
+    expect(await failure(as(db, anon, (tx) => tx.query('select public.redeem_invitation($1)', [fresh])))).toMatch(/permission denied/);
+    expect(await invited(id)).toBe(false);
   });
 
   it('an email-locked code only works for that email', async () => {
     const code = await createInvitation(db, { email: 'invited@example.test' });
-    expect(await failure(signUp('someone@example.test', code))).toMatch(/invitation_required/);
-    await signUp('Invited@Example.test', code);
+    const someone = (await signUp('someone@example.test', code)).rows[0]!.id;
+    expect(await invited(someone)).toBe(false);
+    expect(await failure(redeem(someone, code))).toMatch(/invitation_email_mismatch/);
+    expect(await invited((await signUp('Invited@Example.test', code)).rows[0]!.id)).toBe(true);
+  });
+
+  it('an account waiting for its code cannot change its own invited state or buy', async () => {
+    const id = (await signUp('waiting@example.test', null)).rows[0]!.id;
+    expect(await failure(as(db, { role: 'authenticated', uid: id }, (tx) =>
+      tx.query('update public.profiles set invited_at = now() where id = $1', [id])))).toMatch(/permission denied/);
+    const own = await as(db, { role: 'authenticated', uid: id }, (tx) => tx.query('select id from public.profiles where id = $1', [id]));
+    expect(own.rows).toHaveLength(1);
   });
 });
 
@@ -123,8 +167,8 @@ describe('admin review', () => {
     const out = await as(db, adminMfa(), (tx) =>
       tx.query<{ r: { outcome: string; code: string; email: string } }>(`select public.admin_review_invitation_request($1, true) as r`, [req.rows[0]!.id]));
     expect(out.rows[0]!.r).toMatchObject({ outcome: 'invited', email: 'maria@example.test' });
-    expect(await failure(signUp('other@example.test', out.rows[0]!.r.code))).toMatch(/invitation_required/);
-    await signUp('maria@example.test', out.rows[0]!.r.code);
+    expect(await invited((await signUp('other@example.test', out.rows[0]!.r.code)).rows[0]!.id)).toBe(false);
+    expect(await invited((await signUp('maria@example.test', out.rows[0]!.r.code)).rows[0]!.id)).toBe(true);
     expect(await failure(as(db, adminMfa(), (tx) =>
       tx.query(`select public.admin_review_invitation_request($1, false)`, [req.rows[0]!.id])))).toMatch(/already_reviewed/);
   });
@@ -137,7 +181,7 @@ describe('admin review', () => {
       tx.query<{ r: { id: string; code: string } }>(`select public.admin_create_invitation(null, 'For Ana', 7) as r`));
     expect(made.rows[0]!.r.code).toMatch(/^[A-F0-9]{12}$/);
     await as(db, adminMfa(), (tx) => tx.query(`select public.admin_revoke_invitation($1)`, [made.rows[0]!.r.id]));
-    expect(await failure(signUp('ana@example.test', made.rows[0]!.r.code))).toMatch(/invitation_required/);
+    expect(await invited((await signUp('ana@example.test', made.rows[0]!.r.code)).rows[0]!.id)).toBe(false);
 
     const listed = await as(db, adminMfa(), (tx) => tx.query(`select * from public.invitations`));
     expect(listed.rows.length).toBeGreaterThan(0);

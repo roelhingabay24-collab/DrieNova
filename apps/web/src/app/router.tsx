@@ -17,6 +17,7 @@ const LoginPage = lazy(() => auth().then((m) => ({ default: m.LoginPage })));
 const MfaPage = lazy(() => auth().then((m) => ({ default: m.MfaPage })));
 const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
 const SignupPage = lazy(() => auth().then((m) => ({ default: m.SignupPage })));
+const InvitationPage = lazy(() => auth().then((m) => ({ default: m.InvitationPage })));
 const catalog = () => import('@/features/catalog/CatalogPages');
 const CatalogPage = lazy(() => catalog().then((m) => ({ default: m.CatalogPage })));
 const CourseDetailPage = lazy(() => catalog().then((m) => ({ default: m.CourseDetailPage })));
@@ -96,6 +97,7 @@ export const router = createBrowserRouter([
       { path: 'admin/login', element: s(<LegacyAdminLogin />) },
       { path: 'activate-account', element: <RequireGuest>{s(<ActivateAccountPage />)}</RequireGuest> },
       { path: 'signup', element: <RequireGuest>{s(<SignupPage />)}</RequireGuest> },
+      { path: 'invitation', element: <RequireAuth>{s(<InvitationPage />)}</RequireAuth> },
       { path: 'forgot-password', element: s(<ForgotPasswordPage />) },
       { path: 'reset-password', element: <RequireAuth>{s(<ResetPasswordPage />)}</RequireAuth> },
       { path: 'mfa', element: <RequireAuth>{s(<MfaPage />)}</RequireAuth> },

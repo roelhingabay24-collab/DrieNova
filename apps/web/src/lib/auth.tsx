@@ -12,6 +12,11 @@ interface AuthState {
   email: string | null;
   displayName: string | null;
   roles: Array<'admin' | 'owner'>;
+  /**
+   * Whether this account has redeemed an invitation. Accounts are created first and enter their code
+   * after; until then the database treats them as inactive. Used for routing only.
+   */
+  invited: boolean;
   /** Current assurance level and whether the user has a verified MFA factor. */
   aal: Aal;
   nextAal: Aal;
@@ -29,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(Boolean(supabase));
   const [roles, setRoles] = useState<AuthState['roles']>([]);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [invited, setInvited] = useState(true);
   const [aal, setAal] = useState<{ current: Aal; next: Aal }>({ current: 'aal1', next: 'aal1' });
   const [adminMfaRequired, setAdminMfaRequired] = useState(true);
   const lastUserId = useRef<string | null>(null);
@@ -37,13 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase || !s) {
       setRoles([]);
       setDisplayName(null);
+      setInvited(true);
       setAal({ current: 'aal1', next: 'aal1' });
       return;
     }
     // Roles are read for UI routing only; every admin capability is enforced by RLS + MFA in Postgres.
     const [rolesRes, profileRes, aalRes, mfaRes] = await Promise.all([
       supabase.from('user_roles').select('role').eq('user_id', s.user.id),
-      supabase.from('profiles').select('display_name').eq('id', s.user.id).maybeSingle(),
+      supabase.from('profiles').select('display_name, invited_at').eq('id', s.user.id).maybeSingle(),
       supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
       supabase.rpc('admin_mfa_required'),
     ]);
@@ -51,6 +58,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAdminMfaRequired(mfaRes.data !== false);
     setRoles((rolesRes.data ?? []).map((r) => r.role as 'admin' | 'owner'));
     setDisplayName(profileRes.data?.display_name ?? null);
+    // Only a profile that says "not yet" sends the user to the invitation step. A failed read is not
+    // treated as uninvited (the database still refuses everything an uninvited account asks for).
+    setInvited(!(profileRes.data && profileRes.data.invited_at === null));
     setAal({ current: (aalRes.data?.currentLevel as Aal) ?? 'aal1', next: (aalRes.data?.nextLevel as Aal) ?? 'aal1' });
   }, []);
 
@@ -91,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: session?.user.email ?? null,
     displayName,
     roles,
+    invited,
     aal: aal.current,
     nextAal: aal.next,
     adminMfaRequired,
@@ -113,9 +124,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setRoles([]);
       setDisplayName(null);
+      setInvited(true);
       setAal({ current: 'aal1', next: 'aal1' });
     },
-  }), [loading, session, displayName, roles, aal, adminMfaRequired, loadDetails, qc]);
+  }), [loading, session, displayName, roles, invited, aal, adminMfaRequired, loadDetails, qc]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

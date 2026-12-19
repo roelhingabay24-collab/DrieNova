@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button } from '@/components/ui/button';
+import { CAPTCHA_RETRY, isCaptchaError, useCaptcha } from '@/components/ui/captcha';
 import { Checkbox, TextField } from '@/components/ui/field';
 import { LoadingBlock, Notice } from '@/components/ui/misc';
 import { PasswordField } from '@/components/ui/password-field';
@@ -63,11 +64,12 @@ function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: strin
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const loginError = email.includes('@') ? validateEmail(email) : validateUsername(email);
+    const loginError = (email.includes('@') ? validateEmail(email) : validateUsername(email)) ?? captcha.pending;
     if (loginError) return setError(loginError);
     setBusy(true);
     setError(null);
@@ -85,14 +87,15 @@ function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: strin
         }
         setupUnavailable = Boolean(setupError && !(setupError instanceof FunctionsHttpError && setupError.context.status === 400));
       }
-      const { data, error: err } = await db().auth.signInWithPassword({ email: address, password });
+      const { data, error: err } = await db().auth.signInWithPassword({ email: address, password, options: { captchaToken: captcha.token } });
+      captcha.reset();
       if (err || !data.user) {
         const credentialRejected = err?.code === 'invalid_credentials' || err?.message === 'Invalid login credentials';
         if (credentialRejected) {
           setError(setupUnavailable ? 'Temporary password setup is unavailable. Try again or contact your administrator.'
             : 'Those sign-in details do not match an account.');
         } else {
-          setError(err?.message ?? 'Sign-in failed. Try again.');
+          setError(isCaptchaError(err?.message) ? CAPTCHA_RETRY : err?.message ?? 'Sign-in failed. Try again.');
         }
         return;
       }
@@ -107,6 +110,7 @@ function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: strin
       <TextField label="Email or username" name="username" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username"
         autoCapitalize="none" spellCheck={false} enterKeyHint="next" required />
       <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+      {captcha.widget}
       <p className="-mt-1 text-right text-sm"><Link to="/forgot-password" className="font-medium text-accent-text underline-offset-4 hover:underline">Forgot your password?</Link></p>
       {error && <Notice kind="error">{error}</Notice>}
       <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Sign in</Button>
@@ -247,9 +251,8 @@ const groupInvite = (code: string) => code.match(/.{1,4}/g)?.join('-') ?? '';
 type InviteStatus = 'idle' | 'checking' | 'valid' | 'invalid';
 
 /**
- * The invitation code, checked as soon as all 12 characters are in. A code that arrives in an invitation
- * link is shown as a confirmed line instead of a field. This is only an early answer: the database checks
- * the code again (and any email the invitation is locked to) when the account is created.
+ * Checks the code as soon as all 12 characters are in. This is only an early answer: the database checks
+ * it again, with the email it may be locked to, when the code is redeemed.
  */
 function useInviteStatus(code: string): InviteStatus {
   const [result, setResult] = useState<{ code: string; ok: boolean } | null>(null);
@@ -269,111 +272,161 @@ function useInviteStatus(code: string): InviteStatus {
 }
 
 const INVALID_INVITE = 'That invitation code is not valid. It may have expired or already been used.';
+const WRONG_EMAIL_INVITE = 'This invitation was sent to a different email address. Sign in with that address, or ask for a new invitation.';
 
+/**
+ * Step 1 of joining: email and password only. The invitation code comes next, on /invitation, once the
+ * account exists. A code that arrives in an invitation link is sent along and redeemed at once when it
+ * is valid for this email, so those members skip step 2.
+ */
 export function SignupPage() {
   const [params] = useSearchParams();
   const next = safeRedirectPath(params.get('next'));
-  const fromLink = normalizeInvite(params.get('invite') ?? '');
-  const [form, setForm] = useState({ invite: fromLink, email: '', password: '', risk: false });
-  const [editingInvite, setEditingInvite] = useState(fromLink.length !== 12);
+  const linkCode = normalizeInvite(params.get('invite') ?? '');
+  const { refresh } = useAuth();
+  const navigate = useNavigate();
+  const captcha = useCaptcha();
+  const [form, setForm] = useState({ email: '', password: '', risk: false });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const status = useInviteStatus(form.invite);
-  // A link whose code turns out to be unusable falls back to the field, with the reason under it.
-  const showField = editingInvite || status === 'invalid';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const next_ = {
-      invite: form.invite.length !== 12 ? 'Enter the 12-character code from your invitation.' : status === 'invalid' ? INVALID_INVITE : null,
+    if (busy) return;
+    const found = {
       email: validateEmail(form.email),
       password: validatePassword(form.password),
       risk: form.risk ? null : 'Confirm you have read the risk disclosure to continue.',
     };
-    setErrors(next_);
-    if (Object.values(next_).some(Boolean)) {
-      if (next_.invite) setEditingInvite(true);
+    setErrors(found);
+    if (Object.values(found).some(Boolean)) {
       focusFirstInvalid(e.currentTarget);
       return;
     }
+    if (captcha.pending) return setServerError(captcha.pending);
     setBusy(true);
     setServerError(null);
-    if (status !== 'valid') {
-      const check = await db().rpc('check_invitation', { p_code: form.invite });
-      if (check.error || check.data !== true) {
-        setBusy(false);
-        setEditingInvite(true);
-        return setErrors({ ...next_, invite: INVALID_INVITE });
-      }
-    }
     const email = form.email.trim();
-    const { error } = await db().auth.signUp({
+    const afterConfirm = `/invitation?next=${encodeURIComponent(next)}`;
+    const { data, error } = await db().auth.signUp({
       email,
       password: form.password,
       options: {
         // No name is asked for. The email's first part stands in until the member changes it in Account;
         // the database uses "Member …" if that is shorter than 2 characters.
-        data: { display_name: email.split('@')[0]!.slice(0, 40), invite_code: form.invite },
-        emailRedirectTo: `${window.location.origin}/login?next=${encodeURIComponent(next)}`,
+        data: { display_name: email.split('@')[0]!.slice(0, 40), ...(linkCode.length === 12 ? { invite_code: linkCode } : {}) },
+        emailRedirectTo: `${window.location.origin}/login?next=${encodeURIComponent(afterConfirm)}`,
+        captchaToken: captcha.token,
       },
     });
-    setBusy(false);
+    captcha.reset();
     if (error) {
-      return setServerError(/database error|invitation_required/i.test(error.message)
-        ? 'This invitation was issued for a different email address. Sign up with the email your invitation was sent to.'
+      setBusy(false);
+      return setServerError(isCaptchaError(error.message) ? CAPTCHA_RETRY
+        : /already registered|already exists/i.test(error.message) ? 'An account with this email already exists. Sign in instead.'
         : error.message);
     }
+    if (data.session) {
+      // Email confirmation is off: the member is signed in and goes straight to step 2 (or in, if a link code worked).
+      await refresh();
+      navigate(afterConfirm, { replace: true });
+      return;
+    }
+    setBusy(false);
     setSent(true);
   }
 
   if (sent) {
     return (
       <AuthShell title="Check your email">
-        <Notice kind="success" title="Confirmation sent">We sent a link to {form.email}. Open it to confirm your account, then sign in.</Notice>
+        <Notice kind="success" title="Confirmation sent">
+          We sent a link to {form.email}. Open it to confirm your address, then sign in{linkCode.length === 12 ? '.' : ' and enter your invitation code.'}
+        </Notice>
       </AuthShell>
     );
   }
 
-  const inviteHint = status === 'checking' ? 'Checking the code…'
-    : status === 'valid' ? 'Invitation accepted.'
-    : 'From your invitation link or email, for example ABCD-EF12-3456.';
-
   return (
-    <AuthShell title="Create your account" subtitle="DrieNova is invitation-only. You need an invitation to join."
+    <AuthShell title="Create your account"
+      subtitle={linkCode.length === 12 ? 'Your invitation is applied when you sign up.' : 'Start with your email and a password. You enter your invitation code next.'}
       footer={<>No invitation yet? <Link to="/apply" className="font-medium text-accent-text underline-offset-4 hover:underline">Request one</Link>
         <span className="mt-1 block">Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></span></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        {showField ? (
-          <TextField label="Invitation code" value={groupInvite(form.invite)}
-            onChange={(e) => { setForm({ ...form, invite: normalizeInvite(e.target.value) }); setErrors({ ...errors, invite: null }); }}
-            error={errors.invite ?? (status === 'invalid' ? INVALID_INVITE : null)}
-            name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} enterKeyHint="next"
-            style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.06em" }} hint={inviteHint} required />
-        ) : (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Invitation code</p>
-              <p className="mt-0.5 flex items-center gap-2 text-sm text-muted">
-                <span className="font-mono tracking-wider text-ink">{groupInvite(form.invite)}</span>
-                <span aria-live="polite">{status === 'valid' ? <span className="inline-flex items-center gap-1 text-long"><Check aria-hidden className="size-4" />Accepted</span> : 'Checking…'}</span>
-              </p>
-            </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setEditingInvite(true)}>Change</Button>
-          </div>
-        )}
         <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email}
           name="email" autoComplete="username" spellCheck={false} enterKeyHint="next"
-          hint="Use the address your invitation was sent to." required />
+          hint="If your invitation was sent to an email address, use that one." required />
         <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} error={errors.password}
           autoComplete="new-password" hint="At least 10 characters." />
         <Checkbox label="I understand trading carries a risk of loss" hint="DrieNova is education, not financial advice." checked={form.risk}
           onChange={(e) => setForm({ ...form, risk: e.target.checked })} />
         {errors.risk && <p role="alert" className="text-sm text-short">{errors.risk}</p>}
+        {captcha.widget}
         {serverError && <Notice kind="error">{serverError}</Notice>}
         <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Create account</Button>
         <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
+      </form>
+    </AuthShell>
+  );
+}
+
+/**
+ * Step 2 of joining: a signed-in account that has no invitation yet enters its code. The database
+ * (public.redeem_invitation) decides; until it succeeds the account can open nothing for members.
+ */
+export function InvitationPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { invited, roles, email, refresh, signOut } = useAuth();
+  const next = safeRedirectPath(params.get('next'), homeForRole(roles));
+  const [code, setCode] = useState(normalizeInvite(params.get('invite') ?? ''));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const status = useInviteStatus(code);
+
+  if (invited && !busy) return <Navigate to={next} replace />;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (code.length !== 12) return setError('Enter the 12-character code from your invitation.');
+    if (status === 'invalid') return setError(INVALID_INVITE);
+    setBusy(true);
+    setError(null);
+    const { error: err } = await db().rpc('redeem_invitation', { p_code: code });
+    if (err && !/invitation_already_redeemed/.test(err.message)) {
+      setBusy(false);
+      return setError(/invitation_email_mismatch/.test(err.message) ? WRONG_EMAIL_INVITE
+        : /invitation_invalid/.test(err.message) ? INVALID_INVITE
+        : 'Could not apply the code. Try again.');
+    }
+    await refresh();
+    navigate(next, { replace: true });
+  }
+
+  async function leave() {
+    await signOut();
+    navigate('/apply', { replace: true });
+  }
+
+  const hint = status === 'checking' ? 'Checking the code…'
+    : status === 'valid' ? 'Code found.'
+    : 'From your invitation link or email, for example ABCD-EF12-3456.';
+
+  return (
+    <AuthShell title="Enter your invitation code"
+      subtitle={<>Your account{email ? <> for <span className="text-ink wrap-anywhere">{email}</span></> : null} is ready. DrieNova is invitation-only, so the last step is your code.</>}
+      footer={<>No invitation yet? <button type="button" onClick={leave} className="font-medium text-accent-text underline-offset-4 hover:underline">Sign out and request one</button></>}>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <TextField label="Invitation code" value={groupInvite(code)}
+          onChange={(e) => { setCode(normalizeInvite(e.target.value)); setError(null); }}
+          error={error ?? (status === 'invalid' ? INVALID_INVITE : null)}
+          name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} enterKeyHint="go"
+          style={{ fontFamily: 'var(--font-mono)', letterSpacing: '0.06em' }} hint={hint} required autoFocus />
+        <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>
+          {status === 'valid' && <Check aria-hidden className="size-4" />}Join DrieNova
+        </Button>
       </form>
     </AuthShell>
   );
@@ -386,15 +439,17 @@ export function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha();
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const err = validateEmail(email);
+    const err = validateEmail(email) ?? captcha.pending;
     if (err) return setError(err);
     setBusy(true);
-    const result = await db().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+    const result = await db().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password`, captchaToken: captcha.token });
+    captcha.reset();
     setBusy(false);
     if (result.error) {
-      setError('Could not send the reset link. Wait a moment and try again.');
+      setError(isCaptchaError(result.error.message) ? CAPTCHA_RETRY : 'Could not send the reset link. Wait a moment and try again.');
       return;
     }
     setSent(true); // Same message whether or not the account exists.
@@ -406,6 +461,7 @@ export function ForgotPasswordPage() {
           {signedInEmail ? <p className="text-sm text-muted wrap-anywhere">Send a password reset link to <strong>{signedInEmail}</strong>.</p> :
             <TextField label="Email" type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} error={error}
               autoComplete="username" spellCheck={false} enterKeyHint="send" required />}
+          {captcha.widget}
           {signedInEmail && error && <Notice kind="error">{error}</Notice>}
           <Button type="submit" className="w-full" loading={busy} disabled={!isConfigured}>Send reset link</Button>
         </form>

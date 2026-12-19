@@ -10,6 +10,36 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-20: Sign-up first, invitation code second; optional Turnstile captcha (local only)
+
+- **Database (migration `20261219002500_invitation_after_signup`):**
+  - Adds `profiles.invited_at` and backfills it from `created_at` for every existing account.
+  - `private.is_active_user` now requires it.
+  - Sign-up without a code creates an inactive account instead of failing.
+  - A valid code sent with sign-up is redeemed at once.
+  - New `public.redeem_invitation(code)` for the second step.
+- **`test:db`:** 142 passed across 15 files. New cases:
+  - an account without a code stays inactive;
+  - redeeming after sign-up;
+  - refusing unknown, used, expired and revoked codes, and anonymous callers;
+  - an email-locked code only works for its own email;
+  - a role invitation redeemed later grants the role with an audit row;
+  - a member cannot set `invited_at` itself.
+- **Web:**
+  - `/signup` asks only for email, password and the risk checkbox.
+  - New `/invitation` step.
+  - `RequireMember` sends uninvited accounts there.
+  - Captcha (Cloudflare Turnstile) on sign-up, sign-in, password reset and change password. It is active only when `VITE_TURNSTILE_SITE_KEY` is set.
+  - The CSP now allows `https://challenges.cloudflare.com` for scripts and frames.
+- **Other checks:**
+  - Typecheck passed and `check:standards` passed. `test:unit`: 137 passed.
+  - E2E for sign-up and the invitation step: 12 passed (desktop and mobile).
+  - Auth-related specs (app, layout, admin navigation, staff workflows, invitations, username setup): 116 passed, 2 skipped.
+- **Not verified:**
+  - The migration is **not applied** to hosted Supabase (needs owner approval). It must be applied **before** this frontend is deployed.
+  - The Turnstile widget has not been run against a real site key, and Supabase captcha is not turned on (see `docs/deployment.md` §8a).
+  - The privacy policy does not yet name Turnstile; that is a legal copy change awaiting owner approval.
+
 ## 2026-12-19: Tutorials only; journal and community switched off for members (local only)
 
 - **Owner decisions:** video tutorials only; journal and community removed from the member app; policies without coaching, community or journal wording and without personal details. Pushed as commit `ce0a0f3` (UI) on `fix/clear-error-messages`.
@@ -20,7 +50,8 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Database (migration `20261219002400_member_feature_switches`):**
   - Adds the `journal_for_members` and `community_for_members` settings, both off, and gates `private.can_view_trades` and `private.can_use_community` on them. Staff are unaffected; no rows are deleted.
   - `test:db`: 139 passed across 15 files, including the new `member-feature-switches.test.ts`. That file covers: members are refused even with a plan that includes both features; staff keep access; switches accept only true/false and only staff can change them; switching on restores access.
-- **Not verified:** the migration is **not applied** to hosted Supabase (`db push` needs owner approval). Until it is, journal and community data stay readable to members through the API. The UI changes are not deployed.
+- **Applied to hosted Supabase (owner approved, 2026-12-19):** `test:db` passed again (139), then `supabase db push --linked` applied `20261219002400_member_feature_switches`. `migration list` now shows it on both sides.
+- **Not verified:** a real member being refused journal or community rows on the live API (needs a member session). The UI changes are not deployed.
 
 ## 2026-12-16: Chart library "This could not be loaded" on production
 

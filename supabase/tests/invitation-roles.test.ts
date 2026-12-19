@@ -68,7 +68,22 @@ describe('invitations with a role', () => {
 
   it('an email-locked admin invitation cannot be used by someone else', async () => {
     const inv = await invite(owner, 'admin', 'right@example.test');
-    expect(await failure(signUp('wrong@example.test', inv.code))).toMatch(/invitation_required/);
+    const { rows } = await signUp('wrong@example.test', inv.code);
+    expect(await rolesOf(rows[0]!.id)).toEqual([]);
+    expect(await failure(as(db, { role: 'authenticated', uid: rows[0]!.id }, (tx) =>
+      tx.query('select public.redeem_invitation($1)', [inv.code])))).toMatch(/invitation_email_mismatch/);
+    expect(await rolesOf(rows[0]!.id)).toEqual([]);
+  });
+
+  it('redeeming an admin invitation after sign-up grants the role with an audit entry', async () => {
+    const inv = await invite(owner, 'admin', 'late.admin@example.test');
+    const { rows } = await db.query<{ id: string }>(
+      `insert into auth.users (email, raw_user_meta_data) values ('late.admin@example.test', '{}') returning id`);
+    expect(await rolesOf(rows[0]!.id)).toEqual([]);
+    await as(db, { role: 'authenticated', uid: rows[0]!.id }, (tx) => tx.query('select public.redeem_invitation($1)', [inv.code]));
+    expect(await rolesOf(rows[0]!.id)).toEqual(['admin']);
+    const audit = await db.query(`select 1 from public.audit_logs where action = 'grant_role' and entity_id = $1`, [rows[0]!.id]);
+    expect(audit.rows).toHaveLength(1);
   });
 
   it('the role column cannot be tampered with to create owners', async () => {

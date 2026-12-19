@@ -44,6 +44,8 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 - **MFA.** Enable TOTP (`supabase/config.toml` has it on; `npx supabase config push` can apply it, or set it in the dashboard).
 - **Passwords.** Minimum length 10, matching the client validation.
 - **Email.** The built-in sender is rate-limited on Free. Fine for testing; configure custom SMTP before launch (an owner decision; free SMTP tiers exist).
+- **Redirects for sign-up.** Since 2026-12-19 the confirmation link returns to `/login?next=/invitation…`, so the allowed `/login` redirect covers it.
+- **Captcha (Bot and Abuse Protection).** Turn this on only after the site key is live; see section 8a.
 
 ## 4. Function secrets and deploy
 
@@ -134,6 +136,22 @@ This runs inside the database, so it needs no edge function, secret or edge-func
    - Open `/login`, confirm **Sign in** is enabled, and check the browser console for CSP violations.
    - Sign up, sign in, open a preview lesson, and make a test checkout.
    - Run `npm run smoke -- https://drienova.drienova.workers.dev --supabase-url https://ttjnhjytdtgvjigudwom.supabase.co` to check routes, assets, security headers and both function preflights. Use the matching site and project for staging. Omitting `--supabase-url` runs site checks only.
+
+## 8a. Captcha on sign-up, sign-in and password reset (Cloudflare Turnstile)
+
+Sign-up no longer asks for the invitation code (owner decision 2026-12-19), so anyone can create an account. The account stays inactive until a code is redeemed on `/invitation`, which the database enforces (`invited_at`, `private.is_active_user`, `public.redeem_invitation`). The captcha keeps bots from creating accounts and sending confirmation emails.
+
+Do the steps in this order. Turning captcha on in Supabase before the site sends tokens refuses every sign-in, including yours.
+
+1. **Create the widget.** Cloudflare dashboard → **Turnstile** → **Add widget**. Name it `DrieNova`, add the hostname `drienova.drienova.workers.dev` (and `localhost` if you want it in development), and choose **Managed** mode. Cloudflare shows a **site key** (public) and a **secret key** (private).
+2. **Give the site key to the build.** In the `drienova` Worker, **Settings → Build → Build variables and secrets**, add `VITE_TURNSTILE_SITE_KEY` with the site key. It is public, like the anon key. Never put the secret key in a `VITE_` variable.
+3. **Deploy** (retry the latest build, or merge to `main`). Open `/signup`, `/login` and `/forgot-password`: forms work as before, and the check runs invisibly or shows a small box when Cloudflare wants an interaction. The browser console must show no CSP violations (`_headers` allows `https://challenges.cloudflare.com` for scripts and frames).
+4. **Turn it on in Supabase.** Dashboard → **Authentication → Attack Protection** (Bot and Abuse Protection) → enable **Captcha protection**, provider **Turnstile by Cloudflare**, paste the **secret key**, save.
+5. **Check.** Sign out and sign in again; create a test account; request a password reset. Each must work. If sign-in fails with a captcha message, switch captcha off in Supabase first, then look for the missing build variable.
+
+To turn it off: disable it in Supabase first, then remove the build variable. Without `VITE_TURNSTILE_SITE_KEY` the app sends no tokens and shows no widget.
+
+Known limits: the "change password" dialog and the automatic sign-in after a temporary-password activation also go through Supabase sign-in. The dialog shows the widget; the activation screen falls back to "Sign in with your new password".
 
 The function smoke checks require HTTP 204, the exact requesting origin, POST/OPTIONS, authorization/apikey/content-type/x-client-info headers and `Vary: Origin`. Function redirects fail. Requests time out after ten seconds. Exit codes are 0 for success, 1 for failed checks and 2 for invalid arguments. A passing preflight proves reachability and CORS only; it does not prove the deployed revision, gateway JWT enforcement, migrations, activation, authorization, signing or playback. No keys or credentials are needed.
 

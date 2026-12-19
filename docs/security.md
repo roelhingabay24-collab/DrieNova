@@ -28,7 +28,8 @@ Version 0.1 (2026-12-06). Each control is listed with where it is enforced and w
 | Community safety | Plain-text rendering (React escapes it; no HTML injection paths); length limits; per-hour rate limits; blocks; reports; admin moderation | `trades-community.test.ts` |
 | Audit | Trigger on key tables; every admin RPC requires a reason | DB tests |
 | Settings tampering | Range validation trigger | `hardening.test.ts` |
-| XSS and clickjacking | CSP with `script-src 'self'` and no inline scripts; `frame-ancestors 'none'`; `X-Frame-Options DENY` | E2E runs under the dev server. **The deployed headers are not verified.** |
+| XSS and clickjacking | CSP with `script-src 'self'` (plus `https://challenges.cloudflare.com` for the Turnstile captcha script and frame) and no inline scripts; `frame-ancestors 'none'`; `X-Frame-Options DENY` | E2E runs under the dev server. **The deployed headers are not verified.** |
+| Invitation-only access | Sign-up creates an inactive account (`profiles.invited_at` null). `private.is_active_user` requires a redeemed invitation, so every member gate refuses it until `redeem_invitation` succeeds; email-locked codes only work for their email. Captcha (Turnstile, checked by Supabase Auth) on sign-up, sign-in and reset once enabled | `invitations.test.ts`, `invitation-roles.test.ts` |
 | Open redirect | `safeRedirectPath` (same-origin path only); checkout never leaves the site | `shared.test.ts` |
 | Secrets | Only `VITE_SUPABASE_URL` and the anon key reach the browser. The service-role key exists only as a function secret. There are no payment gateway keys. | Review of `.env.example` and the source |
 

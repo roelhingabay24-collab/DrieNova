@@ -157,38 +157,72 @@ test.describe('public', () => {
     await expect(page.getByText('Request received')).toBeVisible();
   });
 
-  test('an invitation link with an unusable code says so right away, before the rest is filled in', async ({ page }) => {
-    await mockSupabase(page); // check_invitation answers false
-    await page.goto('/signup?invite=a1b2-c3d4-e5f6');
-    await expect(page.getByLabel('Invitation code')).toHaveValue('A1B2-C3D4-E5F6');
-    await expect(page.getByText(/That invitation code is not valid/)).toBeVisible();
-  });
-
-  test('a valid invitation link is confirmed as a line, can be changed, and no name is asked for', async ({ page }) => {
-    await mockSupabase(page);
-    await page.route('https://fixture.supabase.test/rest/v1/rpc/check_invitation', (route) => route.fulfill({ json: true }));
-    await page.goto('/signup?invite=a1b2c3d4e5f6');
-    await expect(page.getByText('A1B2-C3D4-E5F6')).toBeVisible();
-    await expect(page.getByText('Accepted')).toBeVisible();
-    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
-    await expect(page.getByLabel(/Display name/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Change' }).click();
-    const field = page.getByLabel('Invitation code');
-    await field.fill('ffff0000aaaa');
-    await expect(field).toHaveValue('FFFF-0000-AAAA');
-    await expect(page.getByText('Invitation accepted.')).toBeVisible();
-  });
-
-  test('signup is invitation-only and validates fields next to the inputs', async ({ page }, info) => {
+  test('sign-up asks only for email and password; the invitation code comes after', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/signup');
-    await expect(page.getByText('You need an invitation to join.')).toBeVisible();
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByText('Enter the 12-character code from your invitation.')).toBeVisible();
+    await expect(page.getByText('You enter your invitation code next.')).toBeVisible();
+    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
     await expect(page.getByLabel(/Display name/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText('Confirm you have read the risk disclosure to continue.')).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('signup-errors', info.project.name) });
+  });
+
+  test('an invitation link sends its code with sign-up, without showing a code field', async ({ page }) => {
+    await mockSupabase(page);
+    let metadata: Record<string, unknown> | undefined;
+    await page.route('https://fixture.supabase.test/auth/v1/signup*', async (route) => {
+      metadata = route.request().postDataJSON().data;
+      await route.fulfill({ json: { id: 'new-user', email: 'new@example.test', aud: 'authenticated', role: '', app_metadata: {}, user_metadata: {}, created_at: '2026-12-19T00:00:00Z' } });
+    });
+    await page.goto('/signup?invite=a1b2-c3d4-e5f6');
+    await expect(page.getByText('Your invitation is applied when you sign up.')).toBeVisible();
+    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
+    await page.getByLabel('Email').fill('new@example.test');
+    await page.locator('input[autocomplete="new-password"]').fill('a-long-password');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('Confirmation sent')).toBeVisible();
+    expect(metadata).toMatchObject({ invite_code: 'A1B2C3D4E5F6', display_name: 'new' });
+  });
+
+  test('a signed-in account without an invitation finishes on the code step, then gets in', async ({ page }, info) => {
+    await mockSupabase(page, { signedIn: true });
+    let invitedAt: string | null = null;
+    await page.route(/\/rest\/v1\/profiles\?.*invited_at/, (route) =>
+      route.fulfill({ json: { display_name: 'Ana', invited_at: invitedAt } }));
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/check_invitation', (route) => route.fulfill({ json: true }));
+    let redeemed: unknown;
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/redeem_invitation', (route) => {
+      redeemed = route.request().postDataJSON();
+      invitedAt = '2026-12-19T00:00:00Z';
+      return route.fulfill({ status: 204, body: '' });
+    });
+    await page.goto('/videos');
+    await expect(page).toHaveURL(/\/invitation\?next=%2Fvideos/);
+    const field = page.getByLabel(/^Invitation code/);
+    await field.fill('a1b2 c3d4 e5f6');
+    await expect(field).toHaveValue('A1B2-C3D4-E5F6');
+    await expect(page.getByText('Code found.')).toBeVisible();
+    await still(page);
+    await page.screenshot({ path: shot('invitation-step', info.project.name) });
+    await page.getByRole('button', { name: 'Join DrieNova' }).click();
+    await expect(page).toHaveURL(/\/videos$/);
+    expect(redeemed).toEqual({ p_code: 'A1B2C3D4E5F6' });
+  });
+
+  test('the code step explains a code locked to another email', async ({ page }) => {
+    await mockSupabase(page, { signedIn: true });
+    await page.route(/\/rest\/v1\/profiles\?.*invited_at/, (route) => route.fulfill({ json: { display_name: 'Ana', invited_at: null } }));
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/check_invitation', (route) => route.fulfill({ json: true }));
+    await page.route('https://fixture.supabase.test/rest/v1/rpc/redeem_invitation', (route) =>
+      route.fulfill({ status: 400, json: { code: '23514', message: 'invitation_email_mismatch', details: null, hint: null } }));
+    await page.goto('/invitation');
+    await page.getByLabel(/^Invitation code/).fill('A1B2C3D4E5F6');
+    await page.getByRole('button', { name: 'Join DrieNova' }).click();
+    await expect(page.getByText(/sent to a different email address/)).toBeVisible();
+    await expect(page).toHaveURL(/\/invitation/);
   });
 
   test('member routes require sign-in', async ({ page }) => {

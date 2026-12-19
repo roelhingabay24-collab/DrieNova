@@ -2,6 +2,7 @@ import { validatePassword } from '@drienova/shared';
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { CAPTCHA_RETRY, isCaptchaError, useCaptcha } from '@/components/ui/captcha';
 import { useToast } from '@/components/ui/feedback';
 import { Notice } from '@/components/ui/misc';
 import { PasswordField } from '@/components/ui/password-field';
@@ -48,6 +49,7 @@ function ChangePasswordDialog({ offerReset, onClose }: { offerReset: boolean; on
   const [errors, setErrors] = useState<PasswordChangeErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha();
   const set = (key: keyof PasswordChange) => (value: string) => { setForm((f) => ({ ...f, [key]: value })); setErrors((e) => ({ ...e, [key]: undefined })); setServerError(null); };
   const dirty = Boolean(form.current || form.next || form.confirm);
 
@@ -57,11 +59,14 @@ function ChangePasswordDialog({ offerReset, onClose }: { offerReset: boolean; on
     setErrors(found);
     setServerError(null);
     if (Object.keys(found).length || !email) return;
+    if (captcha.pending) return setServerError(captcha.pending);
     setBusy(true);
     try {
-      const check = await db().auth.signInWithPassword({ email, password: form.current });
+      const check = await db().auth.signInWithPassword({ email, password: form.current, options: { captchaToken: captcha.token } });
+      captcha.reset();
       if (check.error) {
-        if (check.error.status === 429) setServerError('Too many attempts. Wait a few minutes and try again.');
+        if (isCaptchaError(check.error.message)) setServerError(CAPTCHA_RETRY);
+        else if (check.error.status === 429) setServerError('Too many attempts. Wait a few minutes and try again.');
         else if (check.error.code === 'invalid_credentials' || check.error.status === 400) setErrors({ current: 'Your current password is incorrect.' });
         else setServerError('Could not check your current password. Try again.');
         return;
@@ -100,6 +105,7 @@ function ChangePasswordDialog({ offerReset, onClose }: { offerReset: boolean; on
           autoComplete="new-password" name="new-password" hint="At least 10 characters." enterKeyHint="next" />
         <PasswordField label="Confirm new password" value={form.confirm} onChange={set('confirm')} error={errors.confirm}
           autoComplete="new-password" name="confirm-password" />
+        {captcha.widget}
         {serverError && <Notice kind="error">{serverError}</Notice>}
       </form>
     </EditorDialog>

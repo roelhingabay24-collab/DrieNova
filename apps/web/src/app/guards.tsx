@@ -40,12 +40,14 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Learner workspace guard: requires a signed-in member and keeps staff strictly inside the Admin portal. */
 export function RequireMember({ children }: { children: ReactNode }) {
-  const { loading, userId, roles } = useAuth();
+  const { loading, userId, roles, invited } = useAuth();
   const location = useLocation();
   if (!isConfigured) return <ConfigNotice />;
   if (loading) return <FullPageLoading />;
   if (!userId) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   if (isStaff(roles)) return <Navigate to="/admin" replace />;
+  // An account that has not entered its invitation code yet finishes sign-up first.
+  if (!invited) return <Navigate to={`/invitation?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   return <>{children}</>;
 }
 
