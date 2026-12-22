@@ -156,6 +156,7 @@ Recommended ways to lower the risk without removing the feature. The owner choos
 2. **Publish with a delay, or after the fact.** Post entries after the mentor has acted, or after a delay. This turns real-time signals into case studies and is the strongest single mitigation. The app already timestamps posts and keeps corrections in `trade_updates`, so a delay would be a small change.
 3. **Don't sell the journal as a separate product.** Keep it part of the mentorship rather than a separately priced add-on.
 4. **No performance marketing.** Avoid win rates, profit screenshots and "returns" in marketing.
+   - **Owner exception, 2026-12-22:** the landing page shows the instructor's largest Topstep payout ($2,070) as a headline, with its card and two others. The owner had the section's own disclaimer and proof links removed the same day, so only the site-wide risk note in the footer applies. This raises the marketing risk above: **put it to the lawyer** with the question at the top of this section.
 5. **Disclose interests.** Disclose any broker or affiliate relationship, and the mentor's own positions. The mentorship agreement already does this.
 
 ## 5. Requirements against the current app

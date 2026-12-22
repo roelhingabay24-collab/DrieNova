@@ -28,9 +28,8 @@ const LegalIndexPage = lazy(() => import('@/features/legal/LegalPage').then((m) 
 const InfoPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.InfoPage })));
 const FaqPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.FaqPage })));
 const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
-const member = () => import('@/features/learning/MemberPages');
-const DashboardPage = lazy(() => member().then((m) => ({ default: m.DashboardPage })));
-const LearningPage = lazy(() => member().then((m) => ({ default: m.LearningPage })));
+const DashboardPage = lazy(() => import('@/features/learning/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const LearningPage = lazy(() => import('@/features/learning/MemberPages').then((m) => ({ default: m.LearningPage })));
 const LessonPlayerPage = lazy(() => import('@/features/learning/LessonPlayerPage').then((m) => ({ default: m.LessonPlayerPage })));
 const ChartLibraryPage = lazy(() => import('@/features/charts/ChartLibraryView').then((m) => ({ default: m.ChartLibraryView })));
 

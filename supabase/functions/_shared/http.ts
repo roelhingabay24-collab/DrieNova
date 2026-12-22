@@ -26,10 +26,10 @@ export function corsHeaders(req: Request): Record<string, string> {
     : { Vary: 'Origin' };
 }
 
-export function json(req: Request, status: number, body: unknown): Response {
+export function json(req: Request, status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(req) },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers, ...corsHeaders(req) },
   });
 }
 

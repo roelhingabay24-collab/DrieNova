@@ -2,43 +2,17 @@ import { formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type V
 import { Bookmark, Check, ChevronDown, Lock, PlayCircle, Search } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { CourseCover } from '@/components/chart/CourseCover';
 import { AsyncContent } from '@/components/ui/async-content';
 import { MediaCardLink } from '@/components/ui/media-card-link';
 import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, PageHeader } from '@/components/ui/misc';
-import { cn } from '@/lib/cn';
-import { thumbUrl, useBookmarks, useVideoProgress, useVideos, VideoLibraryReadError, type Progress } from './queries';
-
-const SINGULAR: Record<VideoCategory, string> = {
-  tutorial: 'Tutorial', strategy: 'Strategy', highlight: 'Highlight', market_review: 'Market review',
-  mentorship: 'Q&A replays', risk_management: 'Risk management', psychology: 'Psychology',
-};
-const categoryLabel = (c: VideoCategory) => SINGULAR[c];
-
-function Thumb({ video, progress }: { video: Video; progress?: Progress }) {
-  const src = thumbUrl(video.thumbnail_path);
-  const pct = progress && !progress.completed_at && video.duration_seconds ? Math.min(100, (progress.position_seconds / video.duration_seconds) * 100) : 0;
-  return (
-    <div className="relative aspect-video overflow-hidden rounded-lg border border-line bg-surface-2">
-      {src
-        ? <img src={src} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover hover-zoom', !video.can_watch && 'opacity-60')} />
-        : <CourseCover slug={video.id} className={cn('size-full', !video.can_watch && 'opacity-60')} />}
-      {video.duration_seconds > 0 && (
-        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">{formatMinutes(video.duration_seconds)}</span>
-      )}
-      {!video.can_watch && (
-        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] text-white"><Lock aria-hidden className="size-3" /> Locked</span>
-      )}
-      {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/30"><span className="block h-full bg-accent" style={{ width: `${pct}%` }} /></span>}
-    </div>
-  );
-}
+import { useBookmarks, useVideoProgress, useVideos, VideoLibraryReadError, type Progress } from './queries';
+import { categoryLabel, VideoThumb } from './VideoThumb';
 
 function VideoCard({ video, progress, saved }: { video: Video; progress?: Progress; saved: boolean }) {
   return (
     <li>
-      <MediaCardLink to={`/videos/${video.id}`} title={video.title} media={<Thumb video={video} progress={progress} />}>
+      <MediaCardLink to={`/videos/${video.id}`} title={video.title} media={<VideoThumb video={video} progress={progress} />}>
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <span>{[formatMinutes(video.duration_seconds), categoryLabel(video.category)].filter(Boolean).join(' · ')}</span>
           {saved && <span className="inline-flex items-center gap-0.5"><Bookmark aria-hidden className="size-3 fill-current" /> Saved</span>}

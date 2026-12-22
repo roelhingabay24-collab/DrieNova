@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 0.3 (2026-12-19) |
+| Version | 0.4 (2026-12-22) |
 | Status | **Decided: a Linear-style product UI** (owner's choice, with linear.app as the reference). See `design-exploration.md` §8. |
 | Source of truth | `apps/web/src/styles/index.css` (product tokens) and `apps/web/src/components/` |
 | Checks | `npm run check:contrast`, the Playwright and axe specs, and `npm run typecheck` |
@@ -14,9 +14,10 @@ The member and admin experiences share these tokens and components, but **they a
 1. **The trade call is the material.** Levels, direction and the time left in the 30-day feed are what members come for. Give them the most typographic care.
 2. **One accent.** It marks actions, focus, links and the current location, and nothing else.
 3. **Long and short always use colour, an arrow and a word together.** Colour alone never carries the meaning.
-4. **Quiet surfaces, real material.** Surfaces stay quiet, but they are not blank (owner decision, 2026-12-19). Background art is drawn only from the product's own material: an annotated chart, the mentor's journal page and film grain, rendered by `scripts/art/render-art.mjs` (`npm run art:render`), never stock photos or AI-generated images. One faint grid with a screen-light wash is allowed behind the landing hero and the sign-in page. Text never sits on busy art. Still banned: glow blobs, glass panels, decorative icons, bento grids, fabricated stats and uppercase tracked eyebrows.
+4. **Quiet surfaces, real material.** Surfaces stay quiet, but they are not blank (owner decision, 2026-12-19). Background art is drawn only from the product's own material: an annotated chart, the mentor's journal page and film grain, rendered by `scripts/art/render-art.mjs` (`npm run art:render`), never stock photos or AI-generated images. One faint grid with a screen-light wash is allowed behind the landing hero and the sign-in page. Text never sits on busy art. Exceptions asked for by the owner on 2026-12-22: the hero's background film (licensed stock footage of a trader at his screens, cut by `scripts/art/cut-hero-film.mjs`; sources in `hero-film-sources.md`; it replaced a code-rendered film the owner rejected the same day), the payout card (the instructor's largest genuine Topstep payout in `--gold`, its card in front of two more) and the pricing ribbon with near-opaque frosted cards. Still banned elsewhere: glow blobs, glass panels, decorative icons, bento grids, fabricated stats and uppercase tracked eyebrows.
 5. **Honest numbers.** Money is formatted from integer centavos, and times display in Asia/Manila with "PHT".
-6. **One signature: the invalidation line.** The landing hero ends in a full-bleed annotated chart with the "Wrong below …" level drawn on top in HTML. It is the one orchestrated motion: the chart prints left to right, then the line is drawn, then it is labelled. With reduced motion it is shown in its final state. Elsewhere, motion stays short and rare; no infinite or looping decoration.
+6. **Landing: one idea per screen** (owner-approved concept, 2026-12-22). Film, payout, one lesson, the library, the price list, three questions; few words and no repeated explanations. The lesson chart draws itself once, left to right, as it scrolls in, and is complete with reduced motion. The price list sits on light paper (`.landing-paper`) in both themes. Elsewhere, motion stays short and rare; no infinite or looping decoration, except the hero film and the stories rows. Both stand still with reduced motion. The stories can also be paused; the film has no pause button by owner decision (2026-12-22), an accepted exception to WCAG 2.2.2.
+7. **Member home: the next lesson first** (owner-approved concept, 2026-12-22). A greeting, the membership in one line (gold only in its last days), then the next lesson large with one primary button. Below it: courses as rows and up to three new videos. Display type is for the greeting and the lesson title; text is 14 px or larger, mostly 16. A payment row appears only while one is open. No profit figures, streaks or badges. In dark mode the member app uses the landing page's black (`.landing-noir`); the admin console keeps the slate palette below.
 
 ## 2. Tokens
 

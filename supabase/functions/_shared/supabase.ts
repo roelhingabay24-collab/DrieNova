@@ -2,8 +2,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { env } from './http.ts';
 
 /** Service-role client. Bypasses RLS: use only after the caller has been authorized. */
+let service: SupabaseClient | undefined; // holds no per-request state, so warm instances reuse it
 export function serviceClient(): SupabaseClient {
-  return createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  return service ??= createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

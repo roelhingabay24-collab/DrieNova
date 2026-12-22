@@ -27,7 +27,7 @@ test.describe('motion', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/dashboard');
-    await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Ana.' })).toBeVisible();
     await page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Chart library' })).toBeVisible();
     expect(await running(page)).toContain('dn-rise');
@@ -45,7 +45,7 @@ test.describe('motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/dashboard');
-    await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Ana.' })).toBeVisible();
     expect(await running(page)).toEqual([]);
     const hidden = await page.locator('.motion-print, .motion-page, .motion-fill, .chart-candle, .chart-zone').evaluateAll((els) =>
       els.filter((el) => { const s = getComputedStyle(el); return s.opacity !== '1' || s.clipPath !== 'none' || s.scale !== 'none'; }).length);

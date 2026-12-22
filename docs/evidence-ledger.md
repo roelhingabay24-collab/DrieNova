@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-23: Member home, caching, request limits, faster reads (local only)
+
+- **Member home** rebuilt to the approved concept. The full browser suite ran in four parallel parts: 210 passed, 16 failed, mostly on timeouts; every failed test passed on a lighter re-run.
+- **Migration `20261223000100`:** request counter, once-per-query caller checks in eight policies, two progress indexes. `test:db`: 147 passed. In PGlite (median of 11): 500 videos 30.5 → 9.4 ms, 300 lessons 12.8 → 3.7 ms. Hosted timings not measured.
+- **Edge Functions:** `deno check` passed. The limiter's own logic was run with a fake database. Neither function was run end to end. Which address header hosted Supabase passes on is not verified.
+- **Observed on hosted (read-only, made-up account):** Auth refuses every sign-in with `captcha_failed`; with Cloudflare's dummy token the reason is `invalid-input-secret`, so the secret key saved in Supabase is not valid. The live site's scripts contain no Turnstile code.
+- **Observed on the live site:** `/assets/*` is cached for a year; `/media/*` was `max-age=0`. The new `/media/*` rule is not deployed.
+- **Keys:** no repeated values or names in `.env`; no service-role key in the built app or Git history (one public anon key in history).
+
 ## 2026-12-20: Follow-up fixes to the two-step sign-up (local only)
 
 - **Migration `20261220000100_admin_find_user_invited`:** `admin_find_user` also returns `invited` (whether `invited_at` is set).

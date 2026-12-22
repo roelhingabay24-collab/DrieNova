@@ -1,8 +1,18 @@
 /**
- * Landing media the owner supplies. Fill these in; the page adapts while they are empty.
+ * The hero's background film: real footage of a trader at his screens at night, five shots that dissolve and loop.
+ * Asked for by the owner on 2026-12-22. Licensed Coverr stock (docs/design/hero-film-sources.md), cut by
+ * scripts/art/cut-hero-film.mjs. The man is a model, not the instructor or a member: never caption him as one, and
+ * never present the charts as DrieNova results. Silent files, so there is nothing to mute.
  *
- * HERO_LOOP: a short, muted, licensed background clip for the cinematic hero (MP4, H.264, 1280-1920 px
- * wide, 8-20 s, under 4 MB; make one with `npm run video:compress`). No AI footage, no people presented as
- * members. Record its source and licence in docs/legal (no AI-generated footage). Until set, the hero shows the building image (towers-*.webp).
+ * Phones and upright tablets get their own upright cut, so they never download the wide file. Null turns the film off and shows the
+ * building image instead.
  */
-export const HERO_LOOP: string | null = null;
+export const HERO_FILM: { wide: string; tall: string; posterWide: string; posterTall: string } | null = {
+  wide: '/media/film/hero-1600.mp4',
+  tall: '/media/film/hero-720.mp4',
+  posterWide: '/media/film/hero-poster-1600.webp',
+  posterTall: '/media/film/hero-poster-720.webp',
+};
+
+/** Upright screens narrower than a laptop. Keep .hero-film-scrim in index.css in step with this. */
+export const TALL_FILM = '(max-width: 1023px) and (orientation: portrait)';

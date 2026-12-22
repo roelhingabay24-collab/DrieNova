@@ -1,6 +1,6 @@
 import { formatPrice, type Plan } from '@drienova/shared';
 import { Check, Landmark, Minus, Smartphone } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
@@ -54,7 +54,7 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
 }) {
   const [promo, setPromo] = useState('');
   return (
-    <li className={cn('min-w-0 rounded-2xl border bg-surface p-5 sm:p-7', best ? 'border-ink/40' : 'border-line',
+    <li className={cn('plan-card min-w-0 rounded-2xl border bg-surface p-5 sm:p-7', best ? 'border-ink/40' : 'border-line',
       wide ? 'grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' : 'flex flex-col')}>
       <div className="flex flex-col">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -110,13 +110,15 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
  * The plans someone can buy, as pricing cards, with the accounts they can pay into. Shared by the
  * public /pricing page and the member Membership page so the two never drift apart.
  */
-export function PricingCards({ plans, renew = false, checkout, methods, title }: {
+export function PricingCards({ plans, renew = false, checkout, methods, title, backdrop }: {
   plans: OfferPlan[];
   renew?: boolean;
   checkout: ReturnType<typeof useCheckout>;
   methods?: { id: string; label: string; kind: 'bank' | 'ewallet' }[];
   /** Shown as the panel heading; without it the heading is for screen readers only (the page has its own). */
   title?: string;
+  /** Decoration drawn behind the cards only, so it never runs under text that has no card. */
+  backdrop?: ReactNode;
 }) {
   const { userId } = useAuth();
   // "Best value" is a fact, not a sales label: the lowest price per day, shown only when plans differ.
@@ -134,9 +136,12 @@ export function PricingCards({ plans, renew = false, checkout, methods, title }:
           <p className="mt-2 text-sm text-muted">Pay once for each period by bank transfer or e-wallet. Nothing renews automatically, and nothing is charged to a card.</p>
         </div>
       ) : <h2 id="offer" className="sr-only">Membership plans</h2>}
+      <div className="relative isolate">
+      {backdrop}
       <ul className={cn( wide ? 'mx-auto max-w-4xl' : plans.length === 2 ? 'mx-auto grid max-w-4xl gap-5 md:grid-cols-2' : 'grid gap-5 md:grid-cols-2 xl:grid-cols-3')}>
         {plans.map((p) => <PlanCard key={p.id} plan={p} best={p.id === bestId} savings={p.id === bestId ? savings : null} savingsRow={Boolean(savings)} wide={wide} renew={renew} signedIn={Boolean(userId)} checkout={checkout} />)}
       </ul>
+      </div>
       {checkout.isError && <div className="mx-auto mt-4 max-w-4xl"><Notice kind="error">{(checkout.error as Error).message}</Notice></div>}
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[13px]">
         <span className="text-muted">{methods?.length ? 'Pay into' : 'Pay by bank transfer or e-wallet QR. Every payment is checked by hand.'}</span>

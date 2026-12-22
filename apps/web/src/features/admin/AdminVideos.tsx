@@ -182,7 +182,7 @@ export function AdminVideosPage() {
       }
       if (thumb) {
         const path = `video-thumbs/${crypto.randomUUID()}.${thumb.type.split('/')[1]}`;
-        const { error } = await db().storage.from('public-assets').upload(path, thumb, { contentType: thumb.type, upsert: false });
+        const { error } = await db().storage.from('public-assets').upload(path, thumb, { cacheControl: '31536000', contentType: thumb.type, upsert: false });
         if (error) throw new Error(await failedUploadMessage(`Thumbnail upload failed: ${error.message}`, uploads));
         thumbnail_path = path;
         uploads.push({ bucket: 'public-assets', path });

@@ -33,10 +33,16 @@ for (const [name, t] of [['product light', pl], ['product dark', pd]]) {
 // The landing page's pure-black dark palette (.dark .landing-noir) layered over the product dark tokens.
 const noir = { ...pd, ...parse(prod, '.dark .landing-noir') };
 for (const [k, a, b] of [['ink/bg', 'ink', 'bg'], ['muted/bg', 'muted', 'bg'], ['muted/surface', 'muted', 'surface'], ['muted/surface-2', 'muted', 'surface-2'],
-  ['ink/surface-2', 'ink', 'surface-2'], ['accent-text/bg', 'accent-text', 'bg'], ['accent-ink/accent', 'accent-ink', 'accent'], ['long/bg', 'long', 'bg'], ['short/bg', 'short', 'bg'],
+  ['ink/surface-2', 'ink', 'surface-2'], ['accent-text/bg', 'accent-text', 'bg'], ['accent-ink/accent', 'accent-ink', 'accent'], ['long/bg', 'long', 'bg'], ['short/bg', 'short', 'bg'], ['gold/bg', 'gold', 'bg'], ['warn/bg', 'warn', 'bg'],
+  ['accent-text/surface', 'accent-text', 'surface'], ['accent-text/accent-soft', 'accent-text', 'accent-soft'], ['long/surface', 'long', 'surface'], ['short/surface', 'short', 'surface'], ['warn/surface', 'warn', 'surface'],
+  ['chart-bg/chart-up', 'chart-bg', 'chart-up'], ['chart-bg/chart-down', 'chart-bg', 'chart-down'],
   ['short/short-soft', 'short', 'short-soft'], ['chart-text/chart-bg', 'chart-text', 'chart-bg'], ['chart-muted/chart-bg', 'chart-muted', 'chart-bg'],
   ['chart-accent/chart-bg', 'chart-accent', 'chart-bg'], ['chart-up-text/chart-bg', 'chart-up-text', 'chart-bg'], ['chart-down-text/chart-bg', 'chart-down-text', 'chart-bg']])
   rows.push(['landing noir', k, cr(noir[a], noir[b])]);
+// The price list on light paper (.landing-paper), in both themes.
+const paper = { ...pl, ...parse(prod, '.landing-paper') };
+for (const [k, a, b] of [['ink/bg', 'ink', 'bg'], ['muted/bg', 'muted', 'bg'], ['accent-text/bg', 'accent-text', 'bg'], ['accent-ink/accent', 'accent-ink', 'accent']])
+  rows.push(['landing paper', k, cr(paper[a], paper[b])]);
 const lab = readFileSync(labPath, 'utf8');
 for (const c of ['desk', 'clock', 'ledger', 'brief', 'floor']) {
   const l = parse(lab, `[data-concept='${c}']`);

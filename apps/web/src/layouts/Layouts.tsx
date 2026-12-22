@@ -76,25 +76,29 @@ function MenuSignOut({ className }: { className: string }) {
 /** Sign-in pages fill the viewport; their card carries the policy links instead of the site footer. */
 const AUTH_PATHS = new Set(['/login', '/admin/login', '/activate-account', '/signup', '/forgot-password', '/reset-password', '/mfa']);
 
+/** The landing page's column: wider than the reading pages. Its header and footer share it, so the edges line up. */
+export const LANDING_WIDTH = 'mx-auto w-full max-w-[86rem] px-5 sm:px-8';
+
 export function PublicLayout() {
   const mainRef = useRouteFocus();
   const { userId, roles } = useAuth();
   const { pathname } = useLocation();
   const authPage = AUTH_PATHS.has(pathname);
+  const landing = pathname === '/';
   const home = userId ? homeForRole(roles) : '/';
   useAreaTheme('public');
   return (
-    <div className={cn('flex min-h-svh flex-col', pathname === '/' && 'landing-noir')}>
+    <div className={cn('flex min-h-svh flex-col', landing && 'landing-noir')}>
       <SkipLink />
-      {/* Solid, so it never turns muddy over the page. On the landing page it stays dark in both themes, to sit
-          as one piece with the always-dark hero (owner-approved 2026-12-19). */}
-      <header id="site-header" className={cn('sticky top-0 z-30 border-b border-line bg-bg', pathname === '/' && 'dark bg-black text-ink')}>
-        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6">
+      {/* Solid, so it never turns muddy over the page. On the landing page it lies on the film instead, always dark,
+          and scrolls away with it; the hero already has the invitation button (owner-approved 2026-12-22). */}
+      <header id="site-header" className={landing ? 'dark absolute inset-x-0 top-0 z-30 text-white' : 'sticky top-0 z-30 border-b border-line bg-bg'}>
+        <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-1', landing ? `${LANDING_WIDTH} min-h-17 md:min-h-22` : 'mx-auto min-h-14 max-w-6xl px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6')}>
           <Logo to={home} />
           {!userId && (
-            <nav aria-label="Main" className="hidden items-center gap-1 text-[13px] md:flex">
+            <nav aria-label="Main" className={cn('hidden items-center gap-1 md:flex', landing ? 'ml-auto text-base font-medium' : 'text-[13px]')}>
               {[['/courses', 'Courses'], ['/pricing', 'Membership']].map(([to, label]) => (
-                <NavLink key={to} to={to!} className={({ isActive }) => cn('rounded-md px-3 py-2 transition-colors hover:text-ink', isActive ? 'text-ink' : 'text-muted')}>
+                <NavLink key={to} to={to!} className={({ isActive }) => cn('rounded-md px-3 py-2 transition-colors hover:text-ink', landing ? 'text-white' : isActive ? 'text-ink' : 'text-muted')}>
                   {label}
                 </NavLink>
               ))}
@@ -106,13 +110,13 @@ export function PublicLayout() {
               <ButtonLink to={home} size="sm">{isStaff(roles) ? 'Back to Admin' : 'Back to Home'}</ButtonLink>
             ) : (
               <>
-                <Link to="/login" className="hidden min-h-8 items-center rounded-md px-3 text-[13px] text-muted transition-colors hover:text-ink sm:inline-flex">Sign in</Link>
-                <ButtonLink to="/apply" size="sm" aria-label="Request invitation"><span className="min-[360px]:hidden">Request invite</span><span className="hidden min-[360px]:inline">Request invitation</span></ButtonLink>
+                <Link to="/login" className={cn('items-center rounded-md px-3 transition-colors hover:text-ink', landing ? 'inline-flex min-h-11 text-base font-medium text-white' : 'hidden min-h-8 text-[13px] text-muted sm:inline-flex')}>Sign in</Link>
+                {!landing && <ButtonLink to="/apply" size="sm" aria-label="Request invitation"><span className="min-[360px]:hidden">Request invite</span><span className="hidden min-[360px]:inline">Request invitation</span></ButtonLink>}
               </>
             )}
           </div>
         </div>
-        {!userId && (
+        {!userId && !landing && (
           <nav aria-label="Main (mobile)" className="flex gap-1 overflow-x-auto px-4 pb-2 text-sm md:hidden">
             <NavLink to="/courses" className="rounded-md px-3 py-2 text-muted aria-[current=page]:text-ink">Courses</NavLink>
             <NavLink to="/pricing" className="rounded-md px-3 py-2 text-muted aria-[current=page]:text-ink">Membership</NavLink>
@@ -120,11 +124,12 @@ export function PublicLayout() {
           </nav>
         )}
       </header>
-      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 outline-none">
+      {/* The landing page keeps the footer below the first screen while it loads, so nothing jumps when it arrives. */}
+      <main id="main" ref={mainRef} tabIndex={-1} className={cn('flex-1 outline-none', landing && 'min-h-svh')}>
         <RoutedPage />
       </main>
       {!authPage && <footer className="border-t border-line">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-[1fr_2fr]">
+        <div className={cn('grid gap-6 py-10 md:grid-cols-[1fr_2fr]', landing ? LANDING_WIDTH : 'mx-auto max-w-6xl px-4 sm:px-6')}>
           <div>
             <Logo />
             <p className="mt-2 text-sm text-muted">Trading education through video tutorials. Prices in PHP.</p>
@@ -284,7 +289,8 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 
   return (
     <AppShellContext.Provider value>
-      <div className="grain min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      {/* Members get the landing page's black in dark mode (owner-approved 2026-12-22); the admin console keeps its slate. */}
+      <div className={cn('grain min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden', !inAdmin && 'landing-noir')}>
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
@@ -364,8 +370,8 @@ export function MemberLayout() {
   return (
     <>
       <AppShell nav={memberNav} navLabel="Member" home="/dashboard" secondary={{ title: 'Personal', items: personalNav }} />
-      {/* Mobile: the five primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
-      <nav aria-label="Member (mobile)" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      {/* Mobile: the four primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
+      <nav aria-label="Member (mobile)" className="landing-noir fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
         {memberNav.map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}
             className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] transition-colors',
