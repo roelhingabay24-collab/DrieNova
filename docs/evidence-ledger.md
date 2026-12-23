@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-23: Request limits and faster reads live on hosted Supabase
+
+- **Applied (owner approved):** migration `20261223000100`; the dry run listed only that one, and `migration list` now shows it on both sides. Anonymous row counts for courses, lessons, chapters, plans and videos were the same before and after.
+- **Deployed:** `get-signed-media` version 2 and `activate-account` version 3, both with `verify_jwt` on.
+- **Media limit, observed on hosted:** 75 anonymous requests inside one minute gave 60 × 403 (not entitled) and 15 × 429 with `Retry-After: 60`. A made-up `X-Forwarded-For` on every request gave the same result, so it does not get around the limit.
+- **Access:** `take_rate_limit` called with the public key returns `42501`. A request to `get-signed-media` without a key returns 401. `activate-account` with a wrong password returns its normal error.
+- **Sign-in:** a made-up account now gets `invalid_credentials` instead of `captcha_failed`, so Auth no longer requires the captcha.
+- **Not verified:** the 30-in-10-minutes limit of `activate-account` on hosted, playback by a signed-in member, and hosted query timings. The website part of commit `7ab2cfc` is not deployed.
+
 ## 2026-12-23: Member home, caching, request limits, faster reads (local only)
 
 - **Member home** rebuilt to the approved concept. The full browser suite ran in four parallel parts: 210 passed, 16 failed, mostly on timeouts; every failed test passed on a lighter re-run.
