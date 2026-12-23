@@ -72,7 +72,7 @@ Neutrals are cool slate-grey; the only colour is the TradingView blue accent and
   - `xl` 1280.
 
   The app is tested at 375, 768 and 1440 px, with no horizontal page scroll at any of them.
-- **Containers:** member content goes up to `max-w-5xl` or `6xl`. Reading columns are 65–75 characters wide.
+- **Containers:** member content goes up to `max-w-5xl` or `6xl`. The admin console sets `--page-width: 84rem` (`.admin-console`), because staff work in lists with details beside them. Reading columns are 65–75 characters wide.
 - **Z-index scale:** content 0, sticky bars 30, the design-lab bar 40, overlays and dialogs 50.
 
 ## 5. Components and states
@@ -94,6 +94,9 @@ Every interactive component has these states:
 | Badge | `misc.tsx` | Tones: neutral, accent, long, short and warn. Use badges for statuses only, never for decoration. |
 | Notice / ErrorNotice | `misc.tsx` | Kinds: info, success, warn and error. ErrorNotice maps a server error code to plain text and offers a retry. |
 | Skeleton / LoadingBlock | `misc.tsx` | Show a skeleton once loading takes more than 300ms. Skeletons keep the space reserved, so nothing shifts. |
+| DetailPanel / ListWithDetail | `features/admin/shared.tsx` | Admin lists: the open row sits beside the list from `xl` (a non-modal dialog; Escape closes it and focus returns to the row) and in a modal dialog below that. States: placeholder, loading, error, open, busy, unsaved (asks before closing). |
+| ViewTabs | `features/admin/shared.tsx` | Underlined views of one page. The number waiting in a view follows its label and is left out at zero. |
+| RevenueChart | `features/admin/RevenueChart.tsx` | Daily bars in the accent colour. Days without a sale stay as gaps. Pointing at or touching a day shows its figures above the chart; the table on the Revenue page holds the same numbers. |
 | EmptyState | `misc.tsx` | Says what is missing and offers one next action. |
 | PageHeader | `misc.tsx` | Title and actions. **Fix needed:** its `eyebrow` currently renders uppercase tracked mono text, a known AI tell. Change it to a sentence-case muted label when the concept is applied. |
 | AsyncContent | `components/ui/async-content.tsx` | Composes the loading skeleton, empty state, safe recovery message and ready content for an enabled data query. |

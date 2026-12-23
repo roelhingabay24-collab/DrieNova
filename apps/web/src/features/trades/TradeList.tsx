@@ -1,5 +1,4 @@
 import { tradeWindow, type TradePost, type TradeUpdate } from '@drienova/shared';
-import { useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import { Direction, statusLabel } from './TradeTicket';
@@ -13,15 +12,6 @@ export function ago(iso: string | null, now = Date.now()) {
   const h = Math.round(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.round(h / 24)}d ago`;
-}
-
-/** Subscribes to a media query; used to render one detail view instead of hiding a duplicate. */
-export function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    (cb) => { const mq = matchMedia(query); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb); },
-    () => matchMedia(query).matches,
-    () => false,
-  );
 }
 
 function windowLabel(t: TradePost) {

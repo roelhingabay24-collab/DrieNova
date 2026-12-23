@@ -282,7 +282,7 @@ function AccountsManager() {
                         </span>
                         <span className="min-w-0 leading-tight">
                           <span className="block text-sm font-medium text-ink">{label}</span>
-                          <span className="block truncate text-[11px] text-muted">{sub}</span>
+                          <span className="block truncate text-xs text-muted">{sub}</span>
                         </span>
                       </label>
                     );

@@ -297,16 +297,18 @@
   sits in a readable column. Pages stay plain fragments: no per-page wrappers needed.
   The column is set by width, not padding, so a child with its own padding or border keeps the same edges.
 */
+/* The admin console is for desk work: it uses more of a wide screen for lists beside details. */
+.admin-console { --page-width: 84rem; }
 .app-page > :where(:not(.page-bar, .page-sub, .page-bleed)) {
-  width: min(64rem, 100% - 2rem);
+  width: min(var(--page-width, 64rem), 100% - 2rem);
   margin-inline: auto;
-  @media (width >= 40rem) { width: min(64rem, 100% - 3rem); }
+  @media (width >= 40rem) { width: min(var(--page-width, 64rem), 100% - 3rem); }
 }
 .app-page > :where(.page-bar, .page-sub) + :where(:not(.page-sub, .page-bleed)) { margin-top: 1.5rem; }
 /* The toolbar and its description span the panel, but their text starts on the column's left edge. */
 .app-page > :is(.page-bar, .page-sub) {
-  padding-inline: max(1rem, (100% - 64rem) / 2);
-  @media (width >= 40rem) { padding-inline: max(1.5rem, (100% - 64rem) / 2); }
+  padding-inline: max(1rem, (100% - var(--page-width, 64rem)) / 2);
+  @media (width >= 40rem) { padding-inline: max(1.5rem, (100% - var(--page-width, 64rem)) / 2); }
 }
 
 /* Theme switch: the new theme spreads from the toggle (see ThemeToggle). */

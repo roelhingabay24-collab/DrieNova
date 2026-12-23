@@ -11,6 +11,7 @@ import { AppShellContext, LoadingBlock } from '@/components/ui/misc';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/supabase';
+import { useWorkQueue } from '@/features/admin/work-queue';
 import { companyNav, legalNav } from '@/features/legal/content';
 
 function SkipLink() {
@@ -182,7 +183,15 @@ const adminNav: NavItem[] = [
   { to: '/admin/account', label: 'Account', icon: UserRound },
 ];
 
-function SideNav({ items, label }: { items: NavItem[]; label: string }) {
+/** Items waiting for staff, by page. A page with nothing waiting shows no number. */
+type NavCounts = Record<string, number>;
+
+function WaitingCount({ value }: { value?: number }) {
+  if (!value) return null;
+  return <span className="ml-auto rounded bg-warn-soft px-1.5 text-xs leading-5 font-medium text-warn tabular-nums">{value}<span className="sr-only"> waiting</span></span>;
+}
+
+function SideNav({ items, label, counts = {} }: { items: NavItem[]; label: string; counts?: NavCounts }) {
   return (
     <nav aria-label={label} className="flex flex-col gap-px">
       {items.map(({ to, label: text, icon: Icon, end, group }) => (
@@ -191,7 +200,7 @@ function SideNav({ items, label }: { items: NavItem[]; label: string }) {
           <NavLink to={to} end={end}
             className={({ isActive }) => cn('flex min-h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors pointer-coarse:min-h-11',
               isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2/60 hover:text-ink')}>
-            <Icon aria-hidden className="size-4" />{text}
+            <Icon aria-hidden className="size-4" />{text}<WaitingCount value={counts[to]} />
           </NavLink>
         </div>
       ))}
@@ -218,7 +227,7 @@ function SideLink({ to, children }: { to: string; children: ReactNode }) {
 
 function Avatar({ name }: { name: string }) {
   return (
-    <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent-text">
+    <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent-text">
       {name.trim().charAt(0).toUpperCase() || '?'}
     </span>
   );
@@ -260,8 +269,8 @@ function AccountMenu({ name, email, inAdmin }: { name: string; email: string | n
  * The product shell, shared by the member app and the admin portal (each with its own nav, label and
  * routes). Sidebar on the canvas colour, content in an inset panel, ⌘K palette everywhere.
  */
-function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }: {
-  nav: NavItem[]; navLabel: string; home: string; badge?: string; mobileStrip?: boolean;
+function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary, counts }: {
+  nav: NavItem[]; navLabel: string; home: string; badge?: string; mobileStrip?: boolean; counts?: NavCounts;
   /** A second, titled group of links under the main nav (the member app's "Personal"). */
   secondary?: { title: string; items: NavItem[] };
 }) {
@@ -290,23 +299,23 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
   return (
     <AppShellContext.Provider value>
       {/* Members get the landing page's black in dark mode (owner-approved 2026-12-22); the admin console keeps its slate. */}
-      <div className={cn('grain min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden', !inAdmin && 'landing-noir')}>
+      <div className={cn('grain min-h-svh bg-bg lg:grid lg:h-dvh lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden', inAdmin ? 'admin-console' : 'landing-noir')}>
         <SkipLink />
         <aside className="hidden h-dvh flex-col gap-4 px-3 py-3 lg:flex">
           <div className="flex shrink-0 items-center justify-between gap-2 px-1">
             <div className="flex min-w-0 items-center gap-2">
               <Logo to={home} />
-              {badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}
+              {badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{badge}</span>}
             </div>
           </div>
           <button type="button" onClick={() => setPalette(true)}
             className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-2/60 px-2.5 text-[13px] text-muted transition-colors hover:border-muted/40 hover:text-ink">
             <Search aria-hidden className="size-3.5" />
             <span className="flex-1 text-left">Search or jump to…</span>
-            <kbd className="rounded border border-line px-1 font-sans text-[11px]">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
+            <kbd className="rounded border border-line px-1 font-sans text-xs">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-            <SideNav items={nav} label={navLabel} />
+            <SideNav items={nav} label={navLabel} counts={counts} />
             {secondary && (
               <div className="border-t border-line pt-3">
                 <p className="mb-1 px-2 text-xs font-medium text-muted">{secondary.title}</p>
@@ -326,7 +335,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
         </aside>
 
         <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-bg/90 px-3 backdrop-blur-md lg:hidden">
-          <div className="flex items-center gap-2"><Logo to={home} />{badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">{badge}</span>}</div>
+          <div className="flex items-center gap-2"><Logo to={home} />{badge && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted">{badge}</span>}</div>
           <div className="flex items-center">
             <button type="button" onClick={() => setPalette(true)} aria-label="Search or jump to"
               className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink"><Search aria-hidden className="size-4" /></button>
@@ -338,14 +347,16 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
         {mobileStrip && (
           <details className="group border-b border-line bg-bg px-3 lg:hidden">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              Admin pages <ChevronDown aria-hidden className="size-4 text-muted group-open:rotate-180" />
+              Admin pages
+              <WaitingCount value={Object.values(counts ?? {}).reduce((sum, count) => sum + count, 0)} />
+              <ChevronDown aria-hidden className="size-4 text-muted group-open:rotate-180" />
             </summary>
           <nav aria-label={`${navLabel} (mobile)`} className="grid grid-cols-2 gap-1 pb-2">
             {nav.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end}
                 onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
                 className={({ isActive }) => cn('flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted')}>
-                <Icon aria-hidden className="size-4" />{label}
+                <Icon aria-hidden className="size-4" />{label}<WaitingCount value={counts?.[to]} />
               </NavLink>
             ))}
           </nav>
@@ -388,8 +399,14 @@ export function MemberLayout() {
 /** The admin portal: same shell language, its own routes, nav and an always-visible Admin label. */
 export function AdminLayout() {
   const { roles } = useAuth();
+  const queue = useWorkQueue().data;
+  const counts = {
+    '/admin/payments': queue?.reviews ?? 0,
+    '/admin/invitations': queue?.requests ?? 0,
+    '/admin/moderation': queue?.reports ?? 0,
+  };
   return (
-    <AppShell nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} mobileStrip />
+    <AppShell counts={counts} nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} mobileStrip />
   );
 }
 

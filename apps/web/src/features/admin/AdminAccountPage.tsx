@@ -65,7 +65,7 @@ export function AdminAccountPage() {
             </p>
           </div>
           <div className="mt-4 border-t border-line pt-3">
-            <Link to="/forgot-password" className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">Change password</Link>
+            <Link to="/forgot-password" className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline pointer-coarse:min-h-11">Change password</Link>
           </div>
         </Card>
       </div>

@@ -19,7 +19,8 @@ import {
   type JournalFilterPreset, type JournalFilterState,
 } from './presets';
 import { openSignedMedia, useTradeFeed } from './queries';
-import { TradeRow, useMediaQuery, type TradeWithUpdates } from './TradeList';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { TradeRow, type TradeWithUpdates } from './TradeList';
 import { TradeTicket } from './TradeTicket';
 import { JournalTabs } from './JournalTabs';
 import { ChartLibraryView } from '@/features/charts/ChartLibraryView';

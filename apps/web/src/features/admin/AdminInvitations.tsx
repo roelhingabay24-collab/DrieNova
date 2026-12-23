@@ -1,6 +1,6 @@
 import { formatDate, formatDateTime } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AsyncContent } from '@/components/ui/async-content';
@@ -10,8 +10,10 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { accountUsername, validateUsername } from '@/lib/account-login';
+import { cn } from '@/lib/cn';
 import { db } from '@/lib/supabase';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
+import { ADMIN_PAGE_SIZE, CopyButton, DetailPanel, EditorDialog, ListPages, ListWithDetail, ReasonAction, Section, Table, ViewTabs, waited } from './shared';
+import { useWorkQueue } from './work-queue';
 
 interface RequestRow {
   id: string; full_name: string; email: string; about: string; status: 'pending' | 'invited' | 'declined';
@@ -128,28 +130,6 @@ function inviteMail(i: Issued) {
   return `mailto:${encodeURIComponent(i.email ?? '')}?subject=${encodeURIComponent('Your DrieNova invitation')}&body=${encodeURIComponent(body)}`;
 }
 
-function CopyButton({ value, label, text }: { value: string; label: string; text?: string }) {
-  const [feedback, setFeedback] = useState('');
-  const done = feedback === 'Copied';
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setFeedback('Copied');
-    } catch {
-      setFeedback('Could not copy. Try again.');
-    }
-  }
-  return (
-    <>
-      <Button size="sm" variant={text ? 'secondary' : 'ghost'} aria-label={label} title={label} onClick={() => void copy()}>
-        {done ? <Check aria-hidden className="size-4 text-long" /> : <Copy aria-hidden className="size-4" />}
-        {text && (done ? 'Copied' : text)}
-      </Button>
-      <span className={feedback && !done ? 'block text-xs text-short' : 'sr-only'} role="status">{feedback}</span>
-    </>
-  );
-}
-
 /** Shown after a code is issued: the link to send, with copy and email shortcuts. */
 function IssuedNotice({ issued, onClose }: { issued: Issued; onClose: () => void }) {
   return (
@@ -162,7 +142,7 @@ function IssuedNotice({ issued, onClose }: { issued: Issued; onClose: () => void
         <code className="break-all rounded bg-surface-2 px-2 py-1 font-mono text-xs">{inviteLink(issued.code)}</code>
         <CopyButton value={inviteLink(issued.code)} label="Copy invitation link" />
         {issued.email && (
-          <a href={inviteMail(issued)} className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-accent-text hover:underline">
+          <a href={inviteMail(issued)} className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm pointer-coarse:min-h-11 font-medium text-accent-text hover:underline">
             <Mail aria-hidden className="size-4" /> Email it
           </a>
         )}
@@ -197,7 +177,10 @@ export function AdminInvitationsPage() {
   const page = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
   const requestView = view === 'requests' || view === 'history';
   const first = page * ADMIN_PAGE_SIZE;
+  const queue = useWorkQueue().data;
   function navigate(next: View, nextPage = 0) {
+    if (review.isPending) return;
+    setSelected(null);
     setParams({ view: next, ...(nextPage ? { page: String(nextPage) } : {}) });
   }
   const [f, setF] = useState({ email: '', note: '', days: '14', role: 'member' });
@@ -302,6 +285,24 @@ export function AdminInvitationsPage() {
     setEditor('invite');
   }
 
+  function openRequest(row: RequestRow) {
+    if (review.isPending) return;
+    setMsg(null);
+    setSelected(row);
+  }
+  const reviewPanel = selected && <DetailPanel key={selected.id} title="Review invitation request" onDismiss={() => { setSelected(null); setMsg(null); }} busy={review.isPending}>
+      <div className="space-y-4">
+        <div className="wrap-anywhere"><p className="font-semibold">{selected.full_name}</p><p className="text-sm text-muted">{selected.email} · {formatDateTime(selected.created_at)}</p></div>
+        {selected.about && <p className="whitespace-pre-line wrap-anywhere text-sm">{selected.about}</p>}
+        {msg && <Notice kind="error">{msg}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          <Button loading={review.isPending && review.variables?.approve} disabled={review.isPending} onClick={() => review.mutate({ id: selected.id, approve: true })}>Approve and issue invitation</Button>
+          <ReasonAction label="Decline" variant="secondary" busy={review.isPending}
+            onConfirm={(note) => review.mutate({ id: selected.id, approve: false, note })} />
+        </div>
+      </div>
+    </DetailPanel>;
+
   return (
     <>
       <PageHeader title="Invitations" actions={<>
@@ -313,27 +314,26 @@ export function AdminInvitationsPage() {
       </PageHeader>
       {issued && <IssuedNotice issued={issued} onClose={() => setIssued(null)} />}
       {msg && !selected && <Notice kind="error" className="mb-4">{msg}</Notice>}
-      <nav aria-label="Invitation views" className="mb-4 flex flex-wrap gap-1 border-b border-line">
-        {(Object.keys(views) as View[]).map((item) => <Button key={item} size="sm" variant={view === item ? 'secondary' : 'ghost'} aria-current={view === item ? 'page' : undefined}
-          onClick={() => navigate(item)}>{views[item]}</Button>)}
-      </nav>
+      <ViewTabs label="Invitation views" tabs={views} value={view} counts={{ requests: queue?.requests, expiring: queue?.expiring_setups }} onChange={navigate} />
 
         <div className="space-y-6">
-          {view === 'requests' && <Section title="Requests to review">
-            <AsyncContent query={requests} loadingLabel="Loading invitation requests" onRetry={() => requests.refetch()}
-              errorMessage={requests.error?.message === staffSessionMessage ? staffSessionMessage : invitationLoadMessage}
-              empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : null}>
-              {(rows) => (
+          {view === 'requests' && <AsyncContent query={requests} loadingLabel="Loading invitation requests" onRetry={() => requests.refetch()}
+            errorMessage={requests.error?.message === staffSessionMessage ? staffSessionMessage : invitationLoadMessage}
+            empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : null}>
+            {(rows) => (
+              <ListWithDetail placeholder="Choose a request to read it and decide here." detail={reviewPanel}>
                 <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
-                  {rows.slice(0, ADMIN_PAGE_SIZE).map((r) => <tr key={r.id}>
-                    <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p></td>
-                    <td className="px-3 py-3 text-sm text-muted">{formatDate(r.created_at)}</td>
-                    <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} onClick={() => { setMsg(null); setSelected(r); }}>Review</Button></td>
+                  {rows.slice(0, ADMIN_PAGE_SIZE).map((r) => <tr key={r.id} className={cn('cursor-pointer', selected?.id === r.id && 'bg-accent-soft hover:bg-accent-soft!')} onClick={() => openRequest(r)}>
+                    <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p>
+                      {r.about && <p className="mt-1 line-clamp-1 text-xs text-muted">{r.about}</p>}</td>
+                    <td className="px-3 py-3 text-sm whitespace-nowrap text-muted"><time dateTime={r.created_at} title={formatDateTime(r.created_at)}>{waited(r.created_at)}</time></td>
+                    <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} aria-current={selected?.id === r.id || undefined}
+                      onClick={(event) => { event.stopPropagation(); openRequest(r); }}>Review</Button></td>
                   </tr>)}
                 </Table>
-              )}
-            </AsyncContent>
-          </Section>}
+              </ListWithDetail>
+            )}
+          </AsyncContent>}
 
           {!requestView && <Section title={view === 'expiring' ? 'Setups expiring in 24 hours' : 'Issued invitations'}>
             {invitations.isPending ? <LoadingBlock /> : invitations.isError ? <ErrorNotice error={invitations.error} onRetry={() => invitations.refetch()} /> :
@@ -422,18 +422,6 @@ export function AdminInvitationsPage() {
           {requestView && requests.data && <ListPages page={page} hasNext={requests.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
         </div>
 
-        {selected && <EditorDialog title="Review invitation request" onDismiss={() => { setSelected(null); setMsg(null); }} busy={review.isPending}>
-          <div className="space-y-4">
-            <div className="wrap-anywhere"><p className="font-semibold">{selected.full_name}</p><p className="text-sm text-muted">{selected.email} · {formatDateTime(selected.created_at)}</p></div>
-            {selected.about && <p className="whitespace-pre-line wrap-anywhere text-sm">{selected.about}</p>}
-            {msg && <Notice kind="error">{msg}</Notice>}
-            <div className="flex flex-wrap gap-2">
-              <Button loading={review.isPending && review.variables?.approve} disabled={review.isPending} onClick={() => review.mutate({ id: selected.id, approve: true })}>Approve and issue invitation</Button>
-              <ReasonAction label="Decline" variant="secondary" busy={review.isPending}
-                onConfirm={(note) => review.mutate({ id: selected.id, approve: false, note })} />
-            </div>
-          </div>
-        </EditorDialog>}
         {editor === 'setup' && <AccountSetupDialog replacement={replacement} onDismiss={() => setEditor(null)}
           onPrepared={() => { navigate('invitations'); refresh(); }} />}
         {editor === 'invite' && <EditorDialog title="Issue an invitation" description="The recipient can use the invitation to create their own account."
