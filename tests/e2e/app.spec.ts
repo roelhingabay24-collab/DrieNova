@@ -7,56 +7,24 @@ const shot = (name: string, project: string) => `tests/e2e/screenshots/${project
 const still = (page: import('@playwright/test').Page) => page.emulateMedia({ reducedMotion: 'reduce' });
 
 test.describe('public', () => {
-  test('landing leads with video tutorials: invitation CTA, tutorial panels, how it works, FAQ and risk note', async ({ page }, info) => {
+  test('landing leads with video tutorials: invitation CTA, prices, FAQ and risk note', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn the setup');
-    await expect(page.getByText(/Video tutorials/).first()).toBeVisible(); // positioning (owner, 2026-12-19)
-    // The feature accordion covers tutorials only: no journal, no community (owner, 2026-12-19).
-    await page.getByRole('button', { name: /Video library/ }).click();
-    await expect(page.getByText('The member app, shown with sample data.').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /journal|Worked examples/i })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'From request to first lesson' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Fear\s*not\./);
+    await expect(page.getByText(/taught through video tutorials/).first()).toBeVisible(); // positioning (owner, 2026-12-19)
+    await expect(page.getByText('The member app, shown with sample data.')).toBeVisible();
+    // Our own wording only: the price list shows course summaries from the database.
+    await expect(page.locator('main section:not(#prices)').filter({ hasText: /journal|community/i })).toHaveCount(0);
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
-    // FAQ: native disclosure, closed until opened.
-    const faq = page.locator('details').filter({ hasText: 'Is this financial advice or a signal service?' });
-    await expect(faq.getByText(/DrieNova is education/)).toBeHidden();
-    await faq.locator('summary').click();
-    await expect(faq.getByText(/DrieNova is education/)).toBeVisible();
-    // The primary call to action goes to the invitation request page.
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Request invitation' })).toHaveAttribute('href', '/apply');
+    await expect(page.getByText('Is this a signal service?')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'All questions' })).toHaveAttribute('href', '/faq');
+    // The primary call to action goes to the invitation request page; sign-in stays in the header on every screen.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Request invitation' }).first()).toHaveAttribute('href', '/apply');
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
-    // The approved intro video is the hero media: visible on the first screen, never autoplays, downloads nothing
-    // until played, has captions, and its files are served.
-    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, with captions');
-    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toBeVisible();
-    await expect(intro).toHaveAttribute('preload', 'none');
-    await expect(intro).not.toHaveAttribute('autoplay');
-    await expect(intro).toHaveAttribute('poster', '/media/drienova-intro-poster.jpg');
-    await expect(intro.locator('track[kind=captions]')).toHaveAttribute('src', '/media/drienova-intro.en.vtt');
-    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('.mp4')))).toBe(false);
-    for (const [path, type] of [['/media/drienova-intro.mp4', 'video/mp4'], ['/media/drienova-intro.en.vtt', 'text/vtt'], ['/media/drienova-intro-poster.jpg', 'image/jpeg']]) {
-      const res = await page.request.get(path);
-      expect(res.status(), path).toBe(200);
-      expect(res.headers()['content-type'], path).toContain(type);
-    }
     await still(page);
     await page.screenshot({ path: shot('landing', info.project.name), fullPage: true });
-  });
-
-  test('landing intro video is on the first screen, plays from the hero play button, then shows native controls', async ({ page }) => {
-    await mockSupabase(page);
-    await page.goto('/');
-    const intro = page.getByLabel('DrieNova introduction video, 42 seconds, with captions');
-    // Visible on the first screen, before any scrolling, on desktop and mobile.
-    await expect(intro).toBeInViewport({ ratio: 0.6 });
-    await expect(intro).not.toHaveAttribute('controls');
-    await page.getByRole('button', { name: 'Play the 42-second introduction' }).click();
-    await expect(page.getByRole('button', { name: 'Play the 42-second introduction' })).toHaveCount(0);
-    await expect(intro).toHaveAttribute('controls');
-    await expect.poll(() => intro.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
-    expect(await intro.evaluate((v: HTMLVideoElement) => v.error)).toBeNull();
   });
 
   test('landing in light theme (saved choice)', async ({ page }, info) => {
@@ -248,9 +216,9 @@ test.describe('member', () => {
   test('dashboard shows progress, membership expiry warning and recent posts', async ({ page }, info) => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/dashboard');
-    await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Ana.' })).toBeVisible();
     await expect(page.getByText('1 of 2 lessons complete')).toBeVisible();
-    await expect(page.getByText(/membership ends soon/)).toBeVisible();
+    await expect(page.getByText('Membership ends in 4 days')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Latest journal entries' })).toHaveCount(0);
     await still(page);
     await page.screenshot({ path: shot('dashboard', info.project.name), fullPage: true });

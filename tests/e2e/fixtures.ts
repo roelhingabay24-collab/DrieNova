@@ -83,8 +83,10 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       profiles: [{ id: USER_ID, display_name: 'Ana' }, { id: 'u2', display_name: 'Marco' }],
       memberships,
       entitlements: [{ course_id: courses[0]!.id, revoked_at: null, ends_at: null, courses: courses[0] }],
-      lessons: [{ id: 'l1', chapters: { course_id: courses[0]!.id } }, { id: 'l2', chapters: { course_id: courses[0]!.id } }, { id: 'l9', chapters: { course_id: courses[1]!.id } }],
-      lesson_progress: single ? null : [{ lesson_id: 'l1', completed_at: iso(-2) }],
+      lessons: [
+        { ...lessons[0], chapters: { course_id: courses[0]!.id } }, { ...lessons[1], summary: 'Find the highs and lows that matter, and skip the rest.', chapters: { course_id: courses[0]!.id } },
+        { id: 'l9', title: 'Size from the stop', summary: '', sort_order: 1, duration_seconds: 300, chapters: { course_id: courses[1]!.id } }],
+      lesson_progress: single ? null : [{ lesson_id: 'l1', completed_at: iso(-2), position_seconds: 0, updated_at: iso(-2) }, { lesson_id: 'l2', completed_at: null, position_seconds: 218, updated_at: iso(-1) }],
       trade_posts: s.member || s.admin ? trades : [],
       community_posts: [
         { id: 'cp1', author_id: 'u2', title: 'Weekly market structure review', body: 'The 4H range on BTC: the retest looked clean but volume was thin.', kind: 'education', media: [], comments_enabled: true, moderation_status: 'visible', published_at: iso(-0.1), pinned_at: null, edited_at: null, created_at: iso(-0.1) },
@@ -126,6 +128,8 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
         && (!outcome || trade.trade_updates.some((update) => update.outcome === outcome))
       ));
     }
+    // The member home asks only for payments still open; the one fixture order is paid.
+    if (table === 'orders' && url.searchParams.get('status') === 'eq.pending') body = [];
     const idFilter = url.searchParams.get('id');
     if (Array.isArray(body) && idFilter?.startsWith('eq.')) body = body.filter((r) => (r as { id?: string }).id === idFilter.slice(3));
     return json(single && Array.isArray(body) ? body[0] ?? null : body);

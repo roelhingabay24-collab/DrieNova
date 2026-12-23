@@ -283,11 +283,12 @@ export function LessonPlayerPage() {
       if (complete) setProgressError('Could not save your completion. Try again.');
       return;
     }
+    // The member home shows how far this lesson got.
+    void qc.invalidateQueries({ queryKey: ['library'] });
     if (complete) {
       setProgressError(null);
       setSavedLesson(lessonId);
       toast.success('Lesson completed');
-      void qc.invalidateQueries({ queryKey: ['library'] });
       void qc.invalidateQueries({ queryKey: ['course-lesson-progress', userId, courseId] });
     }
   }, [userId, lessonId, qc, courseId, toast]);

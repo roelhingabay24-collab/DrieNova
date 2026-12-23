@@ -29,7 +29,7 @@ async function uploadImage(file: File, prefix: 'payment-qr' | 'payment-logos', w
   if (!IMAGE_TYPES.includes(file.type)) throw new Error(`The ${what} must be a PNG, JPG or WebP image.`);
   if (file.size > 2 * 1024 * 1024) throw new Error(`The ${what} must be 2 MB or smaller.`);
   const path = `${prefix}/${crypto.randomUUID()}.${file.type.split('/')[1]}`;
-  const up = await db().storage.from('public-assets').upload(path, file, { contentType: file.type });
+  const up = await db().storage.from('public-assets').upload(path, file, { cacheControl: '31536000', contentType: file.type });
   if (up.error) throw new Error(`The ${what} could not be uploaded.`);
   return path;
 }

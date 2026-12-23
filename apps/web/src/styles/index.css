@@ -37,6 +37,8 @@
   --chart-up-text: #3fd39c;
   --chart-down: #ef5350;
   --chart-down-text: #ff7b7f;
+  /* The largest payout, on the always-dark payouts section only. */
+  --gold: #e9bd62;
   --warn: #8a5800;
   --warn-soft: #fdf3dc;
   /* Shadows take the ink's blue-slate hue instead of pure black, so depth matches the palette. */
@@ -95,6 +97,7 @@
   --color-long-soft: var(--long-soft);
   --color-short: var(--short);
   --color-short-soft: var(--short-soft);
+  --color-gold: var(--gold);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-shade: var(--shade);
@@ -387,32 +390,19 @@ html { background-image: var(--art-grain); }
   mask-image: radial-gradient(ellipse 85% 75% at 55% 25%, #000 25%, transparent 80%);
 }
 
-/* A strip of the example chart, used behind the member home greeting. */
-.horizon-art { position: absolute; inset: 0; background: var(--art-horizon) center / cover no-repeat; }
-
 /* The journal page, used beside the sign-in form. */
 .journal-plate { background: var(--art-journal) center top / cover no-repeat; }
 
-@keyframes dn-settle { from { opacity: 0; translate: 0 4px; } }
-@keyframes dn-candle-print { from { opacity: 0; scale: 1 0.2; } }
 @keyframes dn-photo { from { opacity: 0; scale: 1.035; } }
 
-/*
-  Landing (2026-12-19, editorial direction). Market replay: notes appear as the replay reaches them
-  (opacity is a colour change, so it stays on with reduced motion; the replay itself then opens finished).
-  Candles print in place, and the photo settles once on load. Nothing loops.
-*/
-.replay-note { opacity: 0; transition: opacity 360ms var(--ease-out); }
-.replay-note[data-on='true'] { opacity: 1; }
+/* Landing: the fallback hero photo settles once on load. */
 @media (prefers-reduced-motion: no-preference) {
-  .replay-candle { transform-box: fill-box; transform-origin: center bottom; animation: dn-candle-print 200ms var(--ease-out) both; }
-  .replay-body { animation: dn-settle 260ms var(--ease-out) both; }
   .photo-settle { animation: dn-photo 1400ms var(--ease-out) both; }
 }
 
 /*
   Landing page, TradingView-style presentation (2026-12-19). Pure black in dark mode, neutral greys, thin
-  lines. Scoped to the landing route (PublicLayout adds .landing-noir on "/"); the member app keeps its palette.
+  lines. Used on the landing route and, since 2026-12-22, in the member app; the admin console keeps its slate.
   Every pair is checked by check:contrast.
 */
 .dark .landing-noir {
@@ -426,16 +416,21 @@ html { background-image: var(--art-grain); }
   --chart-grid: #151515;
 }
 .landing-noir { background-color: var(--bg); }
-/* Anchored sections stop below the sticky header and section nav (SectionNav measures them). */
-.landing-noir section[id] { scroll-margin-top: var(--landing-offset, 7rem); }
-
-@keyframes dn-progress { from { scale: 0 1; } to { scale: 1 1; } }
+/* The price list: light paper in both themes. */
+.landing-paper {
+  --bg: #f3f4f6;
+  --surface: #ffffff;
+  --surface-2: #e4e7ec;
+  --ink: #0a0c10;
+  --muted: #4c5462;
+  --line: #cfd3da;
+  --accent: #1d5cf0;
+  --accent-text: #1a4fcf;
+  background-color: var(--bg);
+  color: var(--ink);
+}
 @keyframes dn-marquee { to { translate: -50% 0; } }
 @keyframes dn-reveal { from { translate: 0 105%; } }
-
-/* Accordion autoplay: the open item's line fills, then the next item opens. CSS drives the timing, so
-   pausing is animation-play-state, not a timer. */
-.feature-progress { transform-origin: left center; animation: dn-progress var(--feature-ms, 7000ms) linear both; }
 
 /* Stories marquee: two copies of the list slide left; hover, focus or the pause button stops it. */
 .marquee { mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
@@ -460,3 +455,52 @@ html { background-image: var(--art-grain); }
   .stack:hover .stack-back { translate: -2.5rem -1.25rem; rotate: -2deg; }
   .stack:hover .stack-front { translate: 1rem 0.5rem; }
 }
+
+/* Payout fan: the largest card in front, two more spread behind it. They open once as the section scrolls in. */
+.payout-fan { display: grid; place-items: center; --spread: 17%; @media (width >= 64rem) { --spread: 34%; } }
+.fan-card { position: relative; z-index: 1; grid-area: 1 / 1; width: 82%; max-width: 30rem; }
+.fan-card[data-side] { z-index: 0; opacity: 0.55; scale: 0.8; }
+.fan-card[data-side='left'] { translate: calc(-1 * var(--spread)) 0; rotate: -9deg; }
+.fan-card[data-side='right'] { translate: var(--spread) 0; rotate: 9deg; }
+@keyframes dn-fan { from { translate: 0 0; rotate: 0deg; } }
+@keyframes dn-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .fan-card[data-side] { animation: dn-fan linear both; animation-timeline: view(); animation-range: entry 40% cover 45%; }
+    /* The lesson chart prints from left to right. */
+    .lesson-chart { animation: dn-draw linear both; animation-timeline: view(); animation-range: entry 20% cover 42%; }
+  }
+}
+
+/*
+  Pricing ribbon (2026-12-22, from the owner's Sketch reference): one band that falls, turns and rises, like the
+  replay's sweep and reversal. Decorative. Cards over it are nearly opaque, so their text keeps its contrast.
+*/
+.pricing-ribbon { position: absolute; inset: -3rem calc(50% - 50vw) 1.5rem; z-index: -1; overflow: hidden; pointer-events: none; }
+.pricing-ribbon > svg { width: 100%; height: 100%; }
+.pricing-ribbon + ul .plan-card { background: color-mix(in oklab, var(--surface) 90%, transparent); backdrop-filter: blur(28px) saturate(1.4); }
+
+/* Hero film: fades in over its poster once it is playing. The scrim darkens where the words are and leaves the subject,
+   on the right (above the words on phones), nearly clear. */
+.hero-film { opacity: 0; transition: opacity 900ms var(--ease-out); }
+.hero-film[data-shown] { opacity: 1; }
+/* Every shot's subject sits right of centre; keep it in view when the sides are cropped. */
+.hero-film-fit { object-position: 72% 0; }
+.hero-film-scrim {
+  /* The dark strip at the top is for the header, which lies on the film. */
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent 8rem),
+    linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.8) 40%, rgb(0 0 0 / 0.4) 56%, transparent 72%);
+  /* The opposite of TALL_FILM in media.ts: the wide film, with the words along the bottom. */
+  @media (width >= 64rem) or (orientation: landscape) {
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent 8rem),
+      linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.82) 22%, rgb(0 0 0 / 0.55) 40%, transparent 62%),
+      linear-gradient(to right, rgb(0 0 0 / 0.68) 0%, rgb(0 0 0 / 0.68) 47%, transparent 64%);
+  }
+}
+
+/* Public pages hide the page's scrollbar (owner, 2026-12-22); wheel, touch and keys still scroll. #site-header is only in
+   PublicLayout: the member and admin areas keep theirs. */
+html:has(#site-header) { scrollbar-width: none; }
+html:has(#site-header)::-webkit-scrollbar { display: none; }

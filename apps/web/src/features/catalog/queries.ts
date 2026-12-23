@@ -2,9 +2,13 @@ import type { Chapter, Course, Lesson, Plan } from '@drienova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { db, isConfigured } from '@/lib/supabase';
 
+/** The catalog changes rarely, and checkout always takes its price from the database. */
+const CATALOG_FRESH_MS = 5 * 60_000;
+
 export function useCourses() {
   return useQuery({
     queryKey: ['courses'],
+    staleTime: CATALOG_FRESH_MS,
     enabled: isConfigured,
     queryFn: async () => {
       const { data, error } = await db()
@@ -42,6 +46,7 @@ export function formatRunTime(seconds: number): string | null {
 export function useCourse(slug: string | undefined) {
   return useQuery({
     queryKey: ['course', slug],
+    staleTime: CATALOG_FRESH_MS,
     enabled: isConfigured && Boolean(slug),
     queryFn: async () => {
       const { data, error } = await db()
@@ -74,6 +79,7 @@ export function useCourseAccess(courseId: string | undefined, userId: string | n
 export function usePlans() {
   return useQuery({
     queryKey: ['plans'],
+    staleTime: CATALOG_FRESH_MS,
     enabled: isConfigured,
     queryFn: async () => {
       const { data, error } = await db().from('plans')

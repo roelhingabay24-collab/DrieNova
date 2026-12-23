@@ -295,14 +295,30 @@ const MEMBERSHIP_TERMS: { term: string; detail: ReactNode }[] = [
   { term: 'Refunds', detail: <>Covered by the <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation policy</Link>.</> },
 ];
 
+/** The band behind the plans: falls, turns and rises. Decorative; colours are the chart's own tokens. */
+function PricingRibbon() {
+  return (
+    <div aria-hidden className="pricing-ribbon">
+      <svg viewBox="0 0 1440 480" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="ribbon-fall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--chart-down)" /><stop offset="1" stopColor="var(--gold)" /></linearGradient>
+          <linearGradient id="ribbon-rise" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="var(--accent)" /><stop offset="0.55" stopColor="var(--chart-accent)" /><stop offset="1" stopColor="var(--chart-up)" /></linearGradient>
+        </defs>
+        <path d="M0 60 C 260 70 420 210 760 400 L 700 480 C 420 330 220 190 0 170 Z" fill="url(#ribbon-fall)" />
+        <path d="M640 480 L 1440 0 L 1440 170 L 880 480 Z" fill="url(#ribbon-rise)" />
+      </svg>
+    </div>
+  );
+}
+
 export function PricingPage() {
   const plans = usePlans();
   const checkout = useCheckout();
   return (
     <Container className="py-12 sm:py-16">
-      <header className="max-w-2xl">
-        <h1 className="font-display text-4xl font-semibold break-words sm:text-5xl">Membership</h1>
-        <p className="mt-4 text-[17px] leading-relaxed text-muted">
+      <header className="mx-auto max-w-2xl text-center">
+        <h1 className="font-display text-[clamp(2.75rem,12vw,5.5rem)] font-semibold leading-[0.95]">Membership</h1>
+        <p className="mt-5 text-pretty text-[17px] leading-relaxed text-muted">
           Video tutorials, the chart library and the courses in your plan, for a fixed number of days. For invited members.
         </p>
       </header>
@@ -310,7 +326,7 @@ export function PricingPage() {
       {plans.isError ? <ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /> :
        plans.isPending && plans.fetchStatus !== 'idle' ? <LoadingBlock label="Loading plans" /> :
        !plans.data?.length ? <EmptyState title="Membership opens soon">Plans will be listed here once enabled.</EmptyState> : (
-        <PricingCards plans={plans.data} checkout={checkout} />
+        <PricingCards plans={plans.data} checkout={checkout} backdrop={<PricingRibbon />} />
       )}
       <section aria-labelledby="terms" className="mt-16 grid gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
         <div>

@@ -1,12 +1,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
 // Env files (.env, .env.local, .env.[mode]) are read from the repository root.
 const envDir = fileURLToPath(new URL('../..', import.meta.url));
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
   if (command === 'build' && process.env.WORKERS_CI === '1') {
     const missing = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY']
       .filter((name) => !process.env[name]?.trim());
@@ -15,9 +15,16 @@ export default defineConfig(({ command }) => {
     }
   }
 
+  // Open the connection to the backend while the scripts are still loading.
+  const backend = loadEnv(mode, envDir, 'VITE_').VITE_SUPABASE_URL;
+  const preconnect = {
+    name: 'preconnect-backend',
+    transformIndexHtml: () => (backend ? [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(backend).origin, crossorigin: '' }, injectTo: 'head' as const }] : []),
+  };
+
   return {
   envDir,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), preconnect],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5173, strictPort: true },
   build: {

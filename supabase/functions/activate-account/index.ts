@@ -1,4 +1,5 @@
 import { json, log, preflight, readJson, UUID_RE } from '../_shared/http.ts';
+import { withinLimit } from '../_shared/limit.ts';
 import { serviceClient } from '../_shared/supabase.ts';
 
 Deno.serve(async (req) => {
@@ -22,6 +23,9 @@ Deno.serve(async (req) => {
   }
 
   const db = serviceClient();
+  if (!await withinLimit(db, req, 'activate', 30, 600)) {
+    return json(req, 429, { message: 'Too many attempts. Try again in a few minutes.' }, { 'Retry-After': '600' });
+  }
   const { data, error } = byEmail
     ? await db.rpc('verify_signin_setup', { p_login_email: login_email, p_temporary_password: current_password })
     : await db.rpc('verify_account_setup', { p_setup_id: setup_id, p_temporary_password: current_password });

@@ -17,7 +17,7 @@ export function useMemberships() {
     queryFn: async () => {
       const { data, error } = await db()
         .from('memberships')
-        .select('id, plan_id, starts_at, ends_at, revoked_at, plans(name, includes_trade_feed, includes_community, plan_courses(courses(id, slug, title, summary, price_minor, status)))')
+        .select('id, plan_id, starts_at, ends_at, revoked_at, plans(name, includes_trade_feed, includes_community, plan_courses(courses(id, slug, title, summary, thumbnail_path, price_minor, status)))')
         .eq('user_id', userId!)
         .order('starts_at', { ascending: false });
       if (error) throw error;
@@ -27,12 +27,19 @@ export function useMemberships() {
   });
 }
 
+export interface NextLesson { id: string; title: string; summary: string; number: number; durationSeconds: number; positionSeconds: number }
+
 export interface LibraryCourse extends Pick<Course, 'id' | 'slug' | 'title' | 'summary'> {
+  thumbnail_path?: string | null;
   source: 'purchase' | 'membership';
   lessonCount: number;
   completed: number;
   /** First incomplete published lesson (or first lesson if all complete) for Coursera-style one-click resume. */
   nextLessonId: string | null;
+  /** The same lesson with what the member home shows about it. */
+  nextLesson?: NextLesson | null;
+  /** When the member last watched a lesson here. */
+  lastActivity?: string | null;
 }
 
 /** Courses the member can open: owned (entitlements) plus those included in an active membership. */
@@ -46,7 +53,7 @@ export function useLibrary() {
       const now = Date.now();
       const { data: ents, error } = await db()
         .from('entitlements')
-        .select('course_id, revoked_at, ends_at, courses(id, slug, title, summary)')
+        .select('course_id, revoked_at, ends_at, courses(id, slug, title, summary, thumbnail_path)')
         .eq('user_id', userId!)
         .is('revoked_at', null);
       if (error) throw error;
@@ -68,28 +75,32 @@ export function useLibrary() {
       const ids = [...byId.keys()];
       if (ids.length) {
         const [{ data: lessons, error: lessonsError }, { data: progress, error: progressError }] = await Promise.all([
-          db().from('lessons').select('id, sort_order, chapters!inner(course_id, sort_order)').in('chapters.course_id', ids).eq('status', 'published'),
-          db().from('lesson_progress').select('lesson_id, completed_at').eq('user_id', userId!).not('completed_at', 'is', null),
+          db().from('lessons').select('id, title, summary, duration_seconds, sort_order, chapters!inner(course_id, sort_order)').in('chapters.course_id', ids).eq('status', 'published'),
+          db().from('lesson_progress').select('lesson_id, completed_at, position_seconds, updated_at').eq('user_id', userId!),
         ]);
         if (lessonsError) throw lessonsError;
         if (progressError) throw progressError;
-        const done = new Set((progress ?? []).map((p) => p.lesson_id as string));
-        const ordered = [...((lessons ?? []) as unknown as { id: string; sort_order?: number; chapters: { course_id: string; sort_order?: number } }[])]
+        const watched = new Map(((progress ?? []) as { lesson_id: string; completed_at: string | null; position_seconds?: number; updated_at?: string }[]).map((p) => [p.lesson_id, p]));
+        const ordered = [...((lessons ?? []) as unknown as { id: string; title?: string; summary?: string; duration_seconds?: number; sort_order?: number; chapters: { course_id: string; sort_order?: number } }[])]
           .sort((a, b) => (a.chapters.sort_order ?? 0) - (b.chapters.sort_order ?? 0) || (a.sort_order ?? 0) - (b.sort_order ?? 0));
-        const firstByCourse = new Map<string, string>();
+        const firstByCourse = new Map<string, NextLesson>();
         for (const l of ordered) {
           const c = byId.get(l.chapters.course_id);
           if (!c) continue;
-          if (!firstByCourse.has(c.id)) firstByCourse.set(c.id, l.id);
+          const seen = watched.get(l.id);
           c.lessonCount++;
-          if (done.has(l.id)) {
-            c.completed++;
-          } else if (!c.nextLessonId) {
-            c.nextLessonId = l.id;
-          }
+          const lesson: NextLesson = {
+            id: l.id, title: l.title ?? '', summary: l.summary ?? '', number: c.lessonCount,
+            durationSeconds: l.duration_seconds ?? 0, positionSeconds: seen?.completed_at ? 0 : seen?.position_seconds ?? 0,
+          };
+          if (!firstByCourse.has(c.id)) firstByCourse.set(c.id, lesson);
+          if (seen?.updated_at && seen.updated_at > (c.lastActivity ?? '')) c.lastActivity = seen.updated_at;
+          if (seen?.completed_at) c.completed++;
+          else c.nextLesson ??= lesson;
         }
         for (const c of byId.values()) {
-          if (!c.nextLessonId) c.nextLessonId = firstByCourse.get(c.id) ?? null;
+          c.nextLesson ??= firstByCourse.get(c.id) ?? null;
+          c.nextLessonId = c.nextLesson?.id ?? null;
         }
       }
       return [...byId.values()];

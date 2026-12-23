@@ -32,6 +32,7 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `attach_checkout_session`, `expire_stale_orders` | service role | Session bookkeeping |
 | `apply_payment_event(...)` | service role. **Dormant:** its gateway callers were removed (ADR 0007) | Idempotent. Checks amount, currency and checkout id. Grants on paid; revokes on refund or dispute; flags partial refunds for review |
 | `register_checkout_attempt(user, limit, window)` | service role | Rate limit, 10 per 10 minutes by default |
+| `take_rate_limit(bucket, limit, window_seconds)` | service role | Counts one request; false when over the limit (ADR 0012) |
 | `authorize_media(kind, id)` | anon, authenticated | Returns bucket and path only when the caller is entitled |
 | `my_course_access(course)` | anon, authenticated | Access summary for the UI |
 | `admin_grant_access`, `admin_revoke_access`, `admin_set_user_status`, `admin_moderate`, `admin_find_user`, `admin_revenue_summary` | admin (aal2) | Each requires a reason of at least 5 characters, which is written to `audit_logs` |

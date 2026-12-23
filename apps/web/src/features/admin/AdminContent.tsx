@@ -213,7 +213,7 @@ export function AdminCourseEditorPage() {
       let uploaded: string | null = null;
       if (cover) {
         const path = `course-covers/${crypto.randomUUID()}.${cover.type.split('/')[1]}`;
-        const { error } = await db().storage.from('public-assets').upload(path, cover, { contentType: cover.type, upsert: false });
+        const { error } = await db().storage.from('public-assets').upload(path, cover, { cacheControl: '31536000', contentType: cover.type, upsert: false });
         if (error) return setMsg({ kind: 'error', text: `Cover upload failed: ${error.message}` });
         thumbnail_path = uploaded = path;
       }
