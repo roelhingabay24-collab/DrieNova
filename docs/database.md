@@ -7,7 +7,7 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `…0100_schema.sql` | Enums, 26 public tables, check constraints, `updated_at` triggers, seed `settings` |
 | `…0200_access.sql` | The `private` schema helpers, audit/guard triggers, revoke-all then narrow grants, and RLS on every table (48 policies) |
 | `…0300_rpc.sql` | Pricing helpers, checkout and payment RPCs (service-role only), media and course-access RPCs, and the audited admin RPCs |
-| `…0400_storage.sql` | Buckets: `course-media` (private, 200 MB), `trade-charts` (private, 5 MB), `public-assets` (public, 2 MB), plus their policies |
+| `…0400_storage.sql` | Buckets: `course-media` (private, 200 MB; the Free plan caps every file at 50 MB), `trade-charts` (private, 5 MB), `public-assets` (public, 2 MB), plus their policies |
 | `…0500_hardening.sql` | `private.checkout_attempts`, `register_checkout_attempt`, and range validation for `settings` |
 
 ## Access model

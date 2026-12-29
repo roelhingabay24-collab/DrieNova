@@ -13,10 +13,10 @@ import { db, friendlyError } from '@/lib/supabase';
 import { CommentThread, KIND_LABEL, POST_COLUMNS, PostContent, useStaffIds, withAuthors } from '../community/parts';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Table } from './shared';
 import { failedUploadMessage } from './uploadCleanup';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from './uploadLimits';
 
 const MAX_MEDIA = 6;
 const MAX_IMAGE = 10 * 1024 * 1024;
-const MAX_VIDEO = 100 * 1024 * 1024;
 const ACCEPT = 'image/png,image/jpeg,image/webp,video/mp4,video/webm';
 
 type Draft = { id: string | null; title: string; body: string; kind: CommunityPost['kind']; comments: boolean; media: CommunityMedia[] };
@@ -83,8 +83,8 @@ export function AdminCommunityPage() {
   };
 
   function pickFiles(incoming: File[]) {
-    const bad = incoming.find((f) => !ACCEPT.split(',').includes(f.type) || f.size > (f.type.startsWith('video/') ? MAX_VIDEO : MAX_IMAGE));
-    if (bad) return setErrors((e) => ({ ...e, files: `${bad.name}: use PNG, JPEG or WebP images up to 10 MB, or MP4/WebM videos up to 100 MB.` }));
+    const bad = incoming.find((f) => !ACCEPT.split(',').includes(f.type) || f.size > (f.type.startsWith('video/') ? MAX_UPLOAD_BYTES : MAX_IMAGE));
+    if (bad) return setErrors((e) => ({ ...e, files: `${bad.name}: use PNG, JPEG or WebP images up to 10 MB, or MP4/WebM videos up to ${MAX_UPLOAD_MB} MB.` }));
     if (files.length + incoming.length + d.media.length > MAX_MEDIA) return setErrors((e) => ({ ...e, files: `Up to ${MAX_MEDIA} images or videos per post.` }));
     setErrors((e) => ({ ...e, files: null }));
     setFiles((prev) => [...prev, ...incoming]);
@@ -261,7 +261,7 @@ export function AdminCommunityPage() {
                   setErrors((e) => ({ ...e, files: null }));
                 }}
                 error={errors.files}
-                hint={`Chart screenshots, images (10 MB) or short videos (100 MB). Up to ${MAX_MEDIA} per post.`}
+                hint={`Chart screenshots, images (10 MB) or short videos (${MAX_UPLOAD_MB} MB). Up to ${MAX_MEDIA} per post.`}
               />
               <Checkbox label="Allow comments" checked={d.comments} onChange={(e) => setD({ ...d, comments: e.target.checked })} />
               {editorError && <Notice kind="error">{editorError}</Notice>}

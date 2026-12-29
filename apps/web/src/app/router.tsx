@@ -27,7 +27,6 @@ const LegalPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({
 const LegalIndexPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.LegalIndexPage })));
 const InfoPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.InfoPage })));
 const FaqPage = lazy(() => import('@/features/legal/LegalPage').then((m) => ({ default: m.FaqPage })));
-const RequestInvitationPage = lazy(() => import('@/features/invitations/RequestInvitationPage').then((m) => ({ default: m.RequestInvitationPage })));
 const DashboardPage = lazy(() => import('@/features/learning/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const LearningPage = lazy(() => import('@/features/learning/MemberPages').then((m) => ({ default: m.LearningPage })));
 const LessonPlayerPage = lazy(() => import('@/features/learning/LessonPlayerPage').then((m) => ({ default: m.LessonPlayerPage })));
@@ -91,7 +90,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <RequireGuest>{s(<LandingPage />)}</RequireGuest> },
       { path: 'pricing', element: <PricingRoute /> },
-      { path: 'apply', element: <RequireGuest>{s(<RequestInvitationPage />)}</RequireGuest> },
+      // The invitation request form was removed (owner, 2026-12-29). Old links go to sign-up.
+      { path: 'apply', element: <Navigate to="/signup" replace /> },
       { path: 'login', element: s(<LoginPage />) },
       { path: 'admin/login', element: s(<LegacyAdminLogin />) },
       { path: 'activate-account', element: <RequireGuest>{s(<ActivateAccountPage />)}</RequireGuest> },

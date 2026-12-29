@@ -105,7 +105,6 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
           can_view_chart: Boolean(s.member || s.admin), lessons: null },
       ],
       'rpc/my_course_access': { has_access: false, via_entitlement: false },
-      'rpc/request_invitation': null,
       'rpc/check_invitation': false,
       'rpc/admin_mfa_required': s.adminMfaRequired ?? true,
       'rpc/admin_work_queue': { reviews: 0, requests: 0, expiring_setups: 0, reports: 0, pending_orders: 0, courses: 2, trades: trades.length, revenue: 334710, orders: 3 },

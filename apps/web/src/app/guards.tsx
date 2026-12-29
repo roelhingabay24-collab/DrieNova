@@ -20,7 +20,7 @@ export function ConfigNotice() {
   );
 }
 
-/** Guest-only routes (landing, onboarding, invitation request): signed-in users go straight to their workspace. */
+/** Guest-only routes (landing, onboarding): signed-in users go straight to their workspace. */
 export function RequireGuest({ children }: { children: ReactNode }) {
   const { loading, userId, roles } = useAuth();
   if (isConfigured && loading) return <FullPageLoading />;

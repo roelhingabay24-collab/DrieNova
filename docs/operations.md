@@ -9,7 +9,7 @@ The quotas below were checked against the providers' pages on 2026-12-06. Re-che
 | Resource | Free quota | DrieNova estimate (early stage) | Alert at |
 |---|---|---|---|
 | Supabase database size | 500 MB | Small. Text, numbers and audit rows. `audit_logs` and `payment_events` grow fastest. | 70% / 85% / 95% |
-| Supabase file storage | 1 GB | **The binding limit.** Lesson videos at 200 MB per file cap would fit about 5 videos. | 70% / 85% / 95% |
+| Supabase file storage | 1 GB | **The binding limit.** The Free plan also refuses any file over 50 MB, so about 20 videos at that size fit. | 70% / 85% / 95% |
 | Supabase egress | 5 GB (plus 5 GB cached) | Video playback dominates. 1 GB of video watched by 5 members is the whole quota. | 70% / 85% / 95% |
 | Monthly active users | 50,000 | Far below | — |
 | Edge function invocations | 500,000 a month | Only media requests. Order expiry runs in `pg_cron`, not a function. | 70% / 85% |
@@ -89,4 +89,4 @@ Only admins post (Admin → Community): publish or save a draft, pin, unpin, tur
 
 ## 7. Video Library
 
-Admin → Video Library: upload MP4/WebM (up to 200 MB; length read from the file), an optional 16:9 thumbnail, a category, who can watch, a publish time (now, scheduled or draft) and an optional end date. Access rules: all members (any active account); membership; buyers of a course (purchase or admin grant; membership alone does not count); membership or that course. Locked videos stay listed with the reason; the file is signed only after `authorize_media('video', id)` passes. Files live in the private `library-media` bucket; mind the free-tier storage limit.
+Admin → Video Library: upload MP4/WebM (up to 50 MB, the Supabase Free limit per file; compress larger ones with `npm run video:compress`; length read from the file), an optional 16:9 thumbnail, a category, who can watch, a publish time (now, scheduled or draft) and an optional end date. Access rules: all members (any active account); membership; buyers of a course (purchase or admin grant; membership alone does not count); membership or that course. Locked videos stay listed with the reason; the file is signed only after `authorize_media('video', id)` passes. Files live in the private `library-media` bucket; mind the free-tier storage limit.

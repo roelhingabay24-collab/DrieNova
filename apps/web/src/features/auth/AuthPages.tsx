@@ -161,8 +161,7 @@ export function LoginPage() {
     <AuthShell title="Sign in to DrieNova"
       footer={<>
         <Divider>New to DrieNova?</Divider>
-        <Link to="/apply" className="mt-3 inline-block font-medium text-accent-text underline-offset-4 hover:underline">Request an invitation</Link>
-        <span className="mt-2 block">Have an invitation? <Link to={signup} className="font-medium text-accent-text underline-offset-4 hover:underline">Create your account</Link></span>
+        <Link to={signup} className="mt-3 inline-block font-medium text-accent-text underline-offset-4 hover:underline">Create your account</Link>
         <span className="mt-2 block">First sign-in? Use your temporary password here.</span>
       </>}>
       <SignInForm initialEmail={typeof state?.email === 'string' ? state.email : undefined} onFirstSignIn={setSetup} />
@@ -352,8 +351,7 @@ export function SignupPage() {
   return (
     <AuthShell title="Create your account"
       subtitle={linkCode.length === 12 ? 'Your invitation is applied when you sign up.' : 'Start with your email and a password. You enter your invitation code next.'}
-      footer={<>No invitation yet? <Link to="/apply" className="font-medium text-accent-text underline-offset-4 hover:underline">Request one</Link>
-        <span className="mt-1 block">Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></span></>}>
+      footer={<>Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email}
           name="email" autoComplete="username" spellCheck={false} enterKeyHint="next"
@@ -408,7 +406,7 @@ export function InvitationPage() {
 
   async function leave() {
     await signOut();
-    navigate('/apply', { replace: true });
+    navigate('/login', { replace: true });
   }
 
   const hint = status === 'checking' ? 'Checking the code…'
@@ -418,7 +416,8 @@ export function InvitationPage() {
   return (
     <AuthShell title="Enter your invitation code"
       subtitle={<>Your account{email ? <> for <span className="text-ink wrap-anywhere">{email}</span></> : null} is ready. DrieNova is invitation-only, so the last step is your code.</>}
-      footer={<>No invitation yet? <button type="button" onClick={leave} className="font-medium text-accent-text underline-offset-4 hover:underline">Sign out and request one</button></>}>
+      footer={<>No code? <Link to="/contact" className="font-medium text-accent-text underline-offset-4 hover:underline">Contact us</Link>
+        <button type="button" onClick={leave} className="mx-auto mt-2 block font-medium text-accent-text underline-offset-4 hover:underline">Sign out</button></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <TextField label="Invitation code" value={groupInvite(code)}
           onChange={(e) => { setCode(normalizeInvite(e.target.value)); setError(null); }}

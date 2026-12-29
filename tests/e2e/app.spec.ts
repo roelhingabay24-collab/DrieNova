@@ -19,8 +19,8 @@ test.describe('public', () => {
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
     await expect(page.getByText('Is this a signal service?')).toBeVisible();
     await expect(page.getByRole('link', { name: 'All questions' })).toHaveAttribute('href', '/faq');
-    // The primary call to action goes to the invitation request page; sign-in stays in the header on every screen.
-    await expect(page.getByRole('main').getByRole('link', { name: 'Request invitation' }).first()).toHaveAttribute('href', '/apply');
+    // The primary call to action goes to sign-up; sign-in stays in the header on every screen.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Create account' }).first()).toHaveAttribute('href', '/signup');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
     await still(page);
@@ -109,20 +109,17 @@ test.describe('public', () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2Fprice-action-101/);
   });
 
-  test('visitors request an invitation: fields are validated, then the request is confirmed', async ({ page }, info) => {
+  test('the invitation request form is gone: old links open sign-up and nothing links to it', async ({ page }) => {
     await mockSupabase(page);
     await page.goto('/apply');
-    await expect(page.getByRole('heading', { name: 'Request an invitation', level: 1 })).toBeVisible();
-    await page.getByRole('button', { name: 'Request invitation' }).click();
-    await expect(page.getByText('Enter your name (2 to 80 characters).')).toBeVisible();
-    await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'email');
-    await page.getByLabel('Full name').fill('Juan Dela Cruz');
-    await page.getByLabel('Email').fill('juan@example.test');
-    await page.getByLabel('About you').fill('Two years on forex. I want structure.');
-    await still(page);
-    await page.screenshot({ path: shot('apply', info.project.name), fullPage: true });
-    await page.getByRole('button', { name: 'Request invitation' }).click();
-    await expect(page.getByText('Request received')).toBeVisible();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByRole('heading', { name: 'Create your account', level: 1 })).toBeVisible();
+    for (const path of ['/', '/login', '/signup', '/pricing', '/courses/price-action-101', '/faq']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('a[href="/apply"]')).toHaveCount(0);
+      await expect(page.getByText(/request (an |your )?invitation/i)).toHaveCount(0);
+    }
   });
 
   test('sign-up asks only for email and password; the invitation code comes after', async ({ page }, info) => {

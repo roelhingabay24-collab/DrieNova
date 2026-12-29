@@ -13,7 +13,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_QUALITY = 28; // x264 CRF: lower is sharper and larger; 23–30 is sensible
-const BUCKET_LIMIT = 200 * 1024 * 1024; // course-media and library-media file_size_limit
+const UPLOAD_LIMIT = 50 * 1024 * 1024; // Supabase Free, per file; keep in step with apps/web/src/features/admin/uploadLimits.ts
 
 /** ffmpeg arguments: H.264 at no more than 1280×720, voice-grade AAC, playable while it downloads. */
 export function ffmpegArgs(input, output, quality = DEFAULT_QUALITY) {
@@ -57,7 +57,7 @@ function main(argv) {
   const after = statSync(output).size;
   console.log(`\n${mb(before)} → ${mb(after)} (${Math.round((1 - after / before) * 100)}% smaller)\n${output}`);
   if (after >= before) console.log('The copy is not smaller; upload the original instead.');
-  if (after > BUCKET_LIMIT) console.log('Still over the 200 MB upload limit: split the video or use --quality 30.');
+  if (after > UPLOAD_LIMIT) console.log('Still over the 50 MB upload limit: split the video or use --quality 30.');
   console.log('Watch and listen to the copy before you upload it.');
 }
 
