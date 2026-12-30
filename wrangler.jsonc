@@ -4,7 +4,7 @@
 // There is no Worker script: Cloudflare serves the built SPA and applies public/_headers.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "drienova",
+  "name": "app",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./apps/web/dist",
