@@ -15,10 +15,10 @@ function AuthShell({ title, subtitle, children, footer }: {
   title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   return (
-    <div className="atmosphere mx-auto grid min-h-[calc(100svh-3.5rem)] w-full max-w-6xl items-start justify-items-center gap-16 px-4 py-10 md:items-center md:py-14 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:justify-items-stretch">
+    <div className="atmosphere mx-auto grid min-h-[calc(100svh-3.5rem)] w-full max-w-6xl items-start justify-items-center gap-16 px-4 py-10 md:items-center md:py-14 lg:content-center lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:justify-items-stretch">
       {/* The form stays the only interactive thing. On wide screens an example trading-plan page sits beside it:
           what members sign in for, shown rather than described. */}
-      <div className="motion-rise w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-shade/10 sm:p-10">
+      <div className="motion-rise w-full max-w-[460px] rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-shade/10 sm:p-10 lg:flex lg:min-h-[min(40rem,calc(100svh-14rem))] lg:flex-col lg:justify-center lg:self-start">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight sm:text-[34px]">{title}</h1>
         {subtitle && <p className="mt-2 leading-relaxed text-muted">{subtitle}</p>}
         <ConfigNotice />

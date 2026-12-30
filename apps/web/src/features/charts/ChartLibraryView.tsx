@@ -48,9 +48,9 @@ export function ChartLibraryView() {
         actions={rows.length > 0 && <span className="text-xs tabular text-muted">{rows.length}{charts.hasNextPage ? '+' : ''} {rows.length === 1 ? 'chart' : 'charts'}</span>}>
         Annotated charts from the lessons, for study. Each one shows what to notice and why. Education only, not a signal to buy or sell.
       </PageHeader>
-      <div className="page-bleed border-b border-line bg-surface-2/25 px-4 py-3 sm:px-6">
-        <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[repeat(3,minmax(0,14rem))_auto]">
-          <SelectField label="Setup" value={filters.setup} onChange={(e) => setFilters({ setup: e.target.value as ChartSetup | '' })}>
+      <div className="mb-2">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[repeat(3,minmax(0,14rem))_auto]">
+          <SelectField label="Setup" className="max-sm:col-span-2" value={filters.setup} onChange={(e) => setFilters({ setup: e.target.value as ChartSetup | '' })}>
             <option value="">All setups</option>
             {CHART_SETUPS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </SelectField>
@@ -66,16 +66,16 @@ export function ChartLibraryView() {
         </div>
       </div>
 
-      {charts.isPending ? <LoadingBlock label="Loading charts" /> : charts.isError ? <div className="p-4 sm:p-6"><ErrorNotice error={charts.error} onRetry={() => void charts.refetch()} /></div> :
+      {charts.isPending ? <LoadingBlock label="Loading charts" /> : charts.isError ? <div className="py-4"><ErrorNotice error={charts.error} onRetry={() => void charts.refetch()} /></div> :
        rows.length === 0 ? (
-        <div className="p-4 sm:p-6">
+        <div className="py-4">
           <EmptyState icon={<ImageIcon />} title={filtered ? 'No charts match these filters' : 'No charts yet'}>
             {filtered ? 'Try another setup, symbol or timeframe.' : 'Annotated charts from the lessons will appear here.'}
           </EmptyState>
         </div>
       ) : (
         <>
-          <ul aria-label="Charts" className="page-bleed divide-y divide-line">
+          <ul aria-label="Charts" className="divide-y divide-line">
             {rows.map((c) => <ChartRow key={c.id} chart={c} onOpen={() => setOpen(c)} />)}
           </ul>
           {charts.hasNextPage && (
@@ -85,7 +85,7 @@ export function ChartLibraryView() {
           )}
         </>
       )}
-      <RiskNote className="max-w-2xl px-4 py-6 sm:px-6" />
+      <RiskNote className="py-6" />
       {open && <ChartViewer chart={open} onClose={() => setOpen(null)} />}
     </>
   );
@@ -94,15 +94,15 @@ export function ChartLibraryView() {
 function ChartRow({ chart, onOpen }: { chart: LibraryChart; onOpen: () => void }) {
   const locked = chart.can_view_chart === false;
   return (
-    <li className="grid gap-x-4 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
+    <li className="grid gap-x-4 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-sm font-semibold">{chart.symbol}</span>
           <span className="rounded border border-line px-1.5 font-mono text-xs text-muted">{chart.timeframe}</span>
           <Badge tone="accent">{setupLabel(chart.setup)}</Badge>
         </p>
-        <p className="mt-1 font-medium wrap-anywhere">{chart.title}</p>
-        {chart.note && <p className="mt-0.5 line-clamp-2 text-sm text-muted wrap-anywhere">{chart.note}</p>}
+        <p className="mt-1.5 text-base font-semibold wrap-anywhere">{chart.title}</p>
+        {chart.note && <p className="mt-0.5 line-clamp-2 max-w-2xl text-sm leading-relaxed text-muted wrap-anywhere">{chart.note}</p>}
         <p className="mt-1 text-xs text-muted">{chart.published_at && formatDate(chart.published_at)}</p>
       </div>
       {locked ? (
@@ -112,7 +112,7 @@ function ChartRow({ chart, onOpen }: { chart: LibraryChart; onOpen: () => void }
           <Link to="/membership" className="font-medium text-accent-text underline-offset-4 hover:underline">Upgrade to view</Link>
         </div>
       ) : (
-        <Button size="sm" variant="secondary" className="w-fit" onClick={onOpen} aria-label={`View chart: ${chart.title}`}>View chart</Button>
+        <Button size="sm" variant="secondary" className="max-sm:w-full" onClick={onOpen} aria-label={`View chart: ${chart.title}`}>View chart</Button>
       )}
     </li>
   );

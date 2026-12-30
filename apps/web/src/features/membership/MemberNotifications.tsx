@@ -73,7 +73,7 @@ export function MemberNotifications() {
   const ends = membership.data?.summary.state === 'ending_soon' ? membership.data.summary.activeUntil : null;
   return (
     <section aria-labelledby="notifications">
-      <h2 id="notifications" className="mb-3 text-sm font-semibold">Notifications</h2>
+      <h2 id="notifications" className="mb-3 text-lg font-semibold">Notifications</h2>
       <Card>
       <div className="grid gap-x-6 gap-y-1.5 px-4 py-3.5 text-sm sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center">
         <span className="font-medium text-ink">Updates</span>

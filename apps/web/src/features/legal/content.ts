@@ -429,7 +429,7 @@ export const infoDocs: Record<'about' | 'contact', LegalDoc> = {
         'Learn to read the market yourself: there is nothing to copy and no promised return.',
       ] },
       { heading: 'How joining works', paragraphs: [
-        'Create an account and confirm your email address. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
+        'Sign in with your Google account; your DrieNova account is created the first time. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
       ] },
     ],
   },

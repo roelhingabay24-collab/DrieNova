@@ -20,19 +20,25 @@ async function openVideo(page: Page) {
 
 const fullscreenClass = (page: Page) => page.evaluate(() => document.fullscreenElement?.className ?? null);
 
-test('full screen keeps the speed, skip and shortcut controls with the video', async ({ page }) => {
+test('the controls lie on the picture and stay with it in full screen', async ({ page }) => {
   await openVideo(page);
-  // The native button would full-screen the bare video and leave the controls behind.
-  await expect(page.locator('video')).toHaveAttribute('controlslist', /nofullscreen/);
+  // Our controls replace the browser's own.
+  await expect(page.locator('video')).not.toHaveAttribute('controls');
+  const inside = await page.evaluate(() => {
+    const box = document.querySelector('video')!.getBoundingClientRect();
+    return [...document.querySelectorAll('.player-chrome button, .player-chrome input')].filter((el) => el.checkVisibility())
+      .every((el) => { const r = el.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right; });
+  });
+  expect(inside).toBe(true);
 
   await page.getByRole('button', { name: 'Full screen' }).click();
   await expect.poll(() => fullscreenClass(page)).toContain('video-stage');
-  await expect(page.getByRole('group', { name: 'Playback speed' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rewind 10 seconds' })).toBeVisible();
 
   // Controls work while in full screen.
-  await page.getByRole('button', { name: '1.5×' }).click();
-  await expect(page.getByRole('button', { name: '1.5×' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Speed: 1×' }).click();
+  await page.getByRole('group', { name: 'Playback speed' }).getByRole('button', { name: '1.5×' }).click();
+  await expect(page.getByRole('button', { name: 'Speed: 1.5×' })).toBeVisible();
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
 
   // F leaves full screen again (and enters it the same way).
@@ -66,4 +72,46 @@ test('each control shows its shortcut key only while it is hovered or focused', 
   await page.keyboard.press('Tab');
   await expect(forwardHint).toHaveCSS('opacity', '1');
   await expect(rewindHint).toHaveCSS('opacity', '0');
+});
+
+const time = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime);
+
+test('the controls fade while playing and come back; jumps and the timeline move the video', async ({ page }) => {
+  await openVideo(page);
+  const chrome = page.locator('.player-chrome');
+  await expect(chrome).toHaveCSS('opacity', '1');
+  await page.locator('video').evaluate((v: HTMLVideoElement) => { v.muted = true; });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(chrome).toHaveCSS('opacity', '0', { timeout: 8000 });
+
+  await page.keyboard.press('k');
+  await expect(chrome).toHaveCSS('opacity', '1');
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+
+  await page.getByRole('slider', { name: 'Seek' }).fill('20');
+  await expect.poll(() => time(page)).toBeCloseTo(20, 0);
+  await page.getByRole('button', { name: 'Forward 10 seconds' }).click();
+  await expect.poll(() => time(page)).toBeCloseTo(30, 0);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => time(page)).toBeCloseTo(25, 0);
+  await page.keyboard.press('j');
+  await expect.poll(() => time(page)).toBeCloseTo(15, 0);
+});
+
+test('on a phone a tap shows the controls and a double tap skips', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile', 'Touch behaviour.');
+  await openVideo(page);
+  await page.locator('video').evaluate((v: HTMLVideoElement) => { v.muted = true; return v.play(); });
+  const chrome = page.locator('.player-chrome');
+  await expect(chrome).toHaveCSS('opacity', '0', { timeout: 8000 });
+  const box = (await page.locator('video').boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + 30);
+  await expect(chrome).toHaveCSS('opacity', '1');
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+
+  const before = await time(page);
+  await page.touchscreen.tap(box.x + box.width * 0.85, box.y + 30);
+  await page.touchscreen.tap(box.x + box.width * 0.85, box.y + 30);
+  await expect.poll(() => time(page)).toBeGreaterThan(before + 9);
 });

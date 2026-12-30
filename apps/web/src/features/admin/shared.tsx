@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/misc';
 
 export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-sans text-base font-semibold">{title}</h2>
         {actions}
@@ -17,10 +17,14 @@ export function Section({ title, children, actions }: { title: string; children:
   );
 }
 
+/** Values that need no column name beside them on phones. */
+const SELF_EVIDENT = new Set(['Status', 'Price', 'Amount']);
+
 export function Table({ caption, head, children }: { caption: string; head: string[]; children: ReactNode }) {
   return (
-    <div className="min-w-0 max-w-full overflow-x-auto">
-      <table className="w-full text-left text-sm">
+    <div className="min-w-0 max-w-full sm:overflow-x-auto">
+      {/* On phones each row becomes a two-line list item; its middle cells then carry their column name (index.css). */}
+      <table className="stack-table w-full text-left text-sm" style={Object.fromEntries(head.map((h, i) => [`--col-${i + 1}`, h && !SELF_EVIDENT.has(h) ? `"${h}"` : 'none'])) as CSSProperties}>
         <caption className="sr-only">{caption}</caption>
         <thead className="border-b border-line text-xs text-muted">
           <tr>{head.map((h, index) => <th key={index} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">{h || <span className="sr-only">Actions</span>}</th>)}</tr>

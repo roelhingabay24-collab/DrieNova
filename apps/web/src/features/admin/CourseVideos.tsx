@@ -1,6 +1,7 @@
 import { formatMinutes, type Lesson } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { VideoPlayer } from '@/features/learning/VideoPlayer';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/field';
 import { FileUploadCard } from '@/components/ui/image-upload';
@@ -184,14 +185,14 @@ export function UseLibraryDialog({ onDismiss, onUse }: { onDismiss: () => void; 
 
 /** Staff stay in /admin (ADR 0009), so this is where they check a lesson's file. */
 export function LessonMediaDialog({ lesson, onDismiss }: { lesson: Pick<Lesson, 'id' | 'title'>; onDismiss: () => void }) {
+  const player = useRef<HTMLVideoElement>(null);
   const media = useQuery({ queryKey: ['admin-lesson-media', lesson.id], queryFn: () => openSignedMedia('lesson', lesson.id), retry: false, gcTime: 0 });
   return (
     <EditorDialog title={lesson.title} onDismiss={onDismiss} wide>
       {media.isPending ? <div className="aspect-video motion-safe:animate-pulse rounded-lg bg-surface-2" /> :
        media.isError ? <Notice kind="error" title="The file could not be loaded">{friendlyError(media.error)}</Notice> :
        media.data.mediaType === 'application/pdf' ? <a href={media.data.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">Open the PDF</a> : (
-        <video src={media.data.url} controls autoPlay playsInline preload="metadata" controlsList="nodownload" aria-label={lesson.title}
-          className="aspect-video w-full rounded-lg bg-black" onError={() => void media.refetch()} />
+        <VideoPlayer videoRef={player} src={media.data.url} title={lesson.title} autoPlay onError={() => void media.refetch()} />
       )}
     </EditorDialog>
   );

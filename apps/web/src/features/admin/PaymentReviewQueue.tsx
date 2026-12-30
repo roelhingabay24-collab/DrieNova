@@ -203,13 +203,13 @@ export function ReviewQueue() {
   const count = visible ? visible.submissions.length + visible.pending.length : 0;
   return (
     <div className="space-y-4">
-      <nav aria-label="Payment status" className="flex flex-wrap gap-1 border-b border-line">
+      <nav aria-label="Payment status" className="flex gap-1 overflow-x-auto border-b border-line">
         {(Object.keys(tabs) as Tab[]).map((status) => <button key={status} type="button" aria-current={tab === status ? 'page' : undefined} onClick={() => navigate(status, 0)}
-          className={`min-h-10 border-b-2 px-3 text-sm ${tab === status ? 'border-accent font-semibold text-ink' : 'border-transparent text-muted'}`}>{tabs[status]}</button>)}
+          className={`min-h-11 shrink-0 cursor-pointer border-b-2 px-3 text-sm transition-colors hover:text-ink ${tab === status ? 'border-accent font-semibold text-ink' : 'border-transparent text-muted'}`}>{tabs[status]}</button>)}
       </nav>
       {notice && <Notice kind="success">{notice}</Notice>}
       <div className="flex flex-wrap items-end gap-3">
-        <SelectField label="Payments for" value={scope} onChange={(event) => navigate(tab, 0, search, { scope: event.target.value as Scope, session: '' })}>
+        <SelectField className="max-sm:w-full sm:w-56" label="Payments for" value={scope} onChange={(event) => navigate(tab, 0, search, { scope: event.target.value as Scope, session: '' })}>
           <option value="all">Everything</option><option value="mentorship">Mentorship</option><option value="other">Courses and memberships</option>
         </SelectField>
         {scope === 'mentorship' && <SelectField label="Session" className="min-w-0 max-w-full" value={session} onChange={(event) => navigate(tab, 0, search, { scope, session: event.target.value })}>
@@ -217,12 +217,12 @@ export function ReviewQueue() {
           {session && !sessions.data?.some((row) => row.id === session) && <option value={session}>Selected session</option>}
           {sessions.data?.map((row) => <option key={row.id} value={row.id}>{row.topic}, {formatTimeRange(row.starts_at, row.ends_at)}</option>)}
         </SelectField>}
-      </div>
-      {tab !== 'pending' && <form key={`${tab}/${search}`} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      {tab !== 'pending' && <form key={`${tab}/${search}`} className="flex items-end gap-2 max-sm:w-full sm:ml-auto" onSubmit={(event) => {
         event.preventDefault();
         navigate(tab, 0, String(new FormData(event.currentTarget).get('reference') ?? '').trim());
-      }}><TextField label="Payment reference" name="reference" type="search" defaultValue={search} maxLength={80} /><Button type="submit" variant="secondary">Search</Button>
+      }}><TextField className="min-w-0 flex-1 sm:w-60" label="Payment reference" name="reference" type="search" defaultValue={search} maxLength={80} /><Button type="submit" variant="secondary">Search</Button>
         {search && <Button variant="ghost" onClick={() => navigate(tab, 0)}>Clear</Button>}</form>}
+      </div>
       <div>
         {rows.isPending ? <LoadingBlock /> : rows.isError ? <ErrorNotice error={rows.error} onRetry={() => void rows.refetch()} /> : count === 0 ? (
           <EmptyState title={search ? 'No matching payments' : tab === 'submitted' ? 'Nothing to review' : 'No orders on this page'} />

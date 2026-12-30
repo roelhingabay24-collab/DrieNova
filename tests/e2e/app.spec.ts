@@ -332,7 +332,7 @@ test.describe('admin', () => {
     await page.screenshot({ path: shot('admin-trades', info.project.name), fullPage: true });
 
     await page.goto('/admin/promotions');
-    await expect(page.getByText('LAUNCH10 · all')).toBeVisible();
+    await expect(page.getByText('LAUNCH10 · everything')).toBeVisible();
     await still(page);
     await page.screenshot({ path: shot('admin-promotions', info.project.name), fullPage: true });
   });

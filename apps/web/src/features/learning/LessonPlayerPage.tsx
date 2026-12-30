@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Award, CheckCircle2, ChevronLeft, Clock, Lock, NotebookPen, Play, PlayCircle, Trash2 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
 import { AppShellContext, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
@@ -13,11 +13,11 @@ import { formatDuration, useCourse, useCourseAccess } from '@/features/catalog/q
 import { openSignedMedia } from '@/features/trades/queries';
 import { CertificateDialog } from './CertificateDialog';
 import {
-  formatTimestamp, loadLessonNotes, loadPlaybackSpeed, MAX_LESSON_NOTES, MAX_NOTE_LENGTH, saveLessonNotes,
-  type LessonNote, type PlaybackSpeed,
+  formatTimestamp, loadLessonNotes, MAX_LESSON_NOTES, MAX_NOTE_LENGTH, saveLessonNotes,
+  type LessonNote,
 } from './lessonNotes';
 import { answers, useLessonPractice, type Answer, type Practice } from './lessonPractice';
-import { useStageFullscreen, useVideoShortcuts, VideoControlsBar } from './VideoControlsBar';
+import { VideoPlayer } from './VideoPlayer';
 
 const SAVE_EVERY_SECONDS = 15;
 
@@ -124,14 +124,14 @@ function LessonNotesCard({
           <NotebookPen aria-hidden className="size-4 text-accent-text" />
           Timestamped notes
         </h2>
-        <span className="font-mono text-xs tabular text-muted">
+        <span className="text-[13px] tabular text-muted">
           {notes.length} {notes.length === 1 ? 'note' : 'notes'} · Private on this device
         </span>
       </div>
 
       <form onSubmit={addNote} className="mt-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/60 px-2.5 py-0.5 font-mono text-[11px] tabular text-ink">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/60 px-2.5 py-0.5 text-xs tabular text-ink">
             <Clock aria-hidden className="size-3 text-accent-text" />
             Pin at {formatTimestamp(activeSecond)}
           </span>
@@ -192,6 +192,7 @@ function LessonNotesCard({
 export function LessonPlayerPage() {
   const inApp = useContext(AppShellContext);
   const navigate = useNavigate();
+  const startNow = Boolean((useLocation().state as { play?: boolean } | null)?.play);
   const { slug, lessonId } = useParams();
   const { userId, displayName, email } = useAuth();
   const qc = useQueryClient();
@@ -202,7 +203,6 @@ export function LessonPlayerPage() {
   const lastSaved = useRef(0);
   const [savedLesson, setSavedLesson] = useState<string | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
-  const [speed, setSpeed] = useState<PlaybackSpeed>(() => loadPlaybackSpeed());
   const [currentTime, setCurrentTime] = useState(0);
   const [upNextCountdown, setUpNextCountdown] = useState<number | null>(null);
   const [certOpen, setCertOpen] = useState(false);
@@ -242,9 +242,8 @@ export function LessonPlayerPage() {
     userId && canWatch && lessons.length > 0
     && lessons.every((l) => l.id === savedLesson || progress.data?.get(l.id)?.completed),
   );
-  const stageRef = useRef<HTMLDivElement>(null);
-  const fullscreen = useStageFullscreen(stageRef, videoRef);
-  useVideoShortcuts(videoRef, speed, setSpeed, canWatch, fullscreen.toggle);
+  // Going on from the player (its Next button or the countdown) starts the next lesson right away.
+  const goNext = () => { setUpNextCountdown(null); navigate(`/courses/${slug}/lessons/${nextLesson!.id}`, { state: { play: true } }); };
 
   useEffect(() => {
     lastSaved.current = 0;
@@ -257,7 +256,7 @@ export function LessonPlayerPage() {
     if (upNextCountdown === null || !nextLesson || !canWatchNext) return;
     if (upNextCountdown <= 0) {
       setUpNextCountdown(null);
-      navigate(`/courses/${slug}/lessons/${nextLesson.id}`);
+      navigate(`/courses/${slug}/lessons/${nextLesson.id}`, { state: { play: true } });
       return;
     }
     const timer = window.setTimeout(() => setUpNextCountdown((s) => (s !== null ? s - 1 : null)), 1000);
@@ -306,71 +305,33 @@ export function LessonPlayerPage() {
             <ChevronLeft aria-hidden className="size-4" /> {course.data.title}
           </Link>
         )}
-        <div ref={stageRef} className="video-stage">
-        <div className="video-stage-media relative aspect-video overflow-hidden rounded-xl border border-line bg-surface-2/60">
-          {!canWatch && access.isError ? <div className="grid h-full place-items-center p-4"><ErrorNotice error={access.error} onRetry={() => void access.refetch()} /></div> :
-          !canWatch && userId && access.isPending ? <div className="grid h-full place-items-center p-6"><LoadingBlock label="Checking course access" /></div> : !canWatch ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink">
-              <Lock aria-hidden className="size-8 text-muted" />
-              <p className="font-semibold">This lesson is part of the full course.</p>
-              <ButtonLink to={`/courses/${slug}`}>{userId ? 'Get the course' : 'See the course'}</ButtonLink>
+        <VideoPlayer
+          videoRef={videoRef}
+          src={canWatch ? media.data?.url : undefined}
+          title={lesson.title}
+          autoPlay={startNow}
+          next={nextLesson && canWatchNext ? { title: nextLesson.title, go: goNext } : undefined}
+          className="max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:rounded-none"
+          fallback={(
+            <div className="grid size-full place-items-center bg-surface-2 p-4 text-ink">
+              {!canWatch && access.isError ? <ErrorNotice error={access.error} onRetry={() => void access.refetch()} />
+                : !canWatch && userId && access.isPending ? <LoadingBlock label="Checking course access" />
+                : !canWatch ? (
+                  <div className="flex flex-col items-center gap-3 text-center">
+                    <Lock aria-hidden className="size-8 text-muted" />
+                    <p className="font-semibold">This lesson is part of the full course.</p>
+                    <ButtonLink to={`/courses/${slug}`}>{userId ? 'Get the course' : 'See the course'}</ButtonLink>
+                  </div>
+                ) : media.isError ? <Notice kind="error" title="Video unavailable">{(media.error as Error).message}</Notice>
+                : <p className="text-sm text-muted" role="status">Preparing video…</p>}
             </div>
-          ) : media.isError ? (
-            <div className="flex h-full items-center justify-center p-6"><Notice kind="error" title="Video unavailable">{(media.error as Error).message}</Notice></div>
-          ) : media.data ? (
-            <video
-              ref={videoRef}
-              key={media.data.url}
-              src={media.data.url}
-              controls
-              playsInline
-              preload="metadata"
-              controlsList="nodownload nofullscreen"
-              className="size-full bg-black"
-              onDoubleClick={fullscreen.toggle}
-              onLoadedMetadata={(e) => {
-                e.currentTarget.playbackRate = speed;
-                const start = progress.data?.get(lesson.id)?.seconds ?? 0;
-                if (start > 5 && start < e.currentTarget.duration - 5) {
-                  e.currentTarget.currentTime = start;
-                  setCurrentTime(start);
-                }
-              }}
-              onTimeUpdate={(e) => {
-                const t = e.currentTarget.currentTime;
-                setCurrentTime(t);
-                if (userId && Math.abs(t - lastSaved.current) >= SAVE_EVERY_SECONDS) {
-                  lastSaved.current = t;
-                  void save(t);
-                }
-              }}
-              // Pausing is the usual "leave for now" moment: save the exact position, not the last 15s mark.
-              onPause={(e) => {
-                const t = e.currentTarget.currentTime;
-                setCurrentTime(t);
-                if (userId && !e.currentTarget.ended && Math.abs(t - lastSaved.current) >= 1) {
-                  lastSaved.current = t;
-                  void save(t);
-                }
-              }}
-              onEnded={(e) => {
-                void save(e.currentTarget.duration, true);
-                if (nextLesson && canWatchNext) setUpNextCountdown(5);
-              }}
-              // A signed link expired mid-session: fetch a fresh one and resume.
-              onError={() => void media.refetch()}
-            >
-              <track kind="captions" />
-            </video>
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-muted" role="status">Preparing video…</div>
           )}
-          {upNextCountdown !== null && nextLesson && canWatchNext && (
-            <div role="status" className="motion-pop absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center text-white backdrop-blur-xs">
-              <p className="font-mono text-xs uppercase tracking-wider text-white/75">Up next in {upNextCountdown}s</p>
+          overlay={upNextCountdown !== null && nextLesson && canWatchNext && (
+            <div role="status" className="motion-pop absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center text-white backdrop-blur-xs">
+              <p className="text-sm text-white/80 tabular">Up next in {upNextCountdown}s</p>
               <p className="max-w-md text-lg font-semibold">{nextLesson.title}</p>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button size="sm" onClick={() => { setUpNextCountdown(null); navigate(`/courses/${slug}/lessons/${nextLesson.id}`); }}>
+                <Button size="sm" onClick={goNext}>
                   Play now
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => setUpNextCountdown(null)}>
@@ -379,15 +340,44 @@ export function LessonPlayerPage() {
               </div>
             </div>
           )}
-        </div>
-        {canWatch && media.data && <VideoControlsBar videoRef={videoRef} speed={speed} onSpeed={setSpeed} fullscreen={fullscreen} />}
-        </div>
-        <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+          onLoadedMetadata={(e) => {
+            const start = progress.data?.get(lesson.id)?.seconds ?? 0;
+            if (start > 5 && start < e.currentTarget.duration - 5) {
+              e.currentTarget.currentTime = start;
+              setCurrentTime(start);
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            setCurrentTime(t);
+            if (userId && Math.abs(t - lastSaved.current) >= SAVE_EVERY_SECONDS) {
+              lastSaved.current = t;
+              void save(t);
+            }
+          }}
+          // Pausing is the usual "leave for now" moment: save the exact position, not the last 15s mark.
+          onPause={(e) => {
+            const t = e.currentTarget.currentTime;
+            setCurrentTime(t);
+            if (userId && !e.currentTarget.ended && Math.abs(t - lastSaved.current) >= 1) {
+              lastSaved.current = t;
+              void save(t);
+            }
+          }}
+          onEnded={(e) => {
+            void save(e.currentTarget.duration, true);
+            if (nextLesson && canWatchNext) setUpNextCountdown(5);
+          }}
+          // A signed link expired mid-session: fetch a fresh one and resume.
+          onError={() => void media.refetch()}
+        >
+          <track kind="captions" />
+        </VideoPlayer>
+        <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
           <div>
-            {inApp
-              ? <h2 className="text-2xl font-semibold">{lesson.title}</h2>
-              : <h1 className="text-3xl font-semibold">{lesson.title}</h1>}
-            {lesson.summary && <p className="mt-2 max-w-2xl text-muted">{lesson.summary}</p>}
+            {/* In the app the page header already names the lesson. */}
+            {!inApp && <h1 className="mb-2 text-2xl font-semibold sm:text-3xl">{lesson.title}</h1>}
+            {lesson.summary && <p className="max-w-2xl text-muted">{lesson.summary}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {prevLesson && canWatchPrev && <ButtonLink to={`/courses/${slug}/lessons/${prevLesson.id}`} variant="ghost">Previous</ButtonLink>}
@@ -408,7 +398,7 @@ export function LessonPlayerPage() {
         {canWatch && check.data && <KnowledgeCheck key={lesson.id} practice={check.data} />}
         {canWatch && check.isError && <div className="mt-4"><ErrorNotice error={check.error} onRetry={() => void check.refetch()} /></div>}
         {canWatch && userId && (
-          <LessonNotesCard userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
+          <LessonNotesCard key={lesson.id} userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
         )}
         {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Sign in to save your progress.</Notice>}
       </div>
@@ -476,9 +466,8 @@ export function LessonPlayerPage() {
   if (inApp) {
     return (
       <>
-        <PageHeader eyebrow={course.data.title} title={lesson.title}
-          actions={<ButtonLink to={`/courses/${slug}`} variant="ghost" size="sm"><ChevronLeft aria-hidden className="size-4" />Course home</ButtonLink>} />
-        <div className="pb-8">{body}</div>
+        <PageHeader eyebrow={course.data.title} title={lesson.title} back={{ to: `/courses/${slug}`, label: 'Course home' }} />
+        <div className="pb-8 max-sm:mt-0!">{body}</div>
         {certOpen && userId && (
           <CertificateDialog
             recipientName={displayName ?? email ?? 'Member'}

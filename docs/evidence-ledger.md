@@ -10,6 +10,18 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-31: Interface polish and one video player (before going live)
+
+- **Built:** ADR 0019 (controls on the picture in every player), phone layouts for admin tables, a bottom menu for admin on phones, and polish on member, admin and help pages. No database, function or permission change.
+- **Checks:** 378 unit, component and database tests, typecheck, contrast, standards gate and build passed. Browser: 265 passed, 11 skipped, 6 failed. The 6 looked for wording changed on purpose ("all" is now "everything"; "Owned" shares the lesson-count line); the two checks were updated and all 10 related runs passed.
+- **Looked at:** screenshots of 43 screens on desktop and mobile, before and after, with sample data; six of them also in the light theme. The owner approved from those pictures.
+- **Not verified:** a real phone, iPhone full screen, and the `/mfa` page picture. Contrast of white controls over a video was judged by eye.
+
+## 2026-12-30: New videos on Cloudflare R2 live
+
+- **Applied and deployed (owner approved):** migration `20270101000100`, functions `video-storage` and `get-signed-media`, PR #14; the R2 switch is on.
+- **Not verified:** the owner's first real upload to R2 and its playback.
+
 ## 2026-12-30: New videos on Cloudflare R2 (before going live)
 
 - **Built:** ADR 0018, migration `20270101000100`, function `video-storage`, R2 links in `get-signed-media`.

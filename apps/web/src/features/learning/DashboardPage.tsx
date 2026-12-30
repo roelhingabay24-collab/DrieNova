@@ -85,9 +85,12 @@ function CourseLine({ c, featured, onCertificate }: { c: LibraryCourse; featured
   const status = c.lessonCount === 0 ? 'Lessons coming soon' : c.completed === 0 ? 'Not started' : `${c.completed} of ${c.lessonCount} lessons complete`;
   return (
     <li className="flex min-h-18 items-center justify-between gap-4 border-b border-line py-3">
-      <Link to={`/courses/${c.slug}`} className="min-w-0 rounded-md outline-offset-4 hover:underline">
+      <Link to={`/courses/${c.slug}`} className="min-w-0 flex-1 rounded-md outline-offset-4 hover:underline">
         <span className="block text-[17px] leading-snug font-medium">{c.title}</span>
         <span className="mt-0.5 block text-[15px] text-muted">{status}</span>
+        {c.completed > 0 && !finished(c) && (
+          <span aria-hidden className="mt-2.5 block h-1 w-40 max-w-full overflow-hidden rounded-full bg-surface-2"><span className="motion-fill block h-full rounded-full bg-accent" style={{ width: `${(c.completed / c.lessonCount) * 100}%` }} /></span>
+        )}
       </Link>
       <div className="-mr-3.5 flex shrink-0 items-center gap-1">
         {finished(c) && <Button variant="ghost" className="text-[15px]" onClick={() => onCertificate(c)}><Award aria-hidden className="size-4" /> Certificate</Button>}

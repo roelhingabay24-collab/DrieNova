@@ -1,12 +1,14 @@
 import { formatDate, formatDateTime, formatMinor, parsePesoToMinor, validatePromoCode } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, ChevronDown, Plus, Search } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronRight, Flag, Landmark, MailPlus, Plus, Search } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/field';
+import { FilterGroup } from '@/components/ui/filter-group';
 import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/cn';
 import { db, friendlyError } from '@/lib/supabase';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
 
@@ -24,40 +26,53 @@ export function AdminOverviewPage() {
     },
   });
   const metrics = stats.isError ? undefined : stats.data;
-  const groups = [
-    { title: 'Work queue', items: [
-      { label: 'Payments to review', value: metrics?.reviews, to: '/admin/payments?status=submitted' },
-      { label: 'Invitation requests', value: metrics?.requests, to: '/admin/invitations?view=requests' },
-      { label: 'Open reports', value: metrics?.reports, to: '/admin/moderation' },
-    ] },
-    { title: 'Activity', items: [
+  const queue = [
+      { label: 'Payments to review', value: metrics?.reviews, to: '/admin/payments?status=submitted', icon: Landmark },
+      { label: 'Invitation requests', value: metrics?.requests, to: '/admin/invitations?view=requests', icon: MailPlus },
+      { label: 'Open reports', value: metrics?.reports, to: '/admin/moderation', icon: Flag },
+  ];
+  const activity: { label: string; value: ReactNode; to: string; note?: string }[] = [
       { label: 'Paid revenue, last 30 days', value: metrics?.revenue != null ? formatMinor(metrics.revenue) : undefined, to: '/admin/revenue', note: metrics?.orders != null ? `${metrics.orders} paid orders` : undefined },
       { label: 'Pending orders', value: metrics?.pending_orders, to: '/admin/payments?status=pending' },
       { label: 'Published courses', value: metrics?.courses, to: '/admin/courses' },
       { label: 'Posts in the member feed', value: metrics?.trades, to: '/admin/trades' },
-    ] },
   ];
   return (
     <>
       <PageHeader eyebrow="Admin" title="Overview" />
       {stats.isPending ? <LoadingBlock /> : <div className="space-y-8">
         {stats.isError && <ErrorNotice error={stats.error} onRetry={() => void stats.refetch()} />}
-        {groups.map((group) => <section key={group.title} aria-label={group.title}>
-          <h2 className="mb-3 text-lg font-semibold tracking-tight">{group.title}</h2>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {group.items.map((item) => {
-              const urgent = group.title === 'Work queue' && typeof item.value === 'number' && item.value > 0;
+        <section aria-label="Work queue">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Work queue</h2>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {queue.map(({ label, value, to, icon: Icon }) => {
+              const waiting = typeof value === 'number' && value > 0;
               return (
-                <Link key={item.label} to={item.to} className={`relative min-w-0 rounded-xl border p-3 transition-colors hover:border-accent sm:p-4 ${urgent ? 'border-warn/50 bg-warn-soft/25' : 'border-line bg-surface'}`}>
-                  <ArrowUpRight aria-hidden className={`absolute right-3 top-3 size-4 ${urgent ? 'text-warn' : 'text-muted'}`} />
-                  <p className="pr-3 text-sm text-muted">{item.label}</p>
-                  <p className={`mt-2 font-semibold tabular-nums sm:text-xl ${urgent ? 'text-warn' : ''}`}>{item.value ?? 'Unavailable'}</p>
-                  {'note' in item && item.note && <p className="mt-1 text-xs text-muted">{item.note}</p>}
-                </Link>
+                <li key={label}>
+                  <Link to={to} className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/50 sm:gap-4">
+                    <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-lg', waiting ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-muted')}><Icon className="size-4.5" /></span>
+                    <span className="min-w-0 flex-1 text-[15px] font-medium">{label}</span>
+                    <span className={cn('tabular-nums', waiting ? 'text-lg font-semibold text-warn' : 'text-sm text-muted')}>{value === 0 ? <><span className="sr-only">0, </span>All done</> : value ?? 'Unavailable'}</span>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-colors group-hover:text-ink" />
+                  </Link>
+                </li>
               );
             })}
+          </ul>
+        </section>
+        <section aria-label="Activity">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Activity</h2>
+          {/* One strip split by hairlines; the 1px gaps show the line colour behind the cells. */}
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line xl:grid-cols-4">
+            {activity.map((item) => (
+              <Link key={item.label} to={item.to} className="min-w-0 bg-surface p-4 transition-colors hover:bg-surface-2 sm:p-5">
+                <p className="text-sm text-muted">{item.label}</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums sm:text-2xl">{item.value ?? 'Unavailable'}</p>
+                {item.note && <p className="mt-1 text-[13px] text-muted">{item.note}</p>}
+              </Link>
+            ))}
           </div>
-        </section>)}
+        </section>
       </div>}
     </>
   );
@@ -69,6 +84,8 @@ interface Promotion {
   id: string; code: string | null; label: string; enabled: boolean; discount_type: 'fixed' | 'percent'; discount_value: number;
   scope: 'all' | 'course' | 'plan'; scope_product_id: string | null; starts_at: string | null; ends_at: string | null; max_redemptions: number | null;
 }
+
+const SCOPE = { all: 'everything', course: 'one course', plan: 'one plan' } as const;
 
 export function AdminPromotionsPage() {
   const qc = useQueryClient();
@@ -147,10 +164,10 @@ export function AdminPromotionsPage() {
             <Table caption="Promotions" head={['Promotion', 'Discount', 'Window', 'Used', 'Status']}>
               {promos.data.rows.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-3 py-2.5"><span className="font-medium">{p.label}</span><span className="block font-mono text-xs text-muted">{p.code ?? 'Automatic'} · {p.scope}</span></td>
-                  <td className="px-3 py-2.5 font-mono tabular">{p.discount_type === 'percent' ? `${p.discount_value}%` : formatMinor(p.discount_value)}</td>
+                  <td className="px-3 py-2.5"><span className="font-medium">{p.label}</span><span className="block font-mono text-xs text-muted">{p.code ?? 'Automatic'} · {SCOPE[p.scope]}</span></td>
+                  <td className="px-3 py-2.5 tabular">{p.discount_type === 'percent' ? `${p.discount_value}%` : formatMinor(p.discount_value)}</td>
                   <td className="px-3 py-2.5 text-xs text-muted">{p.starts_at ? formatDate(p.starts_at) : 'Now'} – {p.ends_at ? formatDate(p.ends_at) : 'No end'}</td>
-                  <td className="px-3 py-2.5 font-mono tabular">{p.used}{p.max_redemptions ? ` / ${p.max_redemptions}` : ''}</td>
+                  <td className="px-3 py-2.5 tabular">{p.used}{p.max_redemptions ? ` / ${p.max_redemptions}` : ''}</td>
                   <td className="px-3 py-2.5"><Button size="sm" variant={p.enabled ? 'secondary' : 'ghost'} onClick={() => toggle(p)} aria-pressed={p.enabled}>{p.enabled ? 'Enabled' : 'Disabled'}</Button></td>
                 </tr>
               ))}
@@ -236,9 +253,9 @@ function MemberDetail({ user }: { user: FoundUser }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-semibold">{user.display_name}</p><span className="text-sm text-muted">{user.email}</span>
-        <Badge tone={user.status === 'active' ? 'long' : 'short'}>{user.status}</Badge>
+        <Badge className="capitalize" tone={user.status === 'active' ? 'long' : 'short'}>{user.status}</Badge>
         {waitingForCode(user) && <Badge tone="warn">Waiting for invitation code</Badge>}
-        {d.roles.map((r) => <Badge key={r} tone="accent">{r}</Badge>)}
+        {d.roles.map((r) => <Badge key={r} tone="accent" className="capitalize">{r}</Badge>)}
       </div>
       {waitingForCode(user) && (
         <Notice kind="warn" title="This account has not entered an invitation code">
@@ -316,9 +333,9 @@ export function AdminMembersPage() {
       <PageHeader eyebrow="People" title="Members">People appear here after they first sign in with Google. Every grant, revocation and status change requires a reason and is written to the audit log.</PageHeader>
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Section title="Find a member">
-          <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (query.trim().length >= 3) search.mutate(query.trim()); }}>
-            <TextField label="Email or name" value={query} onChange={(e) => setQuery(e.target.value)} hint="At least 3 characters." className="flex-1" />
-            <Button type="submit" aria-label="Search" loading={search.isPending}><Search aria-hidden className="size-4" /></Button>
+          <form onSubmit={(e) => { e.preventDefault(); if (query.trim().length >= 3) search.mutate(query.trim()); }}>
+            <TextField label="Email or name" value={query} onChange={(e) => setQuery(e.target.value)} hint="At least 3 characters."
+              trailing={<Button type="submit" size="sm" variant="ghost" aria-label="Search" loading={search.isPending}>{!search.isPending && <Search aria-hidden className="size-4" />}</Button>} />
           </form>
           {search.isError && <Notice kind="error" className="mt-3">{(search.error as Error).message}</Notice>}
           <ul className="mt-4 space-y-1">
@@ -402,6 +419,9 @@ export function AdminModerationPage() {
 
 // ------------------------------------------------------------------ revenue
 
+type Period = '7' | '30' | '90';
+const PERIODS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }] as const;
+
 export function AdminRevenuePage() {
   const [days, setDays] = useState(30);
   const revenue = useQuery({
@@ -415,29 +435,35 @@ export function AdminRevenuePage() {
   });
   const max = Math.max(1, ...(revenue.data ?? []).map((r) => r.gross_minor));
   const total = (revenue.data ?? []).reduce((s, r) => s + r.gross_minor, 0);
+  const orders = (revenue.data ?? []).reduce((s, r) => s + r.paid_orders, 0);
+  const discounts = (revenue.data ?? []).reduce((s, r) => s + r.discount_minor, 0);
   return (
     <>
-      <PageHeader eyebrow="Commerce" title="Revenue" actions={
-        <SelectField label="Period" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
-          <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
-        </SelectField>
-      }>Verified paid orders only, by Manila calendar day. Refunded and disputed orders are excluded. Bank and gateway fees are not deducted.</PageHeader>
+      <PageHeader eyebrow="Commerce" title="Revenue">Verified paid orders only, by Manila calendar day. Refunded and disputed orders are excluded. Bank and gateway fees are not deducted.</PageHeader>
+      <FilterGroup label="Period" className="mb-4" options={PERIODS} value={String(days) as Period} onChange={(next) => setDays(Number(next))} />
       {revenue.isPending ? <LoadingBlock /> : revenue.isError ? <ErrorNotice error={revenue.error} /> : revenue.data.length === 0 ? (
         <EmptyState title="No paid orders in this period" />
       ) : (
-        <Section title={`Total ${formatMinor(total)}`}>
+        <>
+        <dl className="mb-4 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-line bg-line">
+          {[['Total', formatMinor(total)], ['Paid orders', String(orders)], ['Discounts given', formatMinor(discounts)]].map(([label, value]) => (
+            <div key={label} className="min-w-0 bg-surface p-3.5 sm:p-5"><dt className="text-[13px] text-muted sm:text-sm">{label}</dt><dd className="mt-1.5 text-base font-semibold tabular-nums wrap-anywhere sm:text-2xl">{value}</dd></div>
+          ))}
+        </dl>
+        <Section title="By day">
           <Table caption="Revenue by day" head={['Day', 'Orders', 'Gross', 'Discounts', '']}>
             {revenue.data.map((r) => (
               <tr key={r.day}>
                 <td className="whitespace-nowrap px-3 py-2">{formatDate(`${r.day}T00:00:00+08:00`)}</td>
-                <td className="px-3 py-2 font-mono tabular">{r.paid_orders}</td>
-                <td className="px-3 py-2 font-mono tabular">{formatMinor(r.gross_minor)}</td>
-                <td className="px-3 py-2 font-mono tabular text-muted">{formatMinor(r.discount_minor)}</td>
-                <td className="w-1/3 px-3 py-2" aria-hidden><div className="motion-fill h-2 rounded-full bg-accent" style={{ width: `${(r.gross_minor / max) * 100}%` }} /></td>
+                <td className="px-3 py-2 tabular">{r.paid_orders}</td>
+                <td className="px-3 py-2 tabular">{formatMinor(r.gross_minor)}</td>
+                <td className="px-3 py-2 tabular text-muted">{formatMinor(r.discount_minor)}</td>
+                <td className="w-1/3 px-3 py-2 max-sm:hidden" aria-hidden><div className="motion-fill h-2 rounded-full bg-accent" style={{ width: `${(r.gross_minor / max) * 100}%` }} /></td>
               </tr>
             ))}
           </Table>
         </Section>
+        </>
       )}
     </>
   );
@@ -558,6 +584,9 @@ export function AdminAuditPage() {
   );
 }
 
+/** `mentorship_for_members` reads "Mentorship for members". The key stays visible, because the audit log uses it. */
+const settingName = (key: string) => (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' ').replace(/\bmfa\b/i, 'MFA');
+
 export function AdminSettingsPage() {
   const qc = useQueryClient();
   const settings = useQuery({
@@ -578,7 +607,7 @@ export function AdminSettingsPage() {
     else if (typeof current === 'number') { value = Number(raw); if (!Number.isInteger(value) || (value as number) < 0) return setMsg({ kind: 'error', text: 'Use a whole number of 0 or more.' }); }
     else value = raw;
     const { error } = await db().from('settings').update({ value }).eq('key', key);
-    setMsg(error ? { kind: 'error', text: friendlyError(error) } : { kind: 'success', text: `Saved ${key}.` });
+    setMsg(error ? { kind: 'error', text: friendlyError(error) } : { kind: 'success', text: `Saved: ${settingName(key)}.` });
     void qc.invalidateQueries({ queryKey: ['admin-settings'] });
   }
   return (
@@ -586,26 +615,27 @@ export function AdminSettingsPage() {
       <PageHeader eyebrow="Configuration" title="Settings">Changes apply going forward. A published trade keeps the window it was published with.</PageHeader>
       {msg && <Notice kind={msg.kind} className="mb-4">{msg.text}</Notice>}
       {settings.isPending ? <LoadingBlock /> : settings.isError ? <ErrorNotice error={settings.error} /> : (
-        <div className="space-y-3">
+        <Card><ul className="divide-y divide-line">
           {settings.data.map((s) => (
-            <Card key={s.key} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="max-w-xl">
-                <p className="font-mono text-sm font-semibold">{s.key}</p>
-                <p className="text-sm text-muted">{s.description}</p>
+            <li key={s.key} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5">
+              <div className="max-w-xl min-w-0">
+                <p className="text-[15px] font-semibold">{settingName(s.key)}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-muted">{s.description}</p>
+                <p className="mt-1 font-mono text-xs text-muted wrap-anywhere">{s.key}</p>
               </div>
-              <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void save(s.key, s.value); }}>
+              <form aria-label={settingName(s.key)} className="flex shrink-0 items-end gap-2 [&_label]:sr-only" onSubmit={(e) => { e.preventDefault(); void save(s.key, s.value); }}>
                 {typeof s.value === 'boolean' ? (
                   <SelectField label="Value" value={drafts[s.key] ?? String(s.value)} onChange={(e) => setDrafts({ ...drafts, [s.key]: e.target.value })}>
                     <option value="true">On</option><option value="false">Off</option>
                   </SelectField>
                 ) : (
-                  <TextField label="Value" value={drafts[s.key] ?? String(s.value)} onChange={(e) => setDrafts({ ...drafts, [s.key]: e.target.value })} className="w-32" />
+                  <TextField label="Value" value={drafts[s.key] ?? String(s.value)} onChange={(e) => setDrafts({ ...drafts, [s.key]: e.target.value })} className="w-32 max-sm:flex-1" />
                 )}
-                <Button type="submit" size="md" variant="secondary">Save</Button>
+                <Button type="submit" size="md" variant="secondary" disabled={drafts[s.key] === undefined || drafts[s.key] === String(s.value)}>Save</Button>
               </form>
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul></Card>
       )}
     </>
   );

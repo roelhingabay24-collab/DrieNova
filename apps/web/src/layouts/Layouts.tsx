@@ -1,6 +1,6 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus,
-  Monitor, Moon, PlayCircle, Presentation, Search, Settings, Sun, Tag, UserRound, Users,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, Menu,
+  Monitor, Moon, PlayCircle, Presentation, Search, Settings, Sun, Tag, UserRound, Users, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -41,11 +41,12 @@ function useRouteFocus() {
 
 /**
  * The routed page, re-keyed on path so each navigation plays a short rise-in (opt-in motion only).
- * Search-param changes (filters, selection) keep the same key and do not re-animate.
+ * Search-param changes (filters, selection) keep the same key and do not re-animate. Lessons of one course
+ * share a key too: the player stays mounted, so going to the next lesson does not leave full screen.
  */
 function RoutedPage({ app = false }: { app?: boolean }) {
   const { pathname } = useLocation();
-  return <div key={pathname} className={cn('motion-page', app && 'app-page')}><Outlet /></div>;
+  return <div key={pathname.replace(/\/lessons\/.*/, '/lessons')} className={cn('motion-page', app && 'app-page')}><Outlet /></div>;
 }
 
 function useSignOut() {
@@ -160,7 +161,7 @@ const memberNav: NavItem[] = [
 ];
 
 // Shown only while mentorship is on for members, or to someone who already has a seat.
-const memberNavWithMentorship: NavItem[] = [...memberNav, { to: '/mentorship', label: 'Mentorship', short: 'Mentor', icon: Presentation }];
+const memberNavWithMentorship: NavItem[] = [...memberNav, { to: '/mentorship', label: 'Mentorship',  icon: Presentation }];
 
 const personalNav: NavItem[] = [
   { to: '/membership', label: 'Membership', icon: BadgeCheck },
@@ -170,7 +171,7 @@ const personalNav: NavItem[] = [
 const adminNav: NavItem[] = [
   { to: '/admin', label: 'Overview', icon: Gauge, end: true },
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
-  { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
+  { to: '/admin/videos', label: 'Video Library', short: 'Videos', icon: PlayCircle },
   { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
   { to: '/admin/mentorship', label: 'Mentorship', icon: Presentation },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
@@ -263,8 +264,8 @@ function AccountMenu({ name, email, inAdmin }: { name: string; email: string | n
  * The product shell, shared by the member app and the admin portal (each with its own nav, label and
  * routes). Sidebar on the canvas colour, content in an inset panel, ⌘K palette everywhere.
  */
-function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }: {
-  nav: NavItem[]; navLabel: string; home: string; badge?: string; mobileStrip?: boolean;
+function AppShell({ nav, navLabel, home, badge, secondary }: {
+  nav: NavItem[]; navLabel: string; home: string; badge?: string;
   /** A second, titled group of links under the main nav (the member app's "Personal"). */
   secondary?: { title: string; items: NavItem[] };
 }) {
@@ -338,27 +339,10 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
           </div>
         </header>
 
-        {mobileStrip && (
-          <details className="group border-b border-line bg-bg px-3 lg:hidden">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              Admin pages <ChevronDown aria-hidden className="size-4 text-muted group-open:rotate-180" />
-            </summary>
-          <nav aria-label={`${navLabel} (mobile)`} className="grid grid-cols-2 gap-1 pb-2">
-            {nav.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end}
-                onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
-                className={({ isActive }) => cn('flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm', isActive ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted')}>
-                <Icon aria-hidden className="size-4" />{label}
-              </NavLink>
-            ))}
-          </nav>
-          </details>
-        )}
-
         <div className="min-w-0 lg:flex lg:min-h-0 lg:py-2 lg:pr-2">
           <main id="main" ref={mainRef} tabIndex={-1}
             className={cn('min-h-[calc(100svh-3rem)] min-w-0 bg-surface outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-y-none lg:rounded-lg lg:border lg:border-line lg:pb-12',
-              mobileStrip ? 'pb-8' : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
+              'pb-[calc(5rem+env(safe-area-inset-bottom,0px))]')}>
             <RoutedPage app />
           </main>
         </div>
@@ -369,22 +353,70 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
   );
 }
 
+const bottomItem = 'relative flex min-h-14 w-full flex-col items-center justify-center gap-1 text-[11px] transition-colors';
+const bottomActive = 'font-semibold text-accent-text before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent';
+
+/** Phones: the main areas within thumb reach. `children` adds one more cell (the admin menu). */
+function BottomBar({ label, items, className, children }: { label: string; items: NavItem[]; className?: string; children?: ReactNode }) {
+  return (
+    <nav aria-label={label} className={cn('fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] lg:hidden', className)}>
+      {items.map(({ to, label: text, short, icon: Icon, end }) => (
+        <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(bottomItem, isActive ? bottomActive : 'text-muted hover:text-ink')}>
+          <Icon aria-hidden className="size-5" />
+          {short ?? text}
+        </NavLink>
+      ))}
+      {children}
+    </nav>
+  );
+}
+
+const adminDaily = ['/admin', '/admin/payments', '/admin/courses', '/admin/videos'].map((to) => adminNav.find((n) => n.to === to)!);
+
+/** The admin portal on phones: the four daily pages, and Menu for every page in its group. */
+function AdminBottomBar() {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const { pathname } = useLocation();
+  const elsewhere = !adminDaily.some((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)));
+  useEffect(() => { sheet.current?.close(); }, [pathname]);
+  return (
+    <>
+      <BottomBar label="Admin (mobile)" items={adminDaily}>
+        <button type="button" aria-haspopup="dialog" onClick={() => sheet.current?.showModal()} className={cn(bottomItem, 'cursor-pointer', elsewhere ? bottomActive : 'text-muted hover:text-ink')}>
+          <Menu aria-hidden className="size-5" />Menu
+        </button>
+      </BottomBar>
+      <dialog ref={sheet} aria-label="Admin pages" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+        className="sheet mt-auto mb-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface p-0 text-ink backdrop:bg-black/60 lg:hidden">
+        <div className="px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="flex min-h-12 items-center justify-between">
+            <h2 className="text-lg font-semibold">Admin pages</h2>
+            <button type="button" aria-label="Close menu" onClick={() => sheet.current?.close()} className="-mr-2 grid size-11 cursor-pointer place-items-center rounded-lg text-muted hover:text-ink"><X aria-hidden className="size-5" /></button>
+          </div>
+          <nav aria-label="All admin pages" className="grid grid-cols-2 gap-x-2">
+            {adminNav.map(({ to, label, icon: Icon, end, group }) => (
+              <div key={to} className="contents">
+                {group && <p className="col-span-2 mt-3 mb-1 px-2.5 text-xs font-medium text-muted">{group}</p>}
+                <NavLink to={to} end={end} onClick={() => sheet.current?.close()}
+                  className={({ isActive }) => cn('flex min-h-12 items-center gap-2.5 rounded-lg px-2.5 text-[15px]', isActive ? 'bg-accent-soft font-medium text-accent-text' : 'text-ink')}>
+                  <Icon aria-hidden className="size-4.5 text-muted" />{label}
+                </NavLink>
+              </div>
+            ))}
+          </nav>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 export function MemberLayout() {
   const nav = useMentorshipAvailable().data === true ? memberNavWithMentorship : memberNav;
   return (
     <>
       <AppShell nav={nav} navLabel="Member" home="/dashboard" secondary={{ title: 'Personal', items: personalNav }} />
-      {/* Mobile: the four primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
-      <nav aria-label="Member (mobile)" className={cn('landing-noir fixed inset-x-0 bottom-0 z-30 grid border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden', nav.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
-        {nav.map(({ to, label, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end}
-            className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] transition-colors',
-              isActive ? 'font-semibold text-accent-text before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:text-ink')}>
-            <Icon aria-hidden className="size-5" />
-            {short ?? label}
-          </NavLink>
-        ))}
-      </nav>
+      {/* Mobile: the primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
+      <BottomBar label="Member (mobile)" items={nav} className="landing-noir" />
     </>
   );
 }
@@ -393,7 +425,10 @@ export function MemberLayout() {
 export function AdminLayout() {
   const { roles } = useAuth();
   return (
-    <AppShell nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} mobileStrip />
+    <>
+      <AppShell nav={adminNav} navLabel="Admin" home="/admin" badge={roles.includes('owner') ? 'Owner' : 'Admin'} />
+      <AdminBottomBar />
+    </>
   );
 }
 

@@ -123,6 +123,19 @@ function RequestSession({ request, now }: { request: MentorshipRequest | null; n
   );
 }
 
+const tilePart = (at: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', ...options }).format(new Date(at));
+
+/** The day at a glance; the full date and time is the text beside it. */
+function DateTile({ at }: { at: string }) {
+  return (
+    <span aria-hidden className="grid justify-items-center rounded-lg border border-line bg-surface-2/60 py-1.5 leading-tight">
+      <span className="text-xs text-muted">{tilePart(at, { month: 'short' })}</span>
+      <span className="text-xl font-semibold tabular">{tilePart(at, { day: 'numeric' })}</span>
+      <span className="text-xs text-muted">{tilePart(at, { weekday: 'short' })}</span>
+    </span>
+  );
+}
+
 export function MentorshipPage() {
   const now = useNow();
   const navigate = useNavigate();
@@ -154,11 +167,11 @@ export function MentorshipPage() {
   return (
     <>
       <PageHeader title="Mentorship">Live group sessions on a video call, with time for questions. For learning only: no trading signals and no personal investment advice.</PageHeader>
-      <div className="max-w-3xl space-y-8">
+      <div><div className="max-w-4xl space-y-8">
         {failed && <Notice kind="error">{failed.message}</Notice>}
         {bookings.length > 0 && (
           <section aria-labelledby="my-sessions">
-            <h2 id="my-sessions" className="mb-3 text-sm font-semibold">My sessions</h2>
+            <h2 id="my-sessions" className="mb-3 text-lg font-semibold">My sessions</h2>
             <Card><ul className="divide-y divide-line">
               {bookings.map((b) => <BookingRow key={b.id} booking={b} now={now} busy={busy} moving={moving?.id === b.id}
                 onMove={() => { move.reset(); setMovingId(movingId === b.id ? null : b.id); }}
@@ -170,7 +183,7 @@ export function MentorshipPage() {
         )}
 
         <section aria-labelledby="upcoming">
-          <h2 id="upcoming" className="mb-1 text-sm font-semibold">{moving ? 'Choose another session' : 'Upcoming sessions'}</h2>
+          <h2 id="upcoming" className="mb-1 text-lg font-semibold">{moving ? 'Choose another session' : 'Upcoming sessions'}</h2>
           {moving && <p className="mb-3 text-sm text-muted">You already paid {formatMinor(moving.orders.total_minor)}, so there is nothing more to pay.{moving.status === 'confirmed' && ' You can move to a session with the same or a lower price.'}</p>}
           {sessions.isPending ? <LoadingBlock /> : sessions.isError ? <ErrorNotice error={sessions.error} onRetry={() => void sessions.refetch()} /> : sessions.data.rows.length === 0 ? (
             <EmptyState title={page ? 'No sessions on this page' : 'No sessions are open yet'}>New sessions appear here when the mentor opens them.</EmptyState>
@@ -179,15 +192,16 @@ export function MentorshipPage() {
               {sessions.data.rows.map((s) => {
                 const costsMore = moving?.status === 'confirmed' && s.price_minor > moving.orders.total_minor;
                 return (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <div className="min-w-0 flex-1 basis-64">
+                  <li key={s.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3 p-4 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] sm:items-center">
+                    <DateTile at={s.starts_at} />
+                    <div className="min-w-0">
                       <p className="font-semibold wrap-anywhere">{s.topic}</p>
                       <p className="text-sm text-muted">{formatTimeRange(s.starts_at, s.ends_at)}</p>
                       <p className="text-sm"><span className="font-semibold">{formatPrice(s.price_minor)}</span><span className="text-muted"> · {formatLength(s.starts_at, s.ends_at)}</span></p>
                       {s.description && <p className="mt-1 text-sm text-muted whitespace-pre-line wrap-anywhere">{s.description}</p>}
                     </div>
-                    {booked.has(s.id) ? <Badge tone="accent">Your session</Badge> : costsMore ? <Badge>Costs more</Badge> : s.seats_left === 0 ? <Badge>Full</Badge> : (
-                      <div className="flex items-center gap-3">
+                    {booked.has(s.id) ? <Badge tone="accent" className="col-start-2 w-fit sm:col-start-auto">Your session</Badge> : costsMore ? <Badge className="col-start-2 w-fit sm:col-start-auto">Costs more</Badge> : s.seats_left === 0 ? <Badge className="col-start-2 w-fit sm:col-start-auto">Full</Badge> : (
+                      <div className="col-start-2 flex items-center gap-3 max-sm:justify-between sm:col-start-auto">
                         <span className="text-sm text-muted">{s.seats_left} {s.seats_left === 1 ? 'seat' : 'seats'} left</span>
                         <Button disabled={busy} aria-label={`${moving ? 'Move here' : 'Reserve a seat'}: ${s.topic}, ${formatTimeRange(s.starts_at, s.ends_at)}`}
                           onClick={async () => {
@@ -209,7 +223,7 @@ export function MentorshipPage() {
         </section>
 
         <RequestSession request={mine.data.request} now={now} />
-      </div>
+      </div></div>
     </>
   );
 }

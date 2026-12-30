@@ -153,6 +153,8 @@
     line-height: 1.1;
     text-wrap: balance;
   }
+  /* No single word left alone on the last line. */
+  p { text-wrap: pretty; }
   button, [role='button'], a {
     touch-action: manipulation;
   }
@@ -247,6 +249,13 @@
       animation: dn-pop 160ms var(--ease-out) both;
     }
   }
+  /* A bottom sheet comes up from the edge it is attached to. */
+  .sheet[open] {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: translate var(--dur-slow) var(--ease-out);
+      @starting-style { translate: 0 100%; }
+    }
+  }
   /* A transition, not keyframes: toasts can fire in quick succession and must retarget, not restart. */
   .motion-toast {
     @media (prefers-reduced-motion: no-preference) {
@@ -302,11 +311,31 @@
   margin-inline: auto;
   @media (width >= 40rem) { width: min(64rem, 100% - 3rem); }
 }
+/* The same left edge for rows inside a full-bleed list: px-(--page-gutter). */
+.app-page { --page-gutter: max(1rem, (100% - 64rem) / 2); @media (width >= 40rem) { --page-gutter: max(1.5rem, (100% - 64rem) / 2); } }
 .app-page > :where(.page-bar, .page-sub) + :where(:not(.page-sub, .page-bleed)) { margin-top: 1.5rem; }
 /* The toolbar and its description span the panel, but their text starts on the column's left edge. */
 .app-page > :is(.page-bar, .page-sub) {
   padding-inline: max(1rem, (100% - 64rem) / 2);
   @media (width >= 40rem) { padding-inline: max(1.5rem, (100% - 64rem) / 2); }
+}
+
+/* Admin tables on phones: every row is a list item. Name on the first line, the other values (with their column name)
+   under it, and the last cell (the action or the figure) on the right. Nothing is hidden or cut off. */
+@media (width < 40rem) {
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-table tr { display: grid; grid-template-columns: repeat(3, auto) 1fr auto; align-items: center; gap: 0.375rem 0.875rem; padding-block: 0.875rem; }
+  .stack-table tbody tr:first-child { padding-top: 0.25rem; }
+  .stack-table td { padding: 0; font-size: 0.8125rem; }
+  .stack-table td:first-child { grid-column: 1 / 5; font-size: 0.9375rem; }
+  .stack-table td:last-child:not(:first-child) { grid-column: 5; grid-row: 1; }
+  .stack-table td:last-child:not(:first-child):nth-child(n + 3) { grid-row: 1 / span 2; }
+  .stack-table td:not(:first-child, :last-child) { grid-row: 2; }
+  .stack-table td:not(:first-child, :last-child)::before { display: block; font-family: var(--font-sans); font-size: 0.75rem; color: var(--muted); }
+  .stack-table td:nth-child(2)::before { content: var(--col-2); }
+  .stack-table td:nth-child(3)::before { content: var(--col-3); }
+  .stack-table td:nth-child(4)::before { content: var(--col-4); }
 }
 
 /* Theme switch: the new theme spreads from the toggle (see ThemeToggle). */
@@ -331,38 +360,44 @@
   .chart-zone { animation: dn-zone 280ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: 420ms; }
 }
 
-/* Player full screen: the whole stage (video + controls bar) goes full screen, so speed, skip
-   and shortcut controls stay reachable. Unlayered on purpose so it beats the inline utilities. */
-.video-stage:fullscreen {
-  display: flex;
-  flex-direction: column;
-  background: #000;
+/* The video player (VideoPlayer.tsx). The controls lie on the picture over a scrim; without `data-shown` they fade out
+   and let taps through to the video. A control with keyboard focus always brings them back. */
+.video-stage:fullscreen { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.video-stage:not([data-shown]):not(:has(.player-chrome :focus-visible)):has(video) { cursor: none; }
+.player-chrome {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-slow) var(--ease-out), visibility 0s var(--dur-slow);
+  background:
+    linear-gradient(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.3)),
+    linear-gradient(to top, rgb(0 0 0 / 0.85) 0%, rgb(0 0 0 / 0.6) 4.5rem, rgb(0 0 0 / 0.2) 8rem, transparent 11rem),
+    linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 5rem);
 }
-.video-stage:fullscreen .video-stage-media {
-  flex: 1 1 auto;
-  min-height: 0;
-  aspect-ratio: auto;
-  border: 0;
-  border-radius: 0;
+.video-stage[data-shown] .player-chrome, .player-chrome:has(:focus-visible) {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
-.video-stage:fullscreen video {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  object-fit: contain;
-  border-radius: 0;
-}
-.video-stage:fullscreen .video-stage-bar {
+.video-stage[data-shown] [data-controls], .player-chrome:has(:focus-visible) [data-controls] { pointer-events: auto; }
+/* Native range inputs (keyboard, touch and screen readers work as usual) drawn as a thin line that thickens under the pointer. */
+.player-range {
+  --track: 4px;
+  --thumb: 14px;
+  --fill: linear-gradient(to right, #fff var(--played), rgb(255 255 255 / 0.5) var(--played), rgb(255 255 255 / 0.5) max(var(--played), var(--loaded)), rgb(255 255 255 / 0.28) max(var(--played), var(--loaded)));
+  appearance: none;
+  height: 1.5rem;
   margin: 0;
-  border-width: 1px 0 0;
-  border-radius: 0;
-  background: var(--color-surface);
+  background: transparent;
+  cursor: pointer;
+  @media (pointer: coarse) { height: 2rem; --thumb: 16px; }
 }
-/* Chromium still draws a greyed native full-screen button with controlsList="nofullscreen";
-   our stage button replaces it. */
-.video-stage video::-webkit-media-controls-fullscreen-button {
-  display: none;
-}
+.player-line { --fill: linear-gradient(to right, #4c7dff var(--played), rgb(255 255 255 / 0.5) var(--played), rgb(255 255 255 / 0.5) max(var(--played), var(--loaded)), rgb(255 255 255 / 0.28) max(var(--played), var(--loaded))); }
+.player-line:hover, .player-line:focus-visible { --track: 6px; }
+.player-range:focus-visible { outline: 2px solid #fff; outline-offset: 0; }
+.player-range::-webkit-slider-runnable-track { height: var(--track); border-radius: 99px; background: var(--fill); }
+.player-range::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); margin-block-start: calc((var(--track) - var(--thumb)) / 2); border: 0; border-radius: 50%; background: #fff; }
+.player-range::-moz-range-track { height: var(--track); border-radius: 99px; background: var(--fill); }
+.player-range::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: #fff; }
 
 /*
   Atmosphere and art (2026-12-19, owner direction: richer, less plain backgrounds, more motion).

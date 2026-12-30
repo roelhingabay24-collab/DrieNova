@@ -5,7 +5,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Library, Play, PlayCircle, Plus, Upload } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
@@ -67,8 +67,8 @@ export function AdminCoursesPage() {
               {courses.data.slice(0, ADMIN_PAGE_SIZE).map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5"><span className="font-medium">{c.title}</span><span className="block font-mono text-xs text-muted">/{c.slug}</span></td>
-                  <td className="px-3 py-2.5 font-mono tabular">{formatMinor(c.price_minor)}</td>
-                  <td className="px-3 py-2.5"><Badge tone={c.status === 'published' ? 'long' : 'neutral'}>{c.status}</Badge></td>
+                  <td className="px-3 py-2.5 tabular">{formatMinor(c.price_minor)}</td>
+                  <td className="px-3 py-2.5"><Badge className="capitalize" tone={c.status === 'published' ? 'long' : 'neutral'}>{c.status}</Badge></td>
                   <td className="px-3 py-2.5 text-right"><ButtonLink to={`/admin/courses/${c.id}`} size="sm" variant="secondary">Edit</ButtonLink></td>
                 </tr>
               ))}
@@ -318,8 +318,7 @@ export function AdminCourseEditorPage() {
 
   return (
     <>
-      <Link to="/admin/courses" className="mb-3 inline-block text-sm text-muted hover:text-ink">← All courses</Link>
-      <PageHeader eyebrow="Edit course" title={c.title} actions={c.status === 'published' && <ButtonLink to={`/courses/${c.slug}`} variant="secondary" size="sm">View public page</ButtonLink>} />
+      <PageHeader eyebrow="Edit course" title={c.title} back={{ to: '/admin/courses', label: 'All courses' }} actions={c.status === 'published' && <ButtonLink to={`/courses/${c.slug}`} variant="secondary" size="sm">View public page</ButtonLink>} />
       <div className="space-y-6">
         <Section title="Details">
           <form onSubmit={saveCourse} className="grid gap-3 sm:grid-cols-2">
