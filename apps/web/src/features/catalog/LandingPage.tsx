@@ -40,7 +40,7 @@ function PrimaryCta({ className }: { className?: string }) {
   const { userId } = useAuth();
   return (
     <ButtonLink to={userId ? '/dashboard' : '/login'} size="lg" className={cn('min-h-13 rounded-[10px] px-7 text-[17px] font-semibold', className)}>
-      {userId ? 'Open the app' : 'Sign in'}
+      {userId ? 'Open the app' : 'Get started'}
     </ButtonLink>
   );
 }
@@ -171,7 +171,7 @@ function PricesSection() {
         )}
         <div className="mt-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <p className="text-[17px] text-muted lg:text-lg">
-            For invited members. Pay by bank transfer or QR. Nothing renews by itself.
+            Pay by bank transfer or QR. Nothing renews by itself.
             {all.length > MAX_COURSES && <>{' '}<Link to="/courses" className="font-medium text-accent-text underline underline-offset-4">See all courses</Link></>}
           </p>
           <PrimaryCta className="w-full shrink-0 sm:w-auto sm:self-start lg:self-auto" />

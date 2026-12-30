@@ -1,17 +1,15 @@
-import { safeRedirectPath, validateEmail, validatePassword } from '@drienova/shared';
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { safeRedirectPath } from '@drienova/shared';
 import { Check, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button } from '@/components/ui/button';
-import { CAPTCHA_RETRY, isCaptchaError, useCaptcha } from '@/components/ui/captcha';
-import { Checkbox, TextField } from '@/components/ui/field';
-import { LoadingBlock, Notice } from '@/components/ui/misc';
-import { PasswordField } from '@/components/ui/password-field';
-import { signInEmail, validateUsername } from '@/lib/account-login';
+import { TextField } from '@/components/ui/field';
+import { LoadingBlock } from '@/components/ui/misc';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
-import { callFunction, db, isConfigured } from '@/lib/supabase';
+import { db, isConfigured } from '@/lib/supabase';
+import { callbackProblem, readReturnPath } from './google';
+import { GoogleSignIn } from './GoogleSignIn';
 
 function AuthShell({ title, subtitle, children, footer }: {
   title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
@@ -41,77 +39,6 @@ function AuthShell({ title, subtitle, children, footer }: {
   );
 }
 
-/** "New to DrieNova?" style divider with a label. */
-function Divider({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 text-sm text-muted">
-      <span className="h-px flex-1 bg-line" /> {children} <span className="h-px flex-1 bg-line" />
-    </div>
-  );
-}
-
-type FirstSignIn = { login_email: string; current_password: string };
-
-function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: string; onFirstSignIn: (setup: FirstSignIn) => void }) {
-  const { refresh } = useAuth();
-  const [email, setEmail] = useState(initialEmail);
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const captcha = useCaptcha();
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    const loginError = (email.includes('@') ? validateEmail(email) : validateUsername(email)) ?? captcha.pending;
-    if (loginError) return setError(loginError);
-    setBusy(true);
-    setError(null);
-    const address = signInEmail(email);
-    try {
-      let setupUnavailable = false;
-      if (/^Aa1![a-f0-9]{32}$/.test(password)) {
-        const setup = { login_email: address, current_password: password };
-        const { data: setupResult, error: setupError } = await db().functions.invoke<{ ready: boolean }>('activate-account', {
-          body: { ...setup, check_only: true },
-        });
-        if (setupResult?.ready) {
-          onFirstSignIn(setup);
-          return;
-        }
-        setupUnavailable = Boolean(setupError && !(setupError instanceof FunctionsHttpError && setupError.context.status === 400));
-      }
-      const { data, error: err } = await db().auth.signInWithPassword({ email: address, password, options: { captchaToken: captcha.token } });
-      captcha.reset();
-      if (err || !data.user) {
-        const credentialRejected = err?.code === 'invalid_credentials' || err?.message === 'Invalid login credentials';
-        if (credentialRejected) {
-          setError(setupUnavailable ? 'Temporary password setup is unavailable. Try again or contact your administrator.'
-            : 'Those sign-in details do not match an account.');
-        } else {
-          setError(isCaptchaError(err?.message) ? CAPTCHA_RETRY : err?.message ?? 'Sign-in failed. Try again.');
-        }
-        return;
-      }
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
-      <TextField label="Email or username" name="username" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username"
-        autoCapitalize="none" spellCheck={false} enterKeyHint="next" required />
-      <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
-      {captcha.widget}
-      <p className="-mt-1 text-right text-sm"><Link to="/forgot-password" className="font-medium text-accent-text underline-offset-4 hover:underline">Forgot your password?</Link></p>
-      {error && <Notice kind="error">{error}</Notice>}
-      <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Sign in</Button>
-    </form>
-  );
-}
-
 function signInReturnPath(value: string | null) {
   const path = safeRedirectPath(value, '');
   if (!path) return null;
@@ -134,30 +61,31 @@ function roleSafeNext(path: string | null, staff: boolean) {
 
 export function LoginPage() {
   const [params] = useSearchParams();
-  const { state } = useLocation();
   const { loading, userId, roles } = useAuth();
-  const [setup, setSetup] = useState<FirstSignIn | null>(null);
   const requestedPath = signInReturnPath(params.get('next'));
-  const staff = isStaff(roles);
-  const next = roleSafeNext(requestedPath, staff) ?? homeForRole(roles);
   if (isConfigured && loading) {
     return <AuthShell title="Sign in to DrieNova"><LoadingBlock label="Checking your session" /></AuthShell>;
   }
-  if (userId) return <Navigate to={next} replace />;
-  if (setup) return (
-    <AuthShell title="Choose your password" subtitle="Set a new password before opening your account.">
-      <PasswordSetupForm credential={setup} onCancel={() => setSetup(null)} />
+  if (userId) return <Navigate to={roleSafeNext(requestedPath, isStaff(roles)) ?? homeForRole(roles)} replace />;
+  return (
+    <AuthShell title="Sign in to DrieNova" subtitle="New here? Your account is created the first time you continue."
+      footer={<>Trouble signing in? <Link to="/contact" className="font-medium text-accent-text underline-offset-4 hover:underline">Contact us</Link></>}>
+      <GoogleSignIn next={requestedPath} />
     </AuthShell>
   );
+}
 
+/** Google returns here. supabase-js has already exchanged the one-time code by the time the session has loaded. */
+export function AuthCallbackPage() {
+  const { loading, userId, roles } = useAuth();
+  const [next] = useState(() => signInReturnPath(readReturnPath()));
+  // The router keeps the address Google returned to, even after supabase-js has cleaned the address bar.
+  const { search, hash } = useLocation();
+  if (isConfigured && loading) return <AuthShell title="Signing you in"><LoadingBlock label="Opening DrieNova" /></AuthShell>;
+  if (userId) return <Navigate to={roleSafeNext(next, isStaff(roles)) ?? homeForRole(roles)} replace />;
   return (
-    <AuthShell title="Sign in to DrieNova"
-      footer={<>
-        <Divider>First sign-in?</Divider>
-        <span className="mt-3 block">Use the email or username and temporary password your administrator gave you.</span>
-        <Link to="/contact" className="mt-2 inline-block font-medium text-accent-text hover:underline">Contact DrieNova for access</Link>
-      </>}>
-      <SignInForm initialEmail={typeof state?.email === 'string' ? state.email : undefined} onFirstSignIn={setSetup} />
+    <AuthShell title="Sign in to DrieNova">
+      <GoogleSignIn next={next} problem={callbackProblem(search, hash)} />
     </AuthShell>
   );
 }
@@ -166,79 +94,6 @@ export function LegacyAdminLogin() {
   const [params] = useSearchParams();
   const next = signInReturnPath(params.get('next')) ?? '/admin';
   return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
-}
-
-export function ActivateAccountPage() {
-  const [params] = useSearchParams();
-  const setup = params.get('setup');
-  const hasSetupLink = setup && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(setup);
-  return (
-    <AuthShell title="Activate your account" subtitle={hasSetupLink ? 'Use the temporary password you received, then choose your own password.' : undefined}>
-      {hasSetupLink ? <PasswordSetupForm credential={{ setup_id: setup }} /> :
-        <Notice kind="error">Open the full setup link from your administrator.</Notice>}
-    </AuthShell>
-  );
-}
-
-function PasswordSetupForm({ credential, onCancel }: { credential: FirstSignIn | { setup_id: string }; onCancel?: () => void }) {
-  const { refresh } = useAuth();
-  const navigate = useNavigate();
-  const [current, setCurrent] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [activatedEmail, setActivatedEmail] = useState<string | null>(null);
-  const [risk, setRisk] = useState(false);
-  const temporaryPassword = 'current_password' in credential ? credential.current_password : current;
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    const message = validatePassword(password)
-      ?? (password !== confirmation ? 'The new passwords do not match.' : null)
-      ?? (password === temporaryPassword ? 'Choose a password different from the temporary one.' : null);
-    if (message) { setError(message); return; }
-    if (!risk) return setError('Confirm you have read the risk disclosure to continue.');
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await callFunction<{ email: string }>('activate-account', {
-        ...credential, current_password: temporaryPassword, new_password: password, confirm_password: confirmation,
-      });
-      setActivatedEmail(result.email);
-      setCurrent(''); setPassword(''); setConfirmation('');
-      const signIn = await db().auth.signInWithPassword({ email: result.email, password });
-      if (signIn.data.session) {
-        await refresh();
-        navigate('/login', { replace: true });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Account setup failed. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (activatedEmail) return <>
-    <Notice kind="success" title="Password set">{busy ? 'Signing you in…' : 'Sign in with your new password to continue.'}</Notice>
-    {!busy && (onCancel ? <Button className="mt-4" variant="secondary" onClick={onCancel}>Go to sign in</Button> :
-      <Link className="mt-4 inline-block text-sm font-semibold text-accent-text hover:underline" to="/login" state={{ email: activatedEmail }}>Go to sign in</Link>)}
-  </>;
-
-  return (
-      <form className="space-y-4" onSubmit={submit}>
-        {'setup_id' in credential && <PasswordField label="Current temporary password" value={current} onChange={setCurrent} autoComplete="current-password" />}
-        <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" hint="Use at least 10 characters." />
-        <PasswordField label="Confirm new password" value={confirmation} onChange={setConfirmation} autoComplete="new-password" />
-        <Checkbox label="I understand trading carries a risk of loss" hint="DrieNova is education, not financial advice." checked={risk}
-          onChange={(e) => setRisk(e.target.checked)} />
-        <p className="text-xs text-muted">By activating your account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
-        {error && <Notice kind="error">{error}</Notice>}
-        <Button type="submit" size="lg" loading={busy} disabled={!isConfigured} className="w-full">Set password</Button>
-        {onCancel && <Button className="w-full" variant="ghost" disabled={busy} onClick={onCancel}>Back to sign in</Button>}
-      </form>
-  );
 }
 
 /** Codes are 12 hex characters; accept pasted spaces, dashes and lower case. */
@@ -313,7 +168,7 @@ export function InvitationPage() {
 
   return (
     <AuthShell title="Enter your invitation code"
-      subtitle={<>Your account{email ? <> for <span className="text-ink wrap-anywhere">{email}</span></> : null} is ready. DrieNova is invitation-only, so the last step is your code.</>}
+      subtitle={<>Your account{email ? <> for <span className="text-ink wrap-anywhere">{email}</span></> : null} is waiting for an invitation code.</>}
       footer={<>No code? <Link to="/contact" className="font-medium text-accent-text underline-offset-4 hover:underline">Contact us</Link>
         <button type="button" onClick={leave} className="mx-auto mt-2 block font-medium text-accent-text underline-offset-4 hover:underline">Sign out</button></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
@@ -325,70 +180,6 @@ export function InvitationPage() {
         <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>
           {status === 'valid' && <Check aria-hidden className="size-4" />}Join DrieNova
         </Button>
-      </form>
-    </AuthShell>
-  );
-}
-
-export function ForgotPasswordPage() {
-  const { email: signedInEmail, loading } = useAuth();
-  const [draft, setEmail] = useState('');
-  const email = signedInEmail ?? draft;
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const captcha = useCaptcha();
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const err = validateEmail(email) ?? captcha.pending;
-    if (err) return setError(err);
-    setBusy(true);
-    const result = await db().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password`, captchaToken: captcha.token });
-    captcha.reset();
-    setBusy(false);
-    if (result.error) {
-      setError(isCaptchaError(result.error.message) ? CAPTCHA_RETRY : 'Could not send the reset link. Wait a moment and try again.');
-      return;
-    }
-    setSent(true); // Same message whether or not the account exists.
-  }
-  return (
-    <AuthShell title="Reset your password">
-      {loading ? <LoadingBlock /> : sent ? <Notice kind="success">If an account exists for {email}, a reset link is on its way.</Notice> : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
-          {signedInEmail ? <p className="text-sm text-muted wrap-anywhere">Send a password reset link to <strong>{signedInEmail}</strong>.</p> :
-            <TextField label="Email" type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} error={error}
-              autoComplete="username" spellCheck={false} enterKeyHint="send" required />}
-          {captcha.widget}
-          {signedInEmail && error && <Notice kind="error">{error}</Notice>}
-          <Button type="submit" className="w-full" loading={busy} disabled={!isConfigured}>Send reset link</Button>
-        </form>
-      )}
-    </AuthShell>
-  );
-}
-
-export function ResetPasswordPage() {
-  const navigate = useNavigate();
-  const { roles } = useAuth();
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const err = validatePassword(password);
-    if (err) return setError(err);
-    setBusy(true);
-    const { error: updateError } = await db().auth.updateUser({ password });
-    setBusy(false);
-    if (updateError) return setError(updateError.message);
-    navigate(homeForRole(roles), { replace: true });
-  }
-  return (
-    <AuthShell title="Choose a new password">
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <PasswordField label="New password" value={password} onChange={setPassword} error={error} autoComplete="new-password" hint="At least 10 characters." />
-        <Button type="submit" className="w-full" loading={busy}>Save password</Button>
       </form>
     </AuthShell>
   );

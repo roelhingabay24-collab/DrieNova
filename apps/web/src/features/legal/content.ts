@@ -75,7 +75,7 @@ export const legalDocs: Record<string, LegalDoc> = {
       businessInfo,
       { heading: 'Who may join', list: [
         'You are at least 18 years old and able to enter into a binding contract.',
-        'You have been invited. Membership is by invitation; we may withdraw an unused invitation.',
+        'You created your account with your own email address and confirmed it, or DrieNova set the account up for you.',
         'You give accurate information and keep it up to date.',
         'You use the account yourself. One person per account; do not share your sign-in details.',
       ] },
@@ -87,7 +87,7 @@ export const legalDocs: Record<string, LegalDoc> = {
         'The price, what is included and how long access lasts are shown before you pay. Access starts when we verify your payment. Memberships last for the number of days shown and never renew automatically. Courses bought on their own have no end date. The details are in the membership and access policy, the payment policy and the refund and cancellation policy.',
       ] },
       { heading: 'Your account', list: [
-        'Keep your password and any two-step verification device secure.',
+        'Keep your Google Account and any two-step verification device secure.',
         'Tell us at once if you think someone else has used your account.',
         'You are responsible for what is done through your account.',
       ] },
@@ -117,11 +117,11 @@ export const legalDocs: Record<string, LegalDoc> = {
 
   membership: {
     title: 'Membership and access policy',
-    summary: 'How invitations, memberships, access periods, renewals and expiry work.',
+    summary: 'How accounts, memberships, access periods, renewals and expiry work.',
     draft: !OPERATOR_COMPLETE,
     sections: [
-      { heading: 'Invitation', paragraphs: [
-        'DrieNova is invitation-only. An administrator sets up your account and gives you a temporary password. Invitations are personal, may expire, and cannot be sold or transferred.',
+      { heading: 'Your account', paragraphs: [
+        'You sign in with your Google Account. Your DrieNova account is created the first time you do. An account is for one person and cannot be sold or transferred.',
       ] },
       { heading: 'What you can buy', list: [
         'A membership plan: access to membership video tutorials, the chart library and any courses the plan lists, for the number of days shown on the plan.',
@@ -273,7 +273,7 @@ export const legalDocs: Record<string, LegalDoc> = {
       ] },
       { heading: 'What we collect', list: [
         'Invitation requests, if you sent one before the request form closed: your name, email and the details you give about your experience.',
-        'Account: email address or username, display name, password (stored only in hashed form by our authentication provider) and, if you turn it on, your two-step verification factor.',
+        'Account: the name, email address, profile picture link and account identifier Google sends us when you sign in, your display name and, if you turn it on, your two-step verification factor. We never receive your Google password. Accounts made before Google sign-in may also have a username and a password, stored only in hashed form by our authentication provider.',
         'Membership: your orders, payments, access periods, lesson and video progress, and certificates.',
         'Payment proof: the receipt image or PDF you upload, the reference number, amount, date paid and the account you paid to. Receipts can show your name and part of your account number.',
         'Comments: any comments, replies or reports you posted while DrieNova’s member comments were available. The feature is switched off; existing comments are kept as described below.',
@@ -414,7 +414,7 @@ export const legalNav: { doc: string; label: string }[] = [
 export const infoDocs: Record<'about' | 'contact', LegalDoc> = {
   about: {
     title: 'About DrieNova',
-    summary: 'Invitation-only trading education through recorded video tutorials.',
+    summary: 'Trading education through recorded video tutorials.',
     draft: false,
     sections: [
       { heading: 'What DrieNova is', paragraphs: [
@@ -427,10 +427,9 @@ export const infoDocs: Record<'about' | 'contact', LegalDoc> = {
         'Risk first: every idea starts with where it is wrong, and what that would cost.',
         'Honest examples: lessons show losing trades as well as winning ones.',
         'Learn to read the market yourself: there is nothing to copy and no promised return.',
-        'Small by design: membership is by invitation.',
       ] },
       { heading: 'How joining works', paragraphs: [
-        'Sign in with the details your administrator provides. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
+        'Create an account and confirm your email address. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
       ] },
     ],
   },

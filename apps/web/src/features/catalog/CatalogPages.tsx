@@ -146,7 +146,7 @@ export function CourseDetailPage() {
             <Button type="submit" size="lg" className="w-full" loading={checkout.isPending}>
               {userId ? 'Buy course' : 'Sign in to buy'}
             </Button>
-            {!userId && <p className="text-center text-[13px] text-muted">New here? <Link to="/contact" className="font-medium text-accent-text hover:underline">Contact DrieNova for access</Link></p>}
+            {!userId && <p className="text-center text-[13px] text-muted">New here? Your account is created when you sign in with Google.</p>}
             {firstPreview && (
               <ButtonLink to={`/courses/${c.slug}/lessons/${firstPreview.id}`} variant="secondary" size="lg" className="w-full">
                 <PlayCircle aria-hidden className="size-4" /> Watch a free preview
@@ -319,7 +319,7 @@ export function PricingPage() {
       <header className="mx-auto max-w-2xl text-center">
         <h1 className="font-display text-[clamp(2.75rem,12vw,5.5rem)] font-semibold leading-[0.95]">Membership</h1>
         <p className="mt-5 text-pretty text-[17px] leading-relaxed text-muted">
-          Video tutorials, the chart library and the courses in your plan, for a fixed number of days. For invited members.
+          Video tutorials, the chart library and the courses in your plan, for a fixed number of days.
         </p>
       </header>
       <div className="mt-10"><ConfigNotice /></div>

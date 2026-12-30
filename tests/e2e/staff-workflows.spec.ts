@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixtureSession, mockSupabase, USER_ID } from './fixtures';
+import { mockSupabase, USER_ID } from './fixtures';
 
 const staff = { signedIn: true, admin: true, aal: 'aal2' } as const;
 const member = { signedIn: true, member: true } as const;
@@ -111,16 +111,10 @@ test('work queue retries and opens targeted reviews with a receipt fetched on de
   expect(errors).toEqual([]);
 });
 
-test('staff can open plan course selection and replace one expired setup', async ({ page }, info) => {
+test('staff can open plan course selection and filter the audit log', async ({ page }, info) => {
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
   await mockSupabase(page, staff);
-  const expired = { id: 'old-setup', email: 'fixture-recipient@example.test', note: '', expires_at: '2020-01-01T00:00:00Z', created_at: now, used_at: null, revoked_at: null, role: null, requires_password_setup: true };
-  await page.route('**/rest/v1/invitations?**', (route) => route.fulfill({ json: [expired] }));
-  await page.route('**/rest/v1/rpc/admin_replace_account_setup', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ p_setup_id: expired.id });
-    return route.fulfill({ json: { setup_id: 'new-fixture-id', temporary_password: 'synthetic-fixture-password', email: expired.email, role: 'member', display_name: 'Fixture recipient', expires_at: now } });
-  });
   await page.route('**/rest/v1/rpc/admin_set_plan_courses', (route) => {
     expect(route.request().postDataJSON()).toEqual({ p_plan_id: 'p1', p_course_ids: ['c1000000-0000-4000-8000-000000000001'], p_expected: [] });
     return route.fulfill({ status: 204 });
@@ -134,15 +128,6 @@ test('staff can open plan course selection and replace one expired setup', async
   await shot(page, 'plan-courses', info.project.name);
   await page.getByRole('button', { name: 'Save included courses' }).click();
   await expect(page.getByText('Included courses saved.')).toBeVisible();
-  await page.goto('/admin/invitations?view=invitations');
-  await page.getByRole('button', { name: 'Replace setup' }).click();
-  await expect(page.getByRole('dialog', { name: 'Replace account setup' })).toBeVisible();
-  await noOverflow(page);
-  await expect(page.getByRole('textbox', { name: 'Sign-in email' })).toHaveCount(0);
-  await shot(page, 'replace-setup', info.project.name);
-  await page.getByRole('button', { name: 'Generate temporary password' }).click();
-  await expect(page.getByRole('dialog', { name: 'Account setup ready' })).toBeVisible();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.goto('/admin/audit');
   await page.getByLabel('Action', { exact: true }).fill('update');
   const filtered = page.waitForResponse((response) => response.url().includes('/audit_logs?') && new URL(response.url()).searchParams.get('action') === 'eq.update');
@@ -156,60 +141,7 @@ test('staff can open plan course selection and replace one expired setup', async
   expect(errors).toEqual([]);
 });
 
-test('an owner can reset a pending temporary password from its invitation row', async ({ page }, info) => {
-  const errors: Error[] = [];
-  page.on('pageerror', (error) => errors.push(error));
-  await mockSupabase(page, staff);
-  const pending = { id: 'pending-setup', email: 'pending@example.test', note: '', expires_at: '2099-01-01T00:00:00Z', created_at: now, used_at: null, revoked_at: null, role: null, requires_password_setup: true };
-  const activated = { ...pending, id: 'activated-setup', email: 'activated@example.test', used_at: now };
-  const signup = { ...pending, id: 'signup-link', email: 'signup@example.test', code: 'FIXTUREINVITE', requires_password_setup: false };
-  let resets = 0;
-  await page.route('**/rest/v1/invitations?**', (route) => route.fulfill({ json: [
-    resets ? { ...pending, note: 'Setup replaced', revoked_at: now } : pending,
-    activated, signup,
-  ] }));
-  await page.route('**/rest/v1/rpc/admin_replace_account_setup', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ p_setup_id: pending.id });
-    resets++;
-    return route.fulfill({ json: { setup_id: 'replacement-fixture', temporary_password: 'synthetic-fixture-password', email: pending.email, role: 'member', display_name: 'Fixture recipient', expires_at: pending.expires_at } });
-  });
-
-  await page.goto('/admin/invitations?view=invitations');
-  const table = page.getByRole('table', { name: 'Invitations' });
-  const row = table.getByRole('row').filter({ hasText: pending.email });
-  await expect(row.getByText('Awaiting activation')).toBeVisible();
-  await noOverflow(page);
-  await page.screenshot({ path: `output/reset-pending-password/invitations-${info.project.name}.png` });
-  const reset = row.getByRole('button', { name: `Reset password for ${pending.email}` });
-  await expect(reset).toBeVisible({ timeout: 3000 });
-  await expect(reset).toBeInViewport();
-  await expect(row.getByRole('button', { name: 'Revoke' })).toBeVisible();
-  await expect(table.getByRole('row').filter({ hasText: activated.email }).getByRole('button', { name: /Reset password/ })).toHaveCount(0);
-  await expect(table.getByRole('row').filter({ hasText: signup.email }).getByRole('button', { name: /Copy invitation link/ })).toBeVisible();
-  await expect(table.getByRole('row').filter({ hasText: signup.email }).getByRole('button', { name: /Reset password/ })).toHaveCount(0);
-  await reset.focus();
-  await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Replace account setup' });
-  await expect(dialog.getByText(pending.email)).toBeVisible();
-  await expect(dialog.getByText(/previous link and temporary password will stop working/i)).toBeVisible();
-  await noOverflow(page);
-  await page.screenshot({ path: `output/reset-pending-password/confirm-${info.project.name}.png` });
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  expect(resets).toBe(0);
-  await reset.click();
-  await dialog.getByRole('button', { name: 'Generate temporary password' }).click();
-  const ready = page.getByRole('dialog', { name: 'Account setup ready' });
-  await expect(ready.getByText(pending.email)).toBeVisible();
-  await expect(ready.getByRole('button', { name: 'Copy setup details' })).toBeVisible();
-  await ready.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(row.getByText('Replaced')).toBeVisible();
-  await expect(table.getByRole('row').filter({ hasText: activated.email }).getByText('Activated', { exact: true })).toBeVisible();
-  expect(resets).toBe(1);
-  expect(errors).toEqual([]);
-});
-
-test('members see rejected proofs, change password without re-entering email, and control notifications', async ({ page }, info) => {
+test('members see rejected proofs, how they sign in, and control notifications', async ({ page }, info) => {
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
   await mockSupabase(page, member);
@@ -241,41 +173,9 @@ test('members see rejected proofs, change password without re-entering email, an
   await expect(page.getByRole('link', { name: 'Payment needs new proof' })).toHaveAttribute('href', `/checkout/${orderId}`);
   await noOverflow(page);
   await shot(page, 'account', info.project.name);
-  // Password change: the current password is checked by Supabase Auth before the new one is saved.
-  await page.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => (route.request().postDataJSON() as { password: string }).password === 'current-pass-1'
-    ? route.fulfill({ json: fixtureSession(member) })
-    : route.fulfill({ status: 400, json: { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' } }));
-  let passwordUpdates = 0;
-  await page.route('**/auth/v1/user', (route) => {
-    if (route.request().method() !== 'PUT') return route.fallback();
-    passwordUpdates += 1;
-    return route.fulfill({ json: fixtureSession(member).user });
-  });
-  // The fields stay hidden until the member asks to change the password.
-  await expect(page.getByLabel(/^Current password/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Change password' }).click();
-  const passwordForm = page.getByRole('dialog', { name: 'Change password' });
-  await passwordForm.getByRole('button', { name: 'Update password' }).click();
-  await expect(passwordForm.getByText('Enter your current password.')).toBeVisible();
-  await passwordForm.getByLabel(/^Current password/).fill('wrong-pass-00');
-  await passwordForm.getByLabel(/^New password/).fill('brand-new-pass-1');
-  await passwordForm.getByLabel(/^Confirm new password/).fill('brand-new-pass-2');
-  await passwordForm.getByRole('button', { name: 'Update password' }).click();
-  await expect(passwordForm.getByText('The passwords do not match.')).toBeVisible();
-  await passwordForm.getByLabel(/^Confirm new password/).fill('brand-new-pass-1');
-  await passwordForm.getByRole('button', { name: 'Update password' }).click();
-  await expect(passwordForm.getByText('Your current password is incorrect.')).toBeVisible();
-  expect(passwordUpdates).toBe(0);
-  await passwordForm.getByLabel(/^Current password/).fill('current-pass-1');
-  await passwordForm.getByRole('button', { name: 'Update password' }).click();
-  await expect(page.getByText('Password updated')).toBeVisible();
-  expect(passwordUpdates).toBe(1);
-  await expect(passwordForm).toHaveCount(0);
-  await page.getByRole('button', { name: 'Change password' }).click();
-  await expect(passwordForm.getByLabel(/^Current password/)).toHaveValue('');
-  await passwordForm.getByRole('link', { name: 'Email me a reset link' }).click();
-  await expect(page.getByText('Send a password reset link to', { exact: false })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: /Email/ })).toHaveCount(0);
+  // The password lives with Google, so there is nothing to change here (ADR 0015).
+  await expect(page.getByText(/You sign in with Google/)).toBeVisible();
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

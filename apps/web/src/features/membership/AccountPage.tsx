@@ -12,7 +12,6 @@ import { db, friendlyError } from '@/lib/supabase';
 import { useMemberships } from '@/features/learning/queries';
 import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { paymentCode } from '@/features/payments/provider';
-import { ChangePasswordButton } from './ChangePasswordForm';
 import { MemberNotifications } from './MemberNotifications';
 
 export function AccountPage() {
@@ -79,8 +78,8 @@ export function AccountPage() {
         <section aria-labelledby="security">
           <h2 id="security" className="mb-3 text-sm font-semibold">Security</h2>
           <Card><ul className="divide-y divide-line">
-            <SettingRow label="Password" action={<ChangePasswordButton offerReset={!username} />}>
-              <span className="text-muted">Requires your current password.</span>
+            <SettingRow label="Sign-in">
+              <span className="text-muted">You sign in with Google. Your password and two-step verification are managed in your Google Account.</span>
             </SettingRow>
             <SettingRow label="Other devices" action={<Button size="sm" variant="secondary" loading={signOutOthers.isPending} onClick={() => signOutOthers.mutate()}>Sign out other devices</Button>}>
               <span className="text-muted">Ends every session except this one, for example on a shared or lost phone.</span>

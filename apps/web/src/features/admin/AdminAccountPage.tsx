@@ -2,7 +2,6 @@ import { validateDisplayName } from '@drienova/shared';
 import { useMutation } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
@@ -64,9 +63,7 @@ export function AdminAccountPage() {
               Staff accounts are isolated to the Admin portal. Sign out if you need to test with a separate learner account.
             </p>
           </div>
-          <div className="mt-4 border-t border-line pt-3">
-            <Link to="/forgot-password" className="text-sm font-medium text-accent-text underline-offset-4 hover:underline">Change password</Link>
-          </div>
+          <p className="mt-4 border-t border-line pt-3 text-sm text-muted">You sign in with Google. Your password is managed in your Google Account.</p>
         </Card>
       </div>
     </>
