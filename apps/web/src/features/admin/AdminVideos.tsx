@@ -10,7 +10,8 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { failedUploadMessage } from './uploadCleanup';
-import { MAX_UPLOAD_MB, uploadSizeError } from './uploadLimits';
+import { uploadSizeError } from './uploadLimits';
+import { removeMedia, uploadVideo, useVideoStorage, videoHint } from './videoStorage';
 import { openSignedMedia } from '../trades/queries';
 import { thumbUrl, VIDEO_COLUMNS } from '../videos/queries';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
@@ -31,9 +32,9 @@ const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 type Form = {
   id: string | null; title: string; description: string; category: VideoCategory; access: VideoAccess; course_id: string;
   duration: number; publish: 'draft' | 'now' | 'schedule'; publish_at: string; expires_at: string;
-  object_path: string | null; thumbnail_path: string | null;
+  object_path: string | null; bucket: string; thumbnail_path: string | null;
 };
-const empty: Form = { id: null, title: '', description: '', category: 'tutorial', access: 'membership', course_id: '', duration: 0, publish: 'now', publish_at: '', expires_at: '', object_path: null, thumbnail_path: null };
+const empty: Form = { id: null, title: '', description: '', category: 'tutorial', access: 'membership', course_id: '', duration: 0, publish: 'now', publish_at: '', expires_at: '', object_path: null, bucket: 'library-media', thumbnail_path: null };
 
 function status(v: VideoSummary) {
   const now = Date.now();
@@ -91,6 +92,8 @@ export function AdminVideosPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
+  const storage = useVideoStorage();
+  const [percent, setPercent] = useState<number | null>(null);
   const [f, setF] = useState<Form>(empty);
   const [video, setVideo] = useState<{ file: File; duration: number } | null>(null);
   const [thumb, setThumb] = useState<File | null>(null);
@@ -146,7 +149,7 @@ export function AdminVideosPage() {
     setVideo(null);
     setErrors((e) => ({ ...e, video: null }));
     if (!file) return setFileErrors((e) => ({ ...e, video: null }));
-    const problem = ['video/mp4', 'video/webm'].includes(file.type) ? uploadSizeError(file) : 'Use an MP4 or WebM file.';
+    const problem = ['video/mp4', 'video/webm'].includes(file.type) ? uploadSizeError(file, storage.maxMb) : 'Use an MP4 or WebM file.';
     if (problem) return setFileErrors((e) => ({ ...e, video: problem }));
     setFileErrors((e) => ({ ...e, video: null }));
     setDurationPending(true);
@@ -170,14 +173,14 @@ export function AdminVideosPage() {
   const save = useMutation({
     mutationFn: async () => {
       let object_path = f.object_path;
+      let bucket = f.bucket;
       let thumbnail_path = f.thumbnail_path;
       const uploads: { bucket: string; path: string }[] = [];
       if (video) {
         const path = `videos/${crypto.randomUUID()}.${video.file.type === 'video/webm' ? 'webm' : 'mp4'}`;
-        const { error } = await db().storage.from('library-media').upload(path, video.file, { contentType: video.file.type, upsert: false });
-        if (error) throw new Error(`Video upload failed: ${error.message}`);
+        bucket = await uploadVideo(storage, 'library-media', path, video.file, setPercent);
         object_path = path;
-        uploads.push({ bucket: 'library-media', path });
+        uploads.push({ bucket, path });
       }
       if (thumb) {
         const path = `video-thumbs/${crypto.randomUUID()}.${thumb.type.split('/')[1]}`;
@@ -189,7 +192,7 @@ export function AdminVideosPage() {
       const row = {
         title: f.title.trim(), description: f.description.trim(), category: f.category, access: f.access,
         course_id: needsCourse(f.access) ? f.course_id : null, duration_seconds: video?.duration ?? f.duration, publish_at: publishDate(),
-        expires_at: fromLocalInput(f.expires_at), object_path, thumbnail_path,
+        expires_at: fromLocalInput(f.expires_at), object_path, bucket, thumbnail_path,
       };
       const write = f.id ? db().from('videos').update(row).eq('id', f.id) : db().from('videos').insert({ ...row, created_by: userId });
       const { error } = await write.select('id').single();
@@ -201,6 +204,7 @@ export function AdminVideosPage() {
       closeEditor(); refresh();
     },
     onError: (e) => setFormError(friendlyError(e)),
+    onSettled: () => { setPercent(null); void qc.invalidateQueries({ queryKey: ['admin-video-storage'] }); },
   });
 
   function submit(e: FormEvent) {
@@ -223,7 +227,9 @@ export function AdminVideosPage() {
     mutationFn: async (id: string) => {
       const { error } = await db().from('videos').delete().eq('id', id).select('id').single();
       if (error) throw new Error(error.message);
-      if (f.object_path) await db().storage.from('library-media').remove([f.object_path]);
+      // The record is gone either way. A file left on R2 is cleared later by the video-storage function.
+      if (f.object_path) await removeMedia(f.bucket, f.object_path).catch(() => undefined);
+      void qc.invalidateQueries({ queryKey: ['admin-video-storage'] });
       if (f.thumbnail_path) await db().storage.from('public-assets').remove([f.thumbnail_path]);
     },
     onSuccess: () => {
@@ -236,15 +242,15 @@ export function AdminVideosPage() {
 
   const edit = useMutation({
     mutationFn: async (id: string) => {
-      const { data, error } = await db().from('videos').select(VIDEO_COLUMNS).eq('id', id).single();
+      const { data, error } = await db().from('videos').select(`${VIDEO_COLUMNS}, bucket`).eq('id', id).single();
       if (error) throw new Error(error.message);
-      return data as unknown as Video;
+      return data as unknown as Video & { bucket: string };
     },
     onSuccess: (v) => {
       setF({
         id: v.id, title: v.title, description: v.description, category: v.category, access: v.access, course_id: v.course_id ?? '',
         duration: v.duration_seconds, publish: !v.publish_at ? 'draft' : new Date(v.publish_at).getTime() > Date.now() ? 'schedule' : 'now',
-        publish_at: toLocalInput(v.publish_at), expires_at: toLocalInput(v.expires_at), object_path: v.object_path, thumbnail_path: v.thumbnail_path,
+        publish_at: toLocalInput(v.publish_at), expires_at: toLocalInput(v.expires_at), object_path: v.object_path, bucket: v.bucket, thumbnail_path: v.thumbnail_path,
       });
       setMsg(null); setEditorOpen(true);
     },
@@ -327,7 +333,7 @@ export function AdminVideosPage() {
                     setVideo(null);
                     setFileErrors((e) => ({ ...e, video: null }));
                   }}
-                  hint={f.object_path && !video ? 'A file is attached. Choose another to replace it.' : `MP4 or WebM, up to ${MAX_UPLOAD_MB} MB.`}
+                  hint={f.object_path && !video ? 'A file is attached. Choose another to replace it.' : videoHint(storage)}
                 />
                 <ImageUploadCard
                   label="Thumbnail"
@@ -360,7 +366,7 @@ export function AdminVideosPage() {
               </div>
               {formError && <Notice kind="error">{formError}</Notice>}
               <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-surface py-3">
-                <Button type="submit" loading={save.isPending} disabled={busy}>{f.id ? 'Save changes' : f.publish === 'draft' ? 'Save draft' : 'Save video'}</Button>
+                <Button type="submit" loading={save.isPending} disabled={busy}>{percent !== null ? `Uploading ${percent}%` : f.id ? 'Save changes' : f.publish === 'draft' ? 'Save draft' : 'Save video'}</Button>
                 <Button type="button" variant="ghost" disabled={busy} onClick={closeEditor}>Cancel</Button>
                 {f.id && <Button type="button" variant="danger" className="ml-auto" disabled={busy} loading={remove.isPending} onClick={async () => {
                   if (f.id && await confirm({

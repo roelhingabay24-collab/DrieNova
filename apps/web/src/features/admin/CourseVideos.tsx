@@ -1,5 +1,5 @@
 import { formatMinutes, type Lesson } from '@drienova/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/field';
@@ -11,7 +11,8 @@ import { readDuration } from './AdminVideos';
 import { courseError, titleFromFile } from './courseOutline';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages } from './shared';
 import { failedUploadMessage } from './uploadCleanup';
-import { MAX_UPLOAD_MB, uploadSizeError } from './uploadLimits';
+import { uploadSizeError } from './uploadLimits';
+import { uploadVideo, useVideoStorage, videoHint } from './videoStorage';
 
 export interface LibraryVideo { id: string; title: string; duration_seconds: number }
 
@@ -65,6 +66,9 @@ function LibraryPicker({ value, onPick }: { value: LibraryVideo | null; onPick: 
 /** Adds a lesson with its video in one step: a new upload, or a video already in the library. */
 export function AddVideoDialog({ courseId, target, onDismiss, onSaved }: { courseId: string; target: VideoTarget; onDismiss: () => void; onSaved: () => void }) {
   const intro = target.chapterId === null;
+  const qc = useQueryClient();
+  const storage = useVideoStorage();
+  const [percent, setPercent] = useState<number | null>(null);
   const [source, setSource] = useState<'upload' | 'library'>('upload');
   const [file, setFile] = useState<{ file: File; duration: number } | null>(null);
   const [reading, setReading] = useState(false);
@@ -82,7 +86,7 @@ export function AddVideoDialog({ courseId, target, onDismiss, onSaved }: { cours
     setErrors((e) => ({ ...e, title: null }));
   }
   async function pickFile(next: File) {
-    const problem = ['video/mp4', 'video/webm'].includes(next.type) ? uploadSizeError(next) : 'Use an MP4 or WebM file.';
+    const problem = ['video/mp4', 'video/webm'].includes(next.type) ? uploadSizeError(next, storage.maxMb) : 'Use an MP4 or WebM file.';
     setErrors((e) => ({ ...e, video: problem }));
     if (problem) return setFile(null);
     setReading(true);
@@ -96,22 +100,20 @@ export function AddVideoDialog({ courseId, target, onDismiss, onSaved }: { cours
       const lessonId = crypto.randomUUID();
       const upload = source === 'upload' ? file! : null;
       const path = upload && `courses/${courseId}/${lessonId}/${crypto.randomUUID()}.${upload.file.type === 'video/webm' ? 'webm' : 'mp4'}`;
-      if (upload && path) {
-        const { error } = await db().storage.from('course-media').upload(path, upload.file, { contentType: upload.file.type, upsert: false });
-        if (error) throw new Error(`Video upload failed: ${error.message}`);
-      }
+      const bucket = upload && path ? await uploadVideo(storage, 'course-media', path, upload.file, setPercent) : null;
       const { error } = await db().rpc('admin_add_course_video', {
         p_course_id: courseId, p_chapter_id: target.chapterId, p_lesson_id: lessonId, p_title: title.trim(), p_status: status, p_preview: preview,
         p_duration_seconds: upload ? upload.duration : picked!.duration_seconds,
-        ...(upload ? { p_object_path: path, p_media_type: upload.file.type, p_size_bytes: upload.file.size } : { p_video_id: picked!.id }),
+        ...(upload ? { p_object_path: path, p_media_type: upload.file.type, p_size_bytes: upload.file.size, ...(bucket === 'r2' ? { p_bucket: bucket } : {}) } : { p_video_id: picked!.id }),
       });
       if (error) {
         const known = courseError(error);
         // A code of our own means the database refused it, so the new file is certainly unused.
-        throw new Error(await failedUploadMessage(known ?? friendlyError(error), path ? [{ bucket: 'course-media', path }] : [], known ? '23514' : error.code));
+        throw new Error(await failedUploadMessage(known ?? friendlyError(error), path && bucket ? [{ bucket, path }] : [], known ? '23514' : error.code));
       }
     },
     onSuccess: () => { onSaved(); onDismiss(); },
+    onSettled: () => { setPercent(null); void qc.invalidateQueries({ queryKey: ['admin-video-storage'] }); },
   });
 
   function submit(e: FormEvent) {
@@ -144,7 +146,7 @@ export function AddVideoDialog({ courseId, target, onDismiss, onSaved }: { cours
         {source === 'upload' ? (
           <FileUploadCard label="Video file" emptyActionLabel="Choose video" accept="video/mp4,video/webm" file={file?.file ?? null}
             meta={file && file.duration > 0 ? formatMinutes(file.duration) : null} busy={reading} busyLabel="Reading length…" disabled={save.isPending} error={errors.video}
-            onFile={(next) => { if (next) void pickFile(next); }} onRemove={() => { setFile(null); setErrors({}); }} hint={`MP4 or WebM, up to ${MAX_UPLOAD_MB} MB.`} />
+            onFile={(next) => { if (next) void pickFile(next); }} onRemove={() => { setFile(null); setErrors({}); }} hint={videoHint(storage)} />
         ) : (
           <>
             <LibraryPicker value={picked} onPick={(v) => { setPicked(v); setErrors({}); suggest(v.title.slice(0, 120)); }} />
@@ -158,7 +160,7 @@ export function AddVideoDialog({ courseId, target, onDismiss, onSaved }: { cours
         </SelectField>
         <Checkbox label="Free preview" hint="Anyone can watch, signed in or not." checked={preview} onChange={(e) => setPreview(e.target.checked)} />
         {save.isError && <Notice kind="error">{(save.error as Error).message}</Notice>}
-        <Button type="submit" loading={save.isPending} disabled={reading}>{save.isPending && source === 'upload' ? 'Uploading…' : 'Add video'}</Button>
+        <Button type="submit" loading={save.isPending} disabled={reading}>{save.isPending && source === 'upload' ? (percent === null ? 'Uploading…' : `Uploading ${percent}%`) : 'Add video'}</Button>
       </form>
     </EditorDialog>
   );

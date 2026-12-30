@@ -11,6 +11,7 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `…0500_hardening.sql` | `private.checkout_attempts`, `register_checkout_attempt`, and range validation for `settings` |
 | `20261231000100`, `…0200_group_mentorship.sql` | `mentorship_sessions`, `mentorship_links` (staff only), `mentorship_requests`, `mentorship_bookings`; seat holds, credits and moves; member and staff RPCs (ADR 0016) |
 | `20261231000300_course_intro_and_library_videos.sql` | `chapters.is_intro` (always position 0), `lesson_assets.video_id`, `authorize_media` for library videos in lessons (ADR 0017) |
+| `20270101000100_videos_on_r2.sql` | `r2_files` (space used on Cloudflare R2), `bucket` on `videos`, storage limit, `authorize_media` for R2 files (ADR 0018) |
 
 ## Access model
 
@@ -42,6 +43,8 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `book_mentorship`, `release_mentorship_booking`, `move_mentorship_booking`, `request_mentorship`, `withdraw_mentorship_request`, `mentorship_link`, `list_mentorship_sessions` | authenticated | Work only for active members while `mentorship_for_members` is on. A paid member keeps the seat and link when it is switched off |
 | `admin_mentorship_sessions`, `admin_save_mentorship_session`, `admin_decline_mentorship_request`, `admin_cancel_mentorship_session` | admin (aal2) | Create, change and cancel group sessions; answer requests |
 | `admin_add_course_video`, `admin_order_course` | admin (aal2) | Add a lesson with its video; save the order of a whole course |
+| `admin_video_storage`, `admin_reserve_r2_file`, `admin_r2_deletable` | admin (aal2) | Space used, reserve space for an upload, check that a file is unused |
+| `unused_r2_files` | service role | Files to clear: unused for more than a day |
 
 ## Settings (validated ranges)
 
@@ -54,6 +57,7 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `community_posts_per_hour` / `community_comments_per_hour` | 10 / 60 | 1–1000 / 1–5000 |
 | `mentorship_for_members` | false. Update the public policies before turning it on (ADR 0016). | boolean |
 | `mentorship_hold_hours` | 12 | see the migration |
+| `videos_on_r2` / `r2_limit_gb` | false / 9 | boolean / 1–1000 |
 | `community_requires_membership` | false (owner decision pending) | boolean |
 
 ## Tests

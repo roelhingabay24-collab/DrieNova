@@ -4,6 +4,7 @@
 // the link can use it until it expires, so the TTL is kept short (settings.signed_url_ttl_seconds).
 import { json, log, preflight, readJson, UUID_RE } from '../_shared/http.ts';
 import { withinLimit } from '../_shared/limit.ts';
+import { r2ReadUrl } from '../_shared/r2.ts';
 import { callerClient, serviceClient } from '../_shared/supabase.ts';
 
 const MEDIA_KINDS = new Set(['lesson', 'trade_chart', 'trade_update_chart', 'video', 'library_chart']);
@@ -48,6 +49,15 @@ Deno.serve(async (req) => {
   if (!target) {
     // Same response for "does not exist" and "not allowed" so ids cannot be probed.
     return json(req, 403, { error: 'not_entitled', message: 'You do not have access to this content.' });
+  }
+
+  if (target.bucket === 'r2') {
+    try {
+      return json(req, 200, { url: await r2ReadUrl(target.object_path, ttl), mediaType: target.media_type, expiresIn: ttl });
+    } catch {
+      log('media_sign_failed', { kind: kind as string });
+      return json(req, 404, { error: 'media_missing', message: 'This media file is not available yet.' });
+    }
   }
 
   const { data: signed, error: signError } = await db.storage.from(target.bucket).createSignedUrl(target.object_path, ttl);
