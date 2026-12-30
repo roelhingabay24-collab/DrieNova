@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { readFileSync } from 'node:fs';
+import { parseConfigFileTextToJson } from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import configureVite from '../vite.config';
 
@@ -10,6 +12,17 @@ const key = 'fixture-anon-key';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('Cloudflare Workers build', () => {
+  it('declares a Wrangler preview and serves the built SPA from the same assets directory', () => {
+    const source = readFileSync(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8');
+    const { config, error } = parseConfigFileTextToJson('wrangler.jsonc', source);
+    expect(error).toBeUndefined();
+    expect(config.previews).toEqual(expect.any(Object));
+    expect(config.assets).toMatchObject({
+      directory: './apps/web/dist',
+      not_found_handling: 'single-page-application',
+    });
+  });
+
   it.each([
     ['', key, 'VITE_SUPABASE_URL'],
     [url, '', 'VITE_SUPABASE_ANON_KEY'],
