@@ -1,6 +1,6 @@
 import { formatDateTime, formatMinor } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CalendarClock, Check, ChevronRight, Clock, Crown, Info, UploadCloud, Zap } from 'lucide-react';
+import { BookOpen, CalendarClock, Check, ChevronRight, Clock, Crown, Info, Presentation, UploadCloud, Zap } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -16,9 +16,17 @@ import { paymentCode, paymentError } from './provider';
 
 export { qrUrl, type PaymentAccount } from './parts';
 
+type ProductKind = 'course' | 'plan' | 'mentorship';
+
+const KIND = {
+  course: { noun: 'course', unlocked: 'Course unlocked', icon: BookOpen, back: '/membership', backLabel: 'Checkout' },
+  plan: { noun: 'membership', unlocked: 'Membership activation', icon: Crown, back: '/membership', backLabel: 'Checkout' },
+  mentorship: { noun: 'mentorship', unlocked: 'Seat confirmed', icon: Presentation, back: '/mentorship', backLabel: 'Mentorship' },
+} as const;
+
 interface OrderRow {
   id: string; status: string; provider: string; total_minor: number; currency: string; expires_at: string; created_at: string;
-  order_items: { title_snapshot: string; product_kind: 'course' | 'plan'; duration_days: number | null }[];
+  order_items: { title_snapshot: string; product_kind: ProductKind; duration_days: number | null }[];
 }
 
 interface Submission {
@@ -87,11 +95,11 @@ function Stepper({ current, complete }: { current: number; complete: boolean }) 
   );
 }
 
-function Timeline({ phase, isPlan }: { phase: Phase; isPlan: boolean }) {
+function Timeline({ phase, unlocked }: { phase: Phase; unlocked: string }) {
   const items = [
     { title: 'Payment submitted', detail: 'Waiting for admin review', done: phase === 'submitted' || phase === 'paid' },
     { title: 'Under verification', detail: 'Matched against our account statement', done: phase === 'paid', current: phase === 'submitted' },
-    { title: isPlan ? 'Membership activation' : 'Course unlocked', detail: 'Starts right after verification', done: phase === 'paid' },
+    { title: unlocked, detail: 'Starts right after verification', done: phase === 'paid' },
   ];
   return (
     <ol className="space-y-0 rounded-lg border border-line bg-surface-2/40 p-4">
@@ -178,7 +186,7 @@ export function BankTransferPage() {
       setReference(''); setRemarks(''); setFile(null);
       toast.success('Proof of payment submitted', 'We will notify you once verified.');
       void qc.invalidateQueries({ queryKey: key });
-      for (const name of ['member-purchase-status', 'plan-orders', 'admin-payments', 'admin-overview']) {
+      for (const name of ['mentorship', 'member-purchase-status', 'plan-orders', 'admin-payments', 'admin-overview']) {
         void qc.invalidateQueries({ queryKey: [name] });
       }
     },
@@ -190,7 +198,9 @@ export function BankTransferPage() {
   if (!order) return <EmptyState title="Order not found" action={<ButtonLink to="/account" variant="secondary">Go to your account</ButtonLink>}>It may belong to another account.</EmptyState>;
 
   const item = order.order_items[0];
-  const isPlan = item?.product_kind === 'plan';
+  const kind = item?.product_kind ?? 'course';
+  const isPlan = kind === 'plan';
+  const info = KIND[kind];
   const code = paymentCode(order.id);
   const latest = submissions[0];
   const phase = phaseOf(order, latest);
@@ -225,7 +235,7 @@ export function BankTransferPage() {
       <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
         <div className="flex items-start gap-3">
           <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
-            {isPlan ? <Crown className="size-6" /> : <BookOpen className="size-6" />}
+            <info.icon className="size-6" />
           </span>
           <div className="min-w-0">
             <p className="text-xs text-muted">Order <span className="font-mono">{code}</span></p>
@@ -247,7 +257,7 @@ export function BankTransferPage() {
           <p role="status" className={cn('my-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold', STATUS[phase].className)}>
             <Clock aria-hidden className="size-4" /> {STATUS[phase].label}
           </p>
-          <Timeline phase={phase} isPlan={isPlan} />
+          <Timeline phase={phase} unlocked={info.unlocked} />
         </div>
       </div>
       <p className="mt-3 px-1 text-xs leading-relaxed text-muted">Receipts are stored privately and only staff can view them. Pay only to the accounts shown on this page.</p>
@@ -257,25 +267,26 @@ export function BankTransferPage() {
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-sm text-muted">
-        <Link to="/membership" className="hover:text-ink">Checkout</Link><ChevronRight aria-hidden className="size-3.5" /><span aria-current="page" className="font-medium text-ink">Pay by bank transfer</span>
+        <Link to={info.back} className="hover:text-ink">{info.backLabel}</Link><ChevronRight aria-hidden className="size-3.5" /><span aria-current="page" className="font-medium text-ink">Pay by bank transfer</span>
       </nav>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-7">
           <header className="space-y-3">
             <h1 className="text-2xl font-semibold tracking-tight">Pay by Bank Transfer</h1>
-            <p className="text-muted">Complete your {isPlan ? 'membership' : 'course'} payment and submit your proof for verification.</p>
+            <p className="text-muted">Complete your {info.noun} payment and submit your proof for verification.</p>
             <Stepper current={step} complete={phase === 'paid'} />
           </header>
 
           {phase === 'paid' && (
             <Notice kind="success" title="Payment verified">
-              {isPlan ? <>Your membership is active. <Link to="/membership" className="font-medium underline">See your membership</Link>.</>
+              {kind === 'mentorship' ? <>Your seat is confirmed. The meeting link opens 15 minutes before the start on your <Link to="/mentorship" className="font-medium underline">Mentorship page</Link>.</>
+                : isPlan ? <>Your membership is active. <Link to="/membership" className="font-medium underline">See your membership</Link>.</>
                 : <>The course is in your library. <Link to="/learn" className="font-medium underline">Start learning</Link>.</>}
             </Notice>
           )}
           {phase === 'closed' && (
             <Notice kind="warn" title="This order is closed">
-              It was {order.status}. Start a new purchase from the <Link to="/courses" className="font-medium underline">course</Link> or <Link to="/membership" className="font-medium underline">membership</Link> page.
+              {kind === 'mentorship' ? <>It was {order.status}. See the open sessions on your <Link to="/mentorship" className="font-medium underline">Mentorship page</Link>.</> : <>It was {order.status}. Start a new purchase from the <Link to="/courses" className="font-medium underline">course</Link> or <Link to="/membership" className="font-medium underline">membership</Link> page.</>}
             </Notice>
           )}
           {phase === 'submitted' && latest && (

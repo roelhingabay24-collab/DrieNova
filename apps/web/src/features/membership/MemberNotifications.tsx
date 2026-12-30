@@ -15,7 +15,8 @@ const categories = { payments: 'Payment decisions', membership: 'Membership expi
 const shown: (keyof typeof categories)[] = ['payments', 'membership'];
 type Preferences = Record<keyof typeof categories, boolean>;
 const defaults: Preferences = { payments: false, membership: false, replies: false };
-const events = { payment_approved: 'Payment approved', payment_rejected: 'Payment needs new proof', payment_refunded: 'Payment refunded', comment_reply: 'Reply to your comment' };
+const events = { payment_approved: 'Payment approved', payment_rejected: 'Payment needs new proof', payment_refunded: 'Payment refunded', comment_reply: 'Reply to your comment',
+  mentorship_accepted: 'Your mentorship request was accepted', mentorship_declined: 'Your mentorship request was declined', mentorship_changed: 'Your mentorship session has a new time', mentorship_cancelled: 'Your mentorship session was cancelled' };
 type Item = { id: string; created_at: string; read_at: string | null; type: keyof typeof events; payload: { order_id?: string; post_id?: string } };
 
 export function MemberNotifications() {
@@ -38,7 +39,7 @@ export function MemberNotifications() {
   const current = preferences.data;
   const chosen = draft ?? current ?? defaults;
   const types = [
-    ...(current?.payments ? ['payment_approved', 'payment_rejected', 'payment_refunded'] : []),
+    ...(current?.payments ? ['payment_approved', 'payment_rejected', 'payment_refunded', 'mentorship_accepted', 'mentorship_declined', 'mentorship_changed', 'mentorship_cancelled'] : []),
     ...(current?.replies ? ['comment_reply'] : []),
   ];
   const inbox = useQuery({
@@ -100,7 +101,7 @@ export function MemberNotifications() {
               {inbox.isPending ? <LoadingBlock /> : inbox.isError ? <ErrorNotice error={inbox.error} onRetry={() => void inbox.refetch()} />
                 : !inbox.data.length ? <p className="mt-2 text-sm text-muted">You’re caught up.</p> : <ul className="divide-y divide-line">
                   {inbox.data.map((item) => {
-                    const target = item.payload.order_id ? `/checkout/${encodeURIComponent(item.payload.order_id)}` : '/dashboard';
+                    const target = item.type.startsWith('mentorship_') ? '/mentorship' : item.payload.order_id ? `/checkout/${encodeURIComponent(item.payload.order_id)}` : '/dashboard';
                     return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                       <div><Link to={target} className="font-medium text-accent-text hover:underline">{events[item.type]}</Link><p className="text-xs text-muted">{formatDateTime(item.created_at)}</p></div>
                       {!item.read_at && <div className="flex items-center gap-1"><Badge tone="accent">New</Badge><Button size="sm" variant="ghost" disabled={read.isPending} onClick={() => read.mutate(item.id)}>Mark read</Button></div>}

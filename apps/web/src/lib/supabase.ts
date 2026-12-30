@@ -69,6 +69,7 @@ export function friendlyError(error: unknown): string {
   if (/row-level security|permission denied|forbidden/.test(msg)) return 'You do not have permission to do that.';
   if (/reason_required/.test(msg)) return 'Add a reason of at least 5 characters for the audit log.';
   if (/immutable/.test(msg)) return 'Published trades cannot be edited. Add a correction instead.';
+  if (/lesson_assets_video_id_fkey/.test(msg)) return 'A course uses this video. Change the video of that lesson first, then delete this one.';
   if (/duplicate key/.test(msg)) return 'That already exists. Use a different value.';
   return msg || 'Something went wrong. Try again.';
 }

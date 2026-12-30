@@ -55,6 +55,7 @@ const messages: Record<string, string> = {
   receipt_too_large: 'The receipt is over 1 MB. Upload a smaller screenshot or PDF.',
   receipt_type_invalid: 'Upload the receipt as a PNG, JPG, WebP or PDF file.',
   remarks_too_long: 'Remarks can be up to 500 characters.',
+  seat_hold_expired: 'The time to pay for this seat has ended. Go back to Mentorship and reserve a seat again. If you already sent the money, contact support.',
   evidence_immutable: 'A sent payment proof cannot be changed.',
 };
 

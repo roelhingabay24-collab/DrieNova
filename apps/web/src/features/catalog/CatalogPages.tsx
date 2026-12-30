@@ -109,6 +109,8 @@ export function CourseDetailPage() {
   const stats = courseStats(c.chapters);
   const run = formatRunTime(stats.seconds);
   const firstPreview = lessons.find((l) => l.is_preview);
+  // The introduction is the chapter at position 0 (ADR 0017).
+  const hasIntro = c.chapters[0]?.sort_order === 0;
 
   const buyBox = (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-shade/[0.06]">
@@ -149,7 +151,7 @@ export function CourseDetailPage() {
             {!userId && <p className="text-center text-[13px] text-muted">New here? Your account is created when you sign in with Google.</p>}
             {firstPreview && (
               <ButtonLink to={`/courses/${c.slug}/lessons/${firstPreview.id}`} variant="secondary" size="lg" className="w-full">
-                <PlayCircle aria-hidden className="size-4" /> Watch a free preview
+                <PlayCircle aria-hidden className="size-4" /> {hasIntro && firstPreview === lessons[0] ? 'Watch the introduction' : 'Watch a free preview'}
               </ButtonLink>
             )}
             <PromoField value={promo} onChange={setPromo} />
@@ -193,7 +195,7 @@ export function CourseDetailPage() {
             const chStats = courseStats([ch]);
             const chDone = ch.lessons.filter((l) => doneSet.has(l.id)).length;
             return (
-              <details key={ch.id} open={i === 0} className="group border-b border-line last:border-0">
+              <details key={ch.id} open={i === 0 || (hasIntro && i === 1)} className="group border-b border-line last:border-0">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
                   <ChevronDown aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
                   <span className="flex-1 font-medium">{ch.title}</span>

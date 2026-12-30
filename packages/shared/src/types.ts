@@ -87,7 +87,7 @@ export interface Order {
   currency: 'PHP';
   created_at: string;
   paid_at: string | null;
-  order_items?: { title_snapshot: string; product_kind: 'course' | 'plan' }[];
+  order_items?: { title_snapshot: string; product_kind: 'course' | 'plan' | 'mentorship' }[];
 }
 
 export type CommunityPostKind = 'discussion' | 'announcement' | 'education';

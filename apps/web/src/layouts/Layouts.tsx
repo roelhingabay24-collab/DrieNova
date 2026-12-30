@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus,
-  Monitor, Moon, PlayCircle, Search, Settings, Sun, Tag, UserRound, Users,
+  Monitor, Moon, PlayCircle, Presentation, Search, Settings, Sun, Tag, UserRound, Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -11,6 +11,7 @@ import { AppShellContext, LoadingBlock } from '@/components/ui/misc';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/supabase';
+import { useMentorshipAvailable } from '@/features/mentorship/queries';
 import { companyNav, legalNav } from '@/features/legal/content';
 
 function SkipLink() {
@@ -158,6 +159,9 @@ const memberNav: NavItem[] = [
   { to: '/charts', label: 'Chart library', short: 'Charts', icon: ImageIcon },
 ];
 
+// Shown only while mentorship is on for members, or to someone who already has a seat.
+const memberNavWithMentorship: NavItem[] = [...memberNav, { to: '/mentorship', label: 'Mentorship', short: 'Mentor', icon: Presentation }];
+
 const personalNav: NavItem[] = [
   { to: '/membership', label: 'Membership', icon: BadgeCheck },
   { to: '/account', label: 'Account', icon: UserRound },
@@ -168,6 +172,7 @@ const adminNav: NavItem[] = [
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
   { to: '/admin/videos', label: 'Video Library', icon: PlayCircle },
   { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
+  { to: '/admin/mentorship', label: 'Mentorship', icon: Presentation },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
   { to: '/admin/plans', label: 'Plans', icon: CalendarClock },
   { to: '/admin/promotions', label: 'Promotions', icon: Tag },
@@ -365,12 +370,13 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
 }
 
 export function MemberLayout() {
+  const nav = useMentorshipAvailable().data === true ? memberNavWithMentorship : memberNav;
   return (
     <>
-      <AppShell nav={memberNav} navLabel="Member" home="/dashboard" secondary={{ title: 'Personal', items: personalNav }} />
+      <AppShell nav={nav} navLabel="Member" home="/dashboard" secondary={{ title: 'Personal', items: personalNav }} />
       {/* Mobile: the four primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
-      <nav aria-label="Member (mobile)" className="landing-noir fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {memberNav.map(({ to, label, short, icon: Icon, end }) => (
+      <nav aria-label="Member (mobile)" className={cn('landing-noir fixed inset-x-0 bottom-0 z-30 grid border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden', nav.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
+        {nav.map(({ to, label, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}
             className={({ isActive }) => cn('relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] transition-colors',
               isActive ? 'font-semibold text-accent-text before:absolute before:inset-x-4 before:top-0 before:h-0.5 before:rounded-full before:bg-accent' : 'text-muted hover:text-ink')}>
