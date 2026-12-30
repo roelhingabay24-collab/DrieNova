@@ -4,7 +4,7 @@
 
 - **Context:** confirmation emails need a sender domain the owner does not have, and temporary passwords mean manual work for every member. The owner asked for Google sign-in only.
 - **Decision:** `/login` has one button, "Continue with Google". The first sign-in creates the account and profile. Password sign-in, sign-up, password reset, temporary-password setup and "Create account" in the admin portal are removed from the app; their old addresses lead to `/login`.
-- **Flow:** `signInWithOAuth` (PKCE) → Google → Supabase → `/auth/callback`, which opens the page first asked for, `/admin` for staff, or `/dashboard`.
+- **Flow:** Google → `/auth/callback` with a signed ID token → `signInWithIdToken` → Supabase checks the token's signature, audience and nonce. Google returns to DrieNova's own address, because its page shows that address; through Supabase it showed the project's. The page checks `state`, then opens the page first asked for, `/admin` for staff, or `/dashboard`.
 - **Enforced on the server, in two places:**
   - Supabase's **Email** provider is switched off, which refuses password sign-in and sign-up through the API. Do this last, after the checks in deployment.md.
   - `private.activate_confirmed_account` activates only accounts that have a Google identity, so a password account made through the API gets no access.

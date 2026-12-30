@@ -1,6 +1,6 @@
 import { safeRedirectPath } from '@drienova/shared';
 import { Check, KeyRound, ShieldCheck } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { TextField } from '@/components/ui/field';
 import { LoadingBlock } from '@/components/ui/misc';
 import { homeForRole, isStaff, useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
-import { callbackProblem, readReturnPath } from './google';
+import { callbackProblem, finishGoogleSignIn, hasGoogleToken, readReturnPath } from './google';
 import { GoogleSignIn } from './GoogleSignIn';
 
 function AuthShell({ title, subtitle, children, footer }: {
@@ -75,13 +75,20 @@ export function LoginPage() {
   );
 }
 
-/** Google returns here. supabase-js has already exchanged the one-time code by the time the session has loaded. */
+/** Google returns here with a signed token after the "#", which Supabase exchanges for a session. */
 export function AuthCallbackPage() {
-  const { loading, userId, roles } = useAuth();
+  const { loading, userId, roles, refresh } = useAuth();
   const [next] = useState(() => signInReturnPath(readReturnPath()));
-  // The router keeps the address Google returned to, even after supabase-js has cleaned the address bar.
+  // The router keeps the address Google returned to, even after the address bar has been cleaned.
   const { search, hash } = useLocation();
-  if (isConfigured && loading) return <AuthShell title="Signing you in"><LoadingBlock label="Opening DrieNova" /></AuthShell>;
+  const [finishing, setFinishing] = useState(() => isConfigured && hasGoogleToken(hash));
+  const started = useRef(false); // The token works once; never send it twice.
+  useEffect(() => {
+    if (!finishing || started.current) return;
+    started.current = true;
+    void finishGoogleSignIn(hash).then((ok) => (ok ? refresh() : undefined)).catch(() => undefined).finally(() => setFinishing(false));
+  }, [finishing, hash, refresh]);
+  if (finishing || (isConfigured && loading)) return <AuthShell title="Signing you in"><LoadingBlock label="Opening DrieNova" /></AuthShell>;
   if (userId) return <Navigate to={roleSafeNext(next, isStaff(roles)) ?? homeForRole(roles)} replace />;
   return (
     <AuthShell title="Sign in to DrieNova">

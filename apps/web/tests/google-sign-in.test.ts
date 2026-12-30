@@ -11,8 +11,8 @@ describe('what Google sign-in reports when it comes back without a session', () 
   it('never shows the text from the address', () => {
     expect(callbackProblem('?error=server_error&error_description=Call+0900', '')).toBe(COULD_NOT_FINISH);
   });
-  it('reports a code that gave no session, and stays quiet on a plain visit', () => {
-    expect(callbackProblem('?code=used', '')).toBe(COULD_NOT_FINISH);
+  it('reports a token that gave no session, and stays quiet on a plain visit', () => {
+    expect(callbackProblem('', '#id_token=used&state=x')).toBe(COULD_NOT_FINISH);
     expect(callbackProblem('', '')).toBeNull();
   });
 });
