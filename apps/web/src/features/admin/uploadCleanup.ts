@@ -1,4 +1,4 @@
-import { db } from '@/lib/supabase';
+import { removeMedia } from './videoStorage';
 
 type Upload = { bucket: string; path: string };
 const rejected = new Set(['22001', '22P02', '23502', '23503', '23505', '23514', '42501']);
@@ -9,8 +9,8 @@ export async function failedUploadMessage(message: string, freshFiles: Upload[],
   if (databaseCode !== undefined && !rejected.has(databaseCode)) {
     return `${message} Check the saved record before retrying. Its uploaded files are still available.`;
   }
-  const removals = await Promise.allSettled(freshFiles.map(({ bucket, path }) => db().storage.from(bucket).remove([path])));
-  return removals.some((result) => result.status === 'rejected' || Boolean(result.value.error))
+  const removals = await Promise.allSettled(freshFiles.map(({ bucket, path }) => removeMedia(bucket, path)));
+  return removals.some((result) => result.status === 'rejected')
     ? `${message} Storage could not clear every unused upload.`
     : message;
 }

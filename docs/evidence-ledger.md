@@ -10,6 +10,21 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-30: New videos on Cloudflare R2 (before going live)
+
+- **Built:** ADR 0018, migration `20270101000100`, function `video-storage`, R2 links in `get-signed-media`.
+- **Checks:** 378 unit, component and database tests, typecheck, contrast, standards gate, build and the edge-function type check passed. Browser: 268 passed, 10 skipped, 0 failed, with R2 replaced by a stand-in.
+- **Link signing:** recomputed with separate code. An upload link is valid only for its own size and type.
+- **Observed on the real bucket:** the site may send `PUT`; another origin gets 403; an unsigned read gets 400.
+- **Not verified here:** an upload to and playback from the real bucket.
+
+## 2026-12-30: Group mentorship and course introductions live
+
+- **Applied (owner approved):** migrations `20261231000100` to `20261231000300`; the dry run listed only those. Counts of profiles, orders, courses, videos, memberships and payment proofs were the same before and after. `mentorship_for_members` is false, and row-level security is on for the four new tables.
+- **Deployed:** PR #13 merged after CI passed. The live site serves the new admin and mentorship code; `npm run smoke` passed 17 checks. A visitor reading `mentorship_links` gets `42501`.
+- **Google sign-in:** Google refused `/auth/callback` (`redirect_uri_mismatch`) after PR #12 until the owner added it to the OAuth client. The owner then signed in.
+- **Not verified:** a real upload or playback in the course editor, a mentorship payment, and a meeting link.
+
 ## 2026-12-30: Group mentorship and course introductions (local only)
 
 - **Built:** group mentorship (ADR 0016) and the course editor with an introduction video, library videos in lessons and reordering (ADR 0017). Migrations `20261231000100` to `20261231000300`.

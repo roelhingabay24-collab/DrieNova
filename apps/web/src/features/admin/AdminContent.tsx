@@ -19,6 +19,7 @@ import { AddVideoDialog, LessonMediaDialog, UseLibraryDialog, type LibraryVideo,
 import { LessonPracticeEditor } from './LessonPracticeEditor';
 import { failedUploadMessage } from './uploadCleanup';
 import { uploadSizeError } from './uploadLimits';
+import { removeMedia, uploadVideo, useVideoStorage } from './videoStorage';
 import { thumbUrl } from '@/features/videos/queries';
 import { Direction, TradeTicket } from '@/features/trades/TradeTicket';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
@@ -103,6 +104,9 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
   const [choosing, setChoosing] = useState(false);
   const [watching, setWatching] = useState(false);
   const asset = lesson.lesson_assets;
+  const storage = useVideoStorage();
+  const qc = useQueryClient();
+  const [percent, setPercent] = useState<number | null>(null);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -120,7 +124,8 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
       setForm((f) => ({ ...f, duration: String(seconds) }));
       await db().from('lessons').update({ duration_seconds: seconds }).eq('id', lesson.id);
     }
-    if (asset?.object_path) await db().storage.from(asset.bucket).remove([asset.object_path]);
+    if (asset?.object_path) await removeMedia(asset.bucket, asset.object_path).catch(() => undefined);
+    void qc.invalidateQueries({ queryKey: ['admin-video-storage'] });
     onSaved();
   }
 
@@ -136,21 +141,26 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
 
   async function upload(file: File) {
     if (!['video/mp4', 'video/webm', 'application/pdf'].includes(file.type)) return setMsg({ kind: 'error', text: 'Upload an MP4, WebM or PDF file.' });
-    const tooBig = uploadSizeError(file);
+    const pdf = file.type === 'application/pdf';
+    const tooBig = uploadSizeError(file, pdf ? undefined : storage.maxMb);
     if (tooBig) return setMsg({ kind: 'error', text: tooBig });
     setUploading(true);
     const path = `courses/${courseId}/${lesson.id}/${crypto.randomUUID()}${file.type === 'application/pdf' ? '.pdf' : file.type === 'video/webm' ? '.webm' : '.mp4'}`;
-    const { error } = await db().storage.from('course-media').upload(path, file, { contentType: file.type, upsert: false });
-    if (!error) {
+    try {
+      // PDF files stay in Supabase; R2 is for videos.
+      const bucket = await uploadVideo(pdf ? { ...storage, onR2: false } : storage, 'course-media', path, file, setPercent);
       const { error: assetError } = await db().from('lesson_assets').upsert(
-        { lesson_id: lesson.id, bucket: 'course-media', object_path: path, video_id: null, media_type: file.type, size_bytes: file.size },
+        { lesson_id: lesson.id, bucket, object_path: path, video_id: null, media_type: file.type, size_bytes: file.size },
         { onConflict: 'lesson_id' });
       setMsg(assetError
-        ? { kind: 'error', text: await failedUploadMessage(friendlyError(assetError), [{ bucket: 'course-media', path }], assetError.code) }
+        ? { kind: 'error', text: await failedUploadMessage(friendlyError(assetError), [{ bucket, path }], assetError.code) }
         : { kind: 'success', text: 'Media uploaded.' });
-      if (!assetError) await afterReplace(file.type === 'application/pdf' ? 0 : await readDuration(file));
-    } else setMsg({ kind: 'error', text: error.message });
+      if (!assetError) await afterReplace(pdf ? 0 : await readDuration(file));
+    } catch (e) {
+      setMsg({ kind: 'error', text: friendlyError(e) });
+    }
     setUploading(false);
+    setPercent(null);
   }
 
   return (
@@ -175,7 +185,7 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
           <Button type="submit" size="sm">Save lesson</Button>
           <Button size="sm" variant="secondary" onClick={() => setEditingPractice(true)}>Knowledge check</Button>
           <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-sm hover:bg-surface-2">
-            <Upload aria-hidden className="size-4" /> {uploading ? 'Uploading…' : asset ? 'Replace media' : 'Upload media'}
+            <Upload aria-hidden className="size-4" /> {uploading ? (percent === null ? 'Uploading…' : `Uploading ${percent}%`) : asset ? 'Replace media' : 'Upload media'}
             <input type="file" accept="video/mp4,video/webm,application/pdf" className="sr-only" disabled={uploading}
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
           </label>
