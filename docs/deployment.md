@@ -40,11 +40,11 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 
 ## 3. Auth settings (Dashboard → Authentication)
 
-- **URL configuration.** Set the Site URL to `https://drienova.drienova.workers.dev`. Allow redirects to `/login` for email confirmation and `/reset-password` for password recovery on that origin. Use `http://localhost:5173` for the corresponding redirects on the local testing project.
+- **URL configuration.** Set the Site URL to `https://app.drienova.workers.dev`. Allow redirects to `/login` for email confirmation and `/reset-password` for password recovery on that origin. Use `http://localhost:5173` for the corresponding redirects on the local testing project.
 - **MFA.** Enable TOTP (`supabase/config.toml` has it on; `npx supabase config push` can apply it, or set it in the dashboard).
 - **Passwords.** Minimum length 10, matching the client validation.
 - **Email.** The built-in sender is rate-limited on Free. Fine for testing; configure custom SMTP before launch (an owner decision; free SMTP tiers exist).
-- **Redirects for sign-up.** Since 2026-12-19 the confirmation link returns to `/login?next=/invitation…`, so the allowed `/login` redirect covers it.
+- **Public registration.** Keep **Allow new users to sign up** off under Authentication → Sign In / Providers. Check the hosted project separately from local `auth.enable_signup = false`. Staff setup uses the privileged `activate-account` function. Keep the email provider enabled for sign-in.
 - **Captcha (Bot and Abuse Protection).** Turn this on only after the site key is live; see section 8a.
 
 ## 4. Function secrets and deploy
@@ -52,7 +52,7 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 Create `supabase/functions/.env` for the browser origins allowed to use media signing and account activation. The file is git-ignored.
 
 ```
-ALLOWED_ORIGINS=https://drienova.drienova.workers.dev
+ALLOWED_ORIGINS=https://app.drienova.workers.dev
 ```
 
 ```bash
@@ -65,13 +65,15 @@ Replace `YOUR-PROJECT-REF` with the intended project in every command. `ALLOWED_
 
 Confirm both functions use `verify_jwt = true` as configured in `config.toml`. Include `http://localhost:5173` in `ALLOWED_ORIGINS` only on the project used for local testing.
 
-Apply migrations through `20261214002200` and redeploy `activate-account` and `get-signed-media` before publishing the web build. `20261214002200` adds the chart library (ADR 0010); without the `get-signed-media` redeploy, members' **View chart** fails with `invalid_request`. The journal and Home read `trade_updates.chart_path` from `20261208002100`; without it every journal read fails with HTTP 400 (`column trade_updates.chart_path does not exist`). Apply migrations before the Cloudflare build goes live, because the web build expects the latest schema. In **Invitations → Set up account**, enter a member username and generate a temporary password. **Copy setup details** copies the username and temporary password for you to share directly. The member enters them on the live **Sign in** page and chooses a new password before Auth issues a session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
+Apply migrations through `20261214002200` and redeploy `activate-account` and `get-signed-media` before publishing the web build. `20261214002200` adds the chart library (ADR 0010); without the `get-signed-media` redeploy, members' **View chart** fails with `invalid_request`. The journal and Home read `trade_updates.chart_path` from `20261208002100`; without it every journal read fails with HTTP 400 (`column trade_updates.chart_path does not exist`). Apply migrations before the Cloudflare build goes live, because the web build expects the latest schema.
+
+In **Admin → Members → Create account**, enter a username or a verified email. For an email, provide a display name and confirm ownership. Generate a temporary password and use **Copy setup details** to share the credentials privately. No confirmation email or invitation code is required. The member enters them on the live **Sign in** page and chooses a new password before Auth issues a session. Username accounts use an internal sign-in address with no inbox. An authenticated username user can change their password from **Account**.
 
 `20261223000100` adds the request limits (ADR 0012) and faster read policies. Apply it, then redeploy both functions. The order is not critical: a function without its counter still answers and logs `rate_limit_unavailable`.
 
-Use [live DrieNova sign-in](https://drienova.drienova.workers.dev/login) for invitations created in production. A local preview that points to production can render the sign-in form, but its browser origin cannot reach account activation. To test first sign-in on localhost, point the preview to a test Supabase project and allow that exact localhost origin on the test project.
+Use [live DrieNova sign-in](https://app.drienova.workers.dev/login) for invitations created in production. A local preview that points to production can render the sign-in form, but its browser origin cannot reach account activation. To test first sign-in on localhost, point the preview to a test Supabase project and allow that exact localhost origin on the test project.
 
-Existing email-based setups can finish through their original setup link or enter their email and temporary password on **Sign in** after the update. Regular signup links follow the configured Auth email-confirmation policy. If Invitations shows **Account setup needs a database update**, apply the pending migrations in order, redeploy `activate-account`, and refresh the page.
+Existing email-based setups can finish through their original setup link or enter their email and temporary password on **Sign in** after the update. Older invitation links take existing users through sign-in to redeem their code. If Invitations shows **Account setup needs a database update**, apply the pending migrations in order, redeploy `activate-account`, and refresh the page.
 
 Redeploy a function whenever its implementation changes. Smoke-test Video Library playback and activate an account with a disposable test email before using either flow with members.
 
@@ -83,7 +85,7 @@ Redeploy a function whenever its implementation changes. Smoke-test Video Librar
 
 ## 6. Bootstrap the first owner
 
-Sign-up is invitation-only (migration `20261206000800_invitations.sql`), so the first account needs a code made by hand.
+For a new deployment, bootstrap the first owner while keeping public registration closed.
 
 1. In Dashboard → SQL Editor, create one invitation and copy the code it returns:
 
@@ -91,7 +93,7 @@ Sign-up is invitation-only (migration `20261206000800_invitations.sql`), so the 
 insert into public.invitations (code, note) values (private.new_invitation_code(), 'Owner bootstrap') returning code;
 ```
 
-2. Sign up at `https://YOUR-SITE/signup?invite=CODE`, then enrol TOTP at `/mfa`.
+2. After verifying ownership of the email address, create the first owner in Dashboard → Authentication → Users → Add user. Sign in at `/login`, redeem the code at `/invitation`, then enrol TOTP at `/mfa`.
 3. In Dashboard → SQL Editor, run this once:
 
 ```sql
@@ -101,7 +103,7 @@ on conflict do nothing;
 ```
 
 4. Sign out and sign in again at **`/login`**. Staff open the Admin console by default. Complete two-step verification when the site's policy requires it. Manage existing account roles through **Admin → Members**. Those changes use `owner_set_role` and are audited.
-5. **More admins:** the owner issues an invitation with Role = Admin in **Admin → Invitations**; the account created with it gets the admin role at sign-up (audited). Existing accounts: **Admin → Members → Make admin**.
+5. To add another administrator, the owner selects an active account in **Admin → Members → Make admin**.
 
 **Admin MFA switch (pre-release).** Migration `20261206001200` adds `private.security_config`. It ships with the admin MFA requirement **off** (owner decision, 2026-12-06, before release). **Release gate:** turn it on before real members join:
 
@@ -123,7 +125,7 @@ This runs inside the database, so it needs no edge function, secret or edge-func
 
 ## 8. Cloudflare Workers
 
-1. In [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the `drienova` Worker. Its Git build runs from the repository root, with `npm run build` as the build command and `npx wrangler deploy` as the deploy command. `wrangler.jsonc` points to `apps/web/dist` and enables SPA routes such as `/login`.
+1. In [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the `app` Worker. Its Git build runs from the repository root, with `npm run build` as the build command and `npx wrangler deploy` as the deploy command. `wrangler.jsonc` points to `apps/web/dist` and enables SPA routes such as `/login`.
 2. In **Settings → Build → Build variables and secrets**, set `NODE_VERSION` to `24` and add both variables below. Vite embeds them into the browser bundle at build time. Use the same names in Preview settings if preview builds are enabled.
 
    | Build variable | Value |
@@ -136,20 +138,20 @@ This runs inside the database, so it needs no edge function, secret or edge-func
 4. In **Deployments → View Build History**, retry the latest production build so it picks up the saved variables. If `/login` shows **Backend not connected**, check both names and values in **Settings → Build** and confirm the new build deployed successfully. See the [Cloudflare build configuration guide](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets).
 5. After the deploy:
    - Open `/login`, confirm **Sign in** is enabled, and check the browser console for CSP violations.
-   - Sign up, sign in, open a preview lesson, and make a test checkout.
-   - Run `npm run smoke -- https://drienova.drienova.workers.dev --supabase-url https://ttjnhjytdtgvjigudwom.supabase.co` to check routes, assets, security headers and both function preflights. Use the matching site and project for staging. Omitting `--supabase-url` runs site checks only.
+   - Sign in with an administrator-provided account, open a preview lesson, and make a test checkout.
+   - Run `npm run smoke -- https://app.drienova.workers.dev --supabase-url https://ttjnhjytdtgvjigudwom.supabase.co` to check routes, assets, security headers and both function preflights. Use the matching site and project for staging. Omitting `--supabase-url` runs site checks only.
 
-## 8a. Captcha on sign-up, sign-in and password reset (Cloudflare Turnstile)
+## 8a. Captcha on sign-in and password reset (Cloudflare Turnstile)
 
-Sign-up no longer asks for the invitation code (owner decision 2026-12-19), so anyone can create an account. The account stays inactive until a code is redeemed on `/invitation`, which the database enforces (`invited_at`, `private.is_active_user`, `public.redeem_invitation`). The captcha keeps bots from creating accounts and sending confirmation emails.
+Public registration is disabled. Captcha protects sign-in and password resets. Existing accounts awaiting a code can still redeem it on `/invitation`.
 
 Do the steps in this order. Turning captcha on in Supabase before the site sends tokens refuses every sign-in, including yours.
 
-1. **Create the widget.** Cloudflare dashboard → **Turnstile** → **Add widget**. Name it `DrieNova`, add the hostname `drienova.drienova.workers.dev` (and `localhost` if you want it in development), and choose **Managed** mode. Cloudflare shows a **site key** (public) and a **secret key** (private).
-2. **Give the site key to the build.** In the `drienova` Worker, **Settings → Build → Build variables and secrets**, add `VITE_TURNSTILE_SITE_KEY` with the site key. It is public, like the anon key. Never put the secret key in a `VITE_` variable.
-3. **Deploy** (retry the latest build, or merge to `main`). Open `/signup`, `/login` and `/forgot-password`: forms work as before, and the check runs invisibly or shows a small box when Cloudflare wants an interaction. The browser console must show no CSP violations (`_headers` allows `https://challenges.cloudflare.com` for scripts and frames).
+1. **Create the widget.** Cloudflare dashboard → **Turnstile** → **Add widget**. Name it `DrieNova`, add the hostname `app.drienova.workers.dev` (and `localhost` if you want it in development), and choose **Managed** mode. Cloudflare shows a **site key** (public) and a **secret key** (private).
+2. **Give the site key to the build.** In the `app` Worker, **Settings → Build → Build variables and secrets**, add `VITE_TURNSTILE_SITE_KEY` with the site key. It is public, like the anon key. Never put the secret key in a `VITE_` variable.
+3. **Deploy** (retry the latest build, or merge to `main`). Open `/login` and `/forgot-password`: forms work as before, and the check runs invisibly or shows a small box when Cloudflare wants an interaction. The browser console must show no CSP violations (`_headers` allows `https://challenges.cloudflare.com` for scripts and frames).
 4. **Turn it on in Supabase.** Dashboard → **Authentication → Attack Protection** (Bot and Abuse Protection) → enable **Captcha protection**, provider **Turnstile by Cloudflare**, paste the **secret key**, save.
-5. **Check.** Sign out and sign in again; create a test account; request a password reset. Each must work. If sign-in fails with a captcha message, switch captcha off in Supabase first, then look for the missing build variable.
+5. **Check.** Sign out and sign in again; activate a staff-prepared test account; request a password reset. Each must work. If sign-in fails with a captcha message, switch captcha off in Supabase first, then look for the missing build variable.
 
 To turn it off: disable it in Supabase first, then remove the build variable. Without `VITE_TURNSTILE_SITE_KEY` the app sends no tokens and shows no widget.
 
@@ -163,7 +165,7 @@ Use a staging project with disposable staff and member accounts. Apply the migra
 
 | Workflow | Pass condition |
 |---|---|
-| Invitation and activation | A member can sign up with a regular invitation or use a username and temporary password at Sign in. Existing setup links still open the password form. A replaced setup stops working, and the new credential activates only once. |
+| Invitation and activation | Public registration is blocked. Members can sign in with a staff-issued username or verified email and temporary password. Existing setup links still open the password form. A replaced setup stops working, and the new credential activates only once. |
 | Staff routes | An owner reaches Overview and the queues. A member is routed to their dashboard and cannot call staff operations. Verify the configured MFA policy with the test staff account. |
 | Payment review | Submit an authorized test transfer and open its receipt from the review dialog. Check that rejecting it shows the reason to the member and that approving the resubmitted proof opens the purchased item. |
 | Refund | After a full test refund is sent, record it once. Review the order status and audit entry. Confirm that access from that order ends and another order still works. |

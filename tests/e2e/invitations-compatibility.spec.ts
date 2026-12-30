@@ -3,7 +3,7 @@ import { mockSupabase } from './fixtures';
 
 const staff = { signedIn: true, admin: true, aal: 'aal2' } as const;
 const existing = {
-  id: 'legacy-invitation', email: 'fixture-recipient@example.test', code: 'ABCDEF123456', note: 'Existing signup link',
+  id: 'legacy-invitation', email: 'fixture-recipient@example.test', code: 'ABCDEF123456', note: 'Existing invitation link',
   used_at: null, revoked_at: null, created_at: '2020-01-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', role: 'admin',
 };
 
@@ -32,11 +32,11 @@ test('the Invitations table remains usable before the account setup migration', 
   const table = page.getByRole('table', { name: 'Invitations' });
   await expect(table).toBeVisible();
   await expect(table.getByText(existing.email)).toBeVisible();
-  await expect(table.getByText('Signup link · Admin')).toBeVisible();
+  await expect(table.getByText('Invitation link · Admin')).toBeVisible();
   await expect(table.getByRole('button', { name: 'Copy invitation link for fixture-recipient@example.test' })).toBeVisible();
   await expect(table.getByRole('button', { name: 'Revoke' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New invite', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Set up account' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeDisabled();
   await expect(page.getByText('Account setup needs a database update', { exact: true })).toBeVisible();
   expect(legacyReads).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
@@ -51,7 +51,7 @@ test('the Invitations table remains usable before the account setup migration', 
   migrated = true;
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(page.getByText('No setups expiring in 24 hours', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Set up account' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
@@ -72,12 +72,12 @@ test('permission errors stay visible and retry keeps the modern invitation workf
   const table = page.getByRole('table', { name: 'Invitations' });
   await expect(table.getByText('Awaiting activation')).toBeVisible();
   await expect(table.getByRole('button', { name: /Copy invitation link/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Set up account' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
   await page.screenshot({ path: `output/invitations-recovery/modern-${project.name}.png` });
 });
 
-test('the oldest invitation schema can issue member signup links', async ({ page }) => {
+test('the oldest invitation schema can issue member invitation links', async ({ page }) => {
   await mockSupabase(page, staff);
   const { role: _role, ...memberInvite } = existing;
   await page.route('**/rest/v1/invitations?**', (route) => {
@@ -92,7 +92,7 @@ test('the oldest invitation schema can issue member signup links', async ({ page
     return route.fulfill({ json: memberInvite });
   });
   await page.goto('/admin/invitations?view=invitations');
-  await expect(page.getByRole('table', { name: 'Invitations' }).getByText('Signup link', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Invitations' }).getByText('Invitation link', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'New invite', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Issue an invitation' });
   await expect(dialog.getByRole('combobox', { name: 'Role' })).toHaveCount(0);

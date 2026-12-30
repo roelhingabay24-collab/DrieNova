@@ -74,7 +74,7 @@ function MenuSignOut({ className }: { className: string }) {
 }
 
 /** Sign-in pages fill the viewport; their card carries the policy links instead of the site footer. */
-const AUTH_PATHS = new Set(['/login', '/admin/login', '/activate-account', '/signup', '/forgot-password', '/reset-password', '/mfa']);
+const AUTH_PATHS = new Set(['/login', '/admin/login', '/activate-account', '/forgot-password', '/reset-password', '/mfa']);
 
 /** The landing page's column: wider than the reading pages. Its header and footer share it, so the edges line up. */
 export const LANDING_WIDTH = 'mx-auto w-full max-w-[86rem] px-5 sm:px-8';
@@ -91,7 +91,7 @@ export function PublicLayout() {
     <div className={cn('flex min-h-svh flex-col', landing && 'landing-noir')}>
       <SkipLink />
       {/* Solid, so it never turns muddy over the page. On the landing page it lies on the film instead, always dark,
-          and scrolls away with it; the hero already has the sign-up button (owner-approved 2026-12-22). */}
+          and scrolls away with it; the hero also links to sign-in. */}
       <header id="site-header" className={landing ? 'dark absolute inset-x-0 top-0 z-30 text-white' : 'sticky top-0 z-30 border-b border-line bg-bg'}>
         <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-1', landing ? `${LANDING_WIDTH} min-h-17 md:min-h-22` : 'mx-auto min-h-14 max-w-6xl px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6')}>
           <Logo to={home} />
@@ -109,10 +109,9 @@ export function PublicLayout() {
             {userId ? (
               <ButtonLink to={home} size="sm">{isStaff(roles) ? 'Back to Admin' : 'Back to Home'}</ButtonLink>
             ) : (
-              <>
-                <Link to="/login" className={cn('items-center rounded-md px-3 transition-colors hover:text-ink', landing ? 'inline-flex min-h-11 text-base font-medium text-white' : 'hidden min-h-8 text-[13px] text-muted sm:inline-flex')}>Sign in</Link>
-                {!landing && <ButtonLink to="/signup" size="sm">Create account</ButtonLink>}
-              </>
+              landing
+                ? <Link to="/login" className="inline-flex min-h-11 items-center rounded-md px-3 text-base font-medium text-white">Sign in</Link>
+                : <ButtonLink to="/login" size="sm">Sign in</ButtonLink>
             )}
           </div>
         </div>
@@ -120,7 +119,6 @@ export function PublicLayout() {
           <nav aria-label="Main (mobile)" className="flex gap-1 overflow-x-auto px-4 pb-2 text-sm md:hidden">
             <NavLink to="/courses" className="rounded-md px-3 py-2 text-muted aria-[current=page]:text-ink">Courses</NavLink>
             <NavLink to="/pricing" className="rounded-md px-3 py-2 text-muted aria-[current=page]:text-ink">Membership</NavLink>
-            <NavLink to="/login" className="rounded-md px-3 py-2 text-muted">Sign in</NavLink>
           </nav>
         )}
       </header>

@@ -7,7 +7,7 @@ const shot = (name: string, project: string) => `tests/e2e/screenshots/${project
 const still = (page: import('@playwright/test').Page) => page.emulateMedia({ reducedMotion: 'reduce' });
 
 test.describe('public', () => {
-  test('landing leads with video tutorials: invitation CTA, prices, FAQ and risk note', async ({ page }, info) => {
+  test('landing leads with video tutorials: sign-in CTA, prices, FAQ and risk note', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
@@ -19,8 +19,8 @@ test.describe('public', () => {
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
     await expect(page.getByText('Is this a signal service?')).toBeVisible();
     await expect(page.getByRole('link', { name: 'All questions' })).toHaveAttribute('href', '/faq');
-    // The primary call to action goes to sign-up; sign-in stays in the header on every screen.
-    await expect(page.getByRole('main').getByRole('link', { name: 'Create account' }).first()).toHaveAttribute('href', '/signup');
+    // Public entry points lead to sign-in.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).first()).toHaveAttribute('href', '/login');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
     await still(page);
@@ -109,47 +109,29 @@ test.describe('public', () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2Fprice-action-101/);
   });
 
-  test('the invitation request form is gone: old links open sign-up and nothing links to it', async ({ page }) => {
+  test('visitors can sign in but cannot register from current or legacy URLs', async ({ page }) => {
     await mockSupabase(page);
-    await page.goto('/apply');
-    await expect(page).toHaveURL(/\/signup$/);
-    await expect(page.getByRole('heading', { name: 'Create your account', level: 1 })).toBeVisible();
-    for (const path of ['/', '/login', '/signup', '/pricing', '/courses/price-action-101', '/faq']) {
+    let registrations = 0;
+    page.on('request', request => { if (request.url().includes('/auth/v1/signup')) registrations++; });
+    for (const path of ['/apply', '/signup', '/login', '/', '/pricing', '/courses/price-action-101', '/faq']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(page.locator('a[href="/apply"]')).toHaveCount(0);
-      await expect(page.getByText(/request (an |your )?invitation/i)).toHaveCount(0);
+      if (path === '/apply' || path === '/signup') {
+        await expect(page).toHaveURL(/\/login$/);
+        await expect(page.getByLabel(/^Email or username/)).toBeVisible();
+        await expect(page.getByText(/temporary password your administrator/)).toBeVisible();
+      }
+      await expect(page.locator('a[href^="/signup"], a[href="/apply"]')).toHaveCount(0);
+      await expect(page.getByText(/request (an |your )?invitation|create (your |an )?account/i)).toHaveCount(0);
     }
+    expect(registrations).toBe(0);
   });
 
-  test('sign-up asks only for email and password; the invitation code comes after', async ({ page }, info) => {
+  test('previous invitation links preserve the code for existing accounts after sign-in', async ({ page }) => {
     await mockSupabase(page);
-    await page.goto('/signup');
-    await expect(page.getByText('You enter your invitation code next.')).toBeVisible();
-    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
-    await expect(page.getByLabel(/Display name/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByText('Confirm you have read the risk disclosure to continue.')).toBeVisible();
-    await still(page);
-    await page.screenshot({ path: shot('signup-errors', info.project.name) });
-  });
-
-  test('an invitation link sends its code with sign-up, without showing a code field', async ({ page }) => {
-    await mockSupabase(page);
-    let metadata: Record<string, unknown> | undefined;
-    await page.route('https://fixture.supabase.test/auth/v1/signup*', async (route) => {
-      metadata = route.request().postDataJSON().data;
-      await route.fulfill({ json: { id: 'new-user', email: 'new@example.test', aud: 'authenticated', role: '', app_metadata: {}, user_metadata: {}, created_at: '2026-12-19T00:00:00Z' } });
-    });
-    await page.goto('/signup?invite=a1b2-c3d4-e5f6');
-    await expect(page.getByText('Your invitation is applied when you sign up.')).toBeVisible();
-    await expect(page.getByLabel('Invitation code')).toHaveCount(0);
-    await page.getByLabel('Email').fill('new@example.test');
-    await page.locator('input[autocomplete="new-password"]').fill('a-long-password');
-    await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByText('Confirmation sent')).toBeVisible();
-    expect(metadata).toEqual({ invite_code: 'A1B2C3D4E5F6' }); // no name taken from the email
+    await page.goto('/signup?invite=A1B2C3D4E5F6');
+    await expect(page.getByLabel(/^Email or username/)).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('next')).toBe('/invitation?invite=A1B2C3D4E5F6');
   });
 
   test('a signed-in account without an invitation finishes on the code step, then gets in', async ({ page }, info) => {

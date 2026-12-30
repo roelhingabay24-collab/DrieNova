@@ -410,7 +410,7 @@ export function LessonPlayerPage() {
         {canWatch && userId && (
           <LessonNotesCard userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
         )}
-        {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Create an account to save your progress.</Notice>}
+        {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Sign in to save your progress.</Notice>}
       </div>
 
       <aside aria-label="Course lessons" className="lg:sticky lg:top-16 lg:self-start">

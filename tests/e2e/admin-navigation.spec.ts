@@ -266,6 +266,7 @@ test('an existing account setup link still lets the recipient set a different pa
   await expect(recipient.getByText('The new passwords do not match.')).toBeVisible();
   expect(calls).toBe(0);
   await recipient.getByLabel(/^Confirm new password/).fill('a-new-fixture-password');
+  await recipient.getByRole('checkbox', { name: /trading carries a risk/ }).check();
   await recipient.getByRole('button', { name: 'Set password' }).click();
   await expect(recipient).toHaveURL(/\/mfa\?next=%2Fadmin$/);
   await expect(recipient.getByText('Scan with an authenticator app')).toBeVisible();

@@ -50,12 +50,6 @@ function Divider({ children }: { children: ReactNode }) {
   );
 }
 
-function focusFirstInvalid(form: Element) {
-  requestAnimationFrame(() => {
-    form.querySelector<HTMLElement>('[aria-invalid="true"], input:invalid, textarea:invalid, select:invalid')?.focus();
-  });
-}
-
 type FirstSignIn = { login_email: string; current_password: string };
 
 function SignInForm({ initialEmail = '', onFirstSignIn }: { initialEmail?: string; onFirstSignIn: (setup: FirstSignIn) => void }) {
@@ -155,14 +149,13 @@ export function LoginPage() {
       <PasswordSetupForm credential={setup} onCancel={() => setSetup(null)} />
     </AuthShell>
   );
-  const signup = requestedPath ? `/signup?next=${encodeURIComponent(requestedPath)}` : '/signup';
 
   return (
     <AuthShell title="Sign in to DrieNova"
       footer={<>
-        <Divider>New to DrieNova?</Divider>
-        <Link to={signup} className="mt-3 inline-block font-medium text-accent-text underline-offset-4 hover:underline">Create your account</Link>
-        <span className="mt-2 block">First sign-in? Use your temporary password here.</span>
+        <Divider>First sign-in?</Divider>
+        <span className="mt-3 block">Use the email or username and temporary password your administrator gave you.</span>
+        <Link to="/contact" className="mt-2 inline-block font-medium text-accent-text hover:underline">Contact DrieNova for access</Link>
       </>}>
       <SignInForm initialEmail={typeof state?.email === 'string' ? state.email : undefined} onFirstSignIn={setSetup} />
     </AuthShell>
@@ -196,6 +189,7 @@ function PasswordSetupForm({ credential, onCancel }: { credential: FirstSignIn |
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activatedEmail, setActivatedEmail] = useState<string | null>(null);
+  const [risk, setRisk] = useState(false);
   const temporaryPassword = 'current_password' in credential ? credential.current_password : current;
 
   async function submit(event: FormEvent) {
@@ -205,6 +199,7 @@ function PasswordSetupForm({ credential, onCancel }: { credential: FirstSignIn |
       ?? (password !== confirmation ? 'The new passwords do not match.' : null)
       ?? (password === temporaryPassword ? 'Choose a password different from the temporary one.' : null);
     if (message) { setError(message); return; }
+    if (!risk) return setError('Confirm you have read the risk disclosure to continue.');
     setBusy(true);
     setError(null);
     try {
@@ -236,6 +231,9 @@ function PasswordSetupForm({ credential, onCancel }: { credential: FirstSignIn |
         {'setup_id' in credential && <PasswordField label="Current temporary password" value={current} onChange={setCurrent} autoComplete="current-password" />}
         <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" hint="Use at least 10 characters." />
         <PasswordField label="Confirm new password" value={confirmation} onChange={setConfirmation} autoComplete="new-password" />
+        <Checkbox label="I understand trading carries a risk of loss" hint="DrieNova is education, not financial advice." checked={risk}
+          onChange={(e) => setRisk(e.target.checked)} />
+        <p className="text-xs text-muted">By activating your account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
         {error && <Notice kind="error">{error}</Notice>}
         <Button type="submit" size="lg" loading={busy} disabled={!isConfigured} className="w-full">Set password</Button>
         {onCancel && <Button className="w-full" variant="ghost" disabled={busy} onClick={onCancel}>Back to sign in</Button>}
@@ -273,107 +271,7 @@ function useInviteStatus(code: string): InviteStatus {
 const INVALID_INVITE = 'That invitation code is not valid. It may have expired or already been used.';
 const WRONG_EMAIL_INVITE = 'This invitation was sent to a different email address. Sign in with that address, or ask for a new invitation.';
 
-/**
- * Step 1 of joining: email and password only. The invitation code comes next, on /invitation, once the
- * account exists. A code that arrives in an invitation link is sent along and redeemed at once when it
- * is valid for this email, so those members skip step 2.
- */
-export function SignupPage() {
-  const [params] = useSearchParams();
-  const next = safeRedirectPath(params.get('next'));
-  const linkCode = normalizeInvite(params.get('invite') ?? '');
-  const { refresh } = useAuth();
-  const navigate = useNavigate();
-  const captcha = useCaptcha();
-  const [form, setForm] = useState({ email: '', password: '', risk: false });
-  const [errors, setErrors] = useState<Record<string, string | null>>({});
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    const found = {
-      email: validateEmail(form.email),
-      password: validatePassword(form.password),
-      risk: form.risk ? null : 'Confirm you have read the risk disclosure to continue.',
-    };
-    setErrors(found);
-    if (Object.values(found).some(Boolean)) {
-      focusFirstInvalid(e.currentTarget);
-      return;
-    }
-    if (captcha.pending) return setServerError(captcha.pending);
-    setBusy(true);
-    setServerError(null);
-    const email = form.email.trim();
-    const afterConfirm = `/invitation?next=${encodeURIComponent(next)}`;
-    const { data, error } = await db().auth.signUp({
-      email,
-      password: form.password,
-      options: {
-        // No name is asked for, and none is taken from the email (it can reveal a real name to staff and,
-        // if the community returns, to other members). The database names the account "Member <id>"
-        // until the member chooses a name in Account.
-        data: linkCode.length === 12 ? { invite_code: linkCode } : {},
-        emailRedirectTo: `${window.location.origin}/login?next=${encodeURIComponent(afterConfirm)}`,
-        captchaToken: captcha.token,
-      },
-    });
-    captcha.reset();
-    if (error) {
-      setBusy(false);
-      return setServerError(isCaptchaError(error.message) ? CAPTCHA_RETRY
-        : /already registered|already exists/i.test(error.message) ? 'An account with this email already exists. Sign in instead.'
-        : error.message);
-    }
-    if (data.session) {
-      // Email confirmation is off: the member is signed in and goes straight to step 2 (or in, if a link code worked).
-      await refresh();
-      navigate(afterConfirm, { replace: true });
-      return;
-    }
-    setBusy(false);
-    setSent(true);
-  }
-
-  if (sent) {
-    return (
-      <AuthShell title="Check your email">
-        <Notice kind="success" title="Confirmation sent">
-          We sent a link to {form.email}. Open it to confirm your address, then sign in{linkCode.length === 12 ? '.' : ' and enter your invitation code.'}
-        </Notice>
-      </AuthShell>
-    );
-  }
-
-  return (
-    <AuthShell title="Create your account"
-      subtitle={linkCode.length === 12 ? 'Your invitation is applied when you sign up.' : 'Start with your email and a password. You enter your invitation code next.'}
-      footer={<>Already a member? <Link to="/login" className="font-medium text-accent-text underline-offset-4 hover:underline">Sign in</Link></>}>
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email}
-          name="email" autoComplete="username" spellCheck={false} enterKeyHint="next"
-          hint="If your invitation was sent to an email address, use that one." required />
-        <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} error={errors.password}
-          autoComplete="new-password" hint="At least 10 characters." />
-        <Checkbox label="I understand trading carries a risk of loss" hint="DrieNova is education, not financial advice." checked={form.risk}
-          onChange={(e) => setForm({ ...form, risk: e.target.checked })} />
-        {errors.risk && <p role="alert" className="text-sm text-short">{errors.risk}</p>}
-        {captcha.widget}
-        {serverError && <Notice kind="error">{serverError}</Notice>}
-        <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!isConfigured}>Create account</Button>
-        <p className="text-xs text-muted">By creating an account you agree to the <Link to="/legal/terms" className="underline">terms</Link>, <Link to="/legal/membership" className="underline">membership and access policy</Link> and <Link to="/legal/privacy" className="underline">privacy policy</Link>, and confirm you have read the <Link to="/legal/risk" className="underline">risk disclosure</Link> and <Link to="/legal/disclaimer" className="underline">educational disclaimer</Link>.</p>
-      </form>
-    </AuthShell>
-  );
-}
-
-/**
- * Step 2 of joining: a signed-in account that has no invitation yet enters its code. The database
- * (public.redeem_invitation) decides; until it succeeds the account can open nothing for members.
- */
+/** Existing accounts without access can still redeem their invitation. */
 export function InvitationPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -411,7 +309,7 @@ export function InvitationPage() {
 
   const hint = status === 'checking' ? 'Checking the code…'
     : status === 'valid' ? 'Code found.'
-    : 'From your invitation link or email, for example ABCD-EF12-3456.';
+    : 'Ask your administrator for the 12-character code if you have not received one.';
 
   return (
     <AuthShell title="Enter your invitation code"
