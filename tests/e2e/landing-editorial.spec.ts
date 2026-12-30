@@ -37,7 +37,7 @@ test.describe('landing editorial', () => {
     const section = page.getByRole('region', { name: /Pick a course/ });
     await expect(section.getByRole('link', { name: /Monthly membership.*₱499.*for 30 days/ })).toHaveAttribute('href', '/pricing');
     await expect(section.getByRole('link', { name: /Price Action 101.*₱1,499.*one payment/ })).toHaveAttribute('href', '/courses/price-action-101');
-    await expect(section.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login');
+    await expect(section.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/login');
   });
 
   test('the page scrollbar is hidden on public pages, which still scroll', async ({ page }) => {

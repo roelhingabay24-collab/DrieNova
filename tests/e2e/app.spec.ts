@@ -7,7 +7,7 @@ const shot = (name: string, project: string) => `tests/e2e/screenshots/${project
 const still = (page: import('@playwright/test').Page) => page.emulateMedia({ reducedMotion: 'reduce' });
 
 test.describe('public', () => {
-  test('landing leads with video tutorials: sign-in CTA, prices, FAQ and risk note', async ({ page }, info) => {
+  test('landing leads with video tutorials: sign-up CTA, prices, FAQ and risk note', async ({ page }, info) => {
     await mockSupabase(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveClass(/dark/); // the whole site defaults to dark
@@ -19,8 +19,8 @@ test.describe('public', () => {
     await expect(page.getByText('₱499', { exact: true })).toBeVisible(); // whole-peso display price
     await expect(page.getByText('Is this a signal service?')).toBeVisible();
     await expect(page.getByRole('link', { name: 'All questions' })).toHaveAttribute('href', '/faq');
-    // Public entry points lead to sign-in.
-    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).first()).toHaveAttribute('href', '/login');
+    // The main button leads to sign-up; sign-in stays in the header.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Get started' }).first()).toHaveAttribute('href', '/login');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByText(/substantial risk of loss/).first()).toBeVisible();
     await still(page);
@@ -109,28 +109,10 @@ test.describe('public', () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2Fprice-action-101/);
   });
 
-  test('visitors can sign in but cannot register from current or legacy URLs', async ({ page }) => {
-    await mockSupabase(page);
-    let registrations = 0;
-    page.on('request', request => { if (request.url().includes('/auth/v1/signup')) registrations++; });
-    for (const path of ['/apply', '/signup', '/login', '/', '/pricing', '/courses/price-action-101', '/faq']) {
-      await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      if (path === '/apply' || path === '/signup') {
-        await expect(page).toHaveURL(/\/login$/);
-        await expect(page.getByLabel(/^Email or username/)).toBeVisible();
-        await expect(page.getByText(/temporary password your administrator/)).toBeVisible();
-      }
-      await expect(page.locator('a[href^="/signup"], a[href="/apply"]')).toHaveCount(0);
-      await expect(page.getByText(/request (an |your )?invitation|create (your |an )?account/i)).toHaveCount(0);
-    }
-    expect(registrations).toBe(0);
-  });
-
   test('previous invitation links preserve the code for existing accounts after sign-in', async ({ page }) => {
     await mockSupabase(page);
     await page.goto('/signup?invite=A1B2C3D4E5F6');
-    await expect(page.getByLabel(/^Email or username/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
     expect(new URL(page.url()).searchParams.get('next')).toBe('/invitation?invite=A1B2C3D4E5F6');
   });
 

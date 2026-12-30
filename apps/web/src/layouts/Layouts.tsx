@@ -74,7 +74,7 @@ function MenuSignOut({ className }: { className: string }) {
 }
 
 /** Sign-in pages fill the viewport; their card carries the policy links instead of the site footer. */
-const AUTH_PATHS = new Set(['/login', '/admin/login', '/activate-account', '/forgot-password', '/reset-password', '/mfa']);
+const AUTH_PATHS = new Set(['/login', '/admin/login', '/auth/callback', '/mfa']);
 
 /** The landing page's column: wider than the reading pages. Its header and footer share it, so the edges line up. */
 export const LANDING_WIDTH = 'mx-auto w-full max-w-[86rem] px-5 sm:px-8';
@@ -91,7 +91,7 @@ export function PublicLayout() {
     <div className={cn('flex min-h-svh flex-col', landing && 'landing-noir')}>
       <SkipLink />
       {/* Solid, so it never turns muddy over the page. On the landing page it lies on the film instead, always dark,
-          and scrolls away with it; the hero also links to sign-in. */}
+          and scrolls away with it; the hero also links to sign-up. */}
       <header id="site-header" className={landing ? 'dark absolute inset-x-0 top-0 z-30 text-white' : 'sticky top-0 z-30 border-b border-line bg-bg'}>
         <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-1', landing ? `${LANDING_WIDTH} min-h-17 md:min-h-22` : 'mx-auto min-h-14 max-w-6xl px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6')}>
           <Logo to={home} />
@@ -278,7 +278,7 @@ function AppShell({ nav, navLabel, home, badge, mobileStrip = false, secondary }
       { id: 'go-courses', label: 'Explore the course catalog', group: 'Navigate', icon: BookOpen, to: '/courses', keywords: 'buy browse' },
       { id: 'go-membership', label: 'Membership & renewal', group: 'Navigate', icon: Tag, to: '/membership', keywords: 'renew price plan' },
     ] : [
-      { id: 'go-admin-account', label: 'Account settings', group: 'Navigate', icon: UserRound, to: '/admin/account', keywords: 'profile password' },
+      { id: 'go-admin-account', label: 'Account settings', group: 'Navigate', icon: UserRound, to: '/admin/account', keywords: 'profile name' },
     ]),
     { id: 'theme-dark', label: 'Use dark theme', group: 'Preferences', icon: Moon, run: () => setThemePreference('dark') },
     { id: 'theme-light', label: 'Use light theme', group: 'Preferences', icon: Sun, run: () => setThemePreference('light') },

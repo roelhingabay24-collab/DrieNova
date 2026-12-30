@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Plan } from '@drienova/shared';
-import { fixtureSession, mockSupabase } from './fixtures';
+import { mockGoogle, mockSupabase } from './fixtures';
 
 const seededStaff = { signedIn: true, admin: true, aal: 'aal2' } as const;
 const shot = (name: string, project: string) => `output/admin-navigation/after-${name}-${project}.png`;
@@ -13,16 +13,14 @@ test.beforeEach(async ({ page }, info) => {
 test('shared sign-in retains legacy admin bookmarks and complete deep links', async ({ page }, info) => {
   const staff = { admin: true, adminMfaRequired: false };
   await mockSupabase(page, staff);
-  await page.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => route.fulfill({ json: fixtureSession(staff) }));
+  await mockGoogle(page, staff);
   const deepLink = '/admin/audit?view=recent#main';
   const encoded = encodeURIComponent(deepLink);
   await page.goto(`/admin/login?next=${encoded}`);
   await expect(page).toHaveURL(new RegExp(`/login\\?next=${encoded}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to DrieNova' })).toBeVisible();
   await page.screenshot({ path: shot('login', info.project.name) });
-  await page.getByLabel(/^Email/).fill('ana@example.test');
-  await page.getByLabel(/^Password/).fill('playwright-fixture-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page).toHaveURL(/\/admin\/audit\?view=recent#main$/);
   await page.goto('/login?next=%2Fextra%2F..%2F%2Fother.example.test');
   await expect(page).toHaveURL(/\/admin$/);
@@ -226,51 +224,4 @@ test('catalog, journal, community, promotions, and invitations keep forms in dia
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(trigger).toBeFocused();
   }
-});
-
-test('an existing account setup link still lets the recipient set a different password', async ({ page: recipient }, info) => {
-  const temporary = 'Aa1!0123456789abcdef0123456789abcdef';
-  const setupId = '52d6875f-10af-4f56-af12-3b10aeb181ed';
-  const email = 'new.operator@example.test';
-  await recipient.emulateMedia({ reducedMotion: 'reduce' });
-  if (info.project.name === 'mobile') await recipient.setViewportSize({ width: 390, height: 844 });
-  const newAdmin = { admin: true, adminMfaRequired: true };
-  await mockSupabase(recipient, newAdmin);
-  let calls = 0;
-  let enrollments = 0;
-  const recipientErrors: Error[] = [];
-  recipient.on('pageerror', (error) => recipientErrors.push(error));
-  recipient.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/auth/v1/factors') enrollments++;
-  });
-  await recipient.route('**/functions/v1/activate-account', (route) => {
-    calls++;
-    expect(route.request().postDataJSON()).toEqual({ setup_id: setupId, current_password: temporary, new_password: 'a-new-fixture-password', confirm_password: 'a-new-fixture-password' });
-    return route.fulfill({ json: { email } });
-  });
-  await recipient.route(/\/auth\/v1\/token\?grant_type=password$/, (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ email, password: 'a-new-fixture-password' });
-    return route.fulfill({ json: fixtureSession(newAdmin) });
-  });
-  await recipient.goto('/activate-account');
-  await expect(recipient.getByText('Open the full setup link from your administrator.')).toBeVisible();
-  expect(calls).toBe(0);
-  await recipient.goto(`/activate-account?setup=${setupId}`);
-  await expect(recipient.getByRole('heading', { name: 'Activate your account' })).toBeVisible();
-  await expect(recipient.getByLabel(/^Email/)).toHaveCount(0);
-  await recipient.screenshot({ path: shot('activate-account', info.project.name), scale: 'css' });
-  await recipient.getByLabel(/^Current temporary password/).fill(temporary);
-  await recipient.getByLabel(/^New password/).fill('a-new-fixture-password');
-  await recipient.getByLabel(/^Confirm new password/).fill('a-mismatched-password');
-  await recipient.getByRole('button', { name: 'Set password' }).click();
-  await expect(recipient.getByText('The new passwords do not match.')).toBeVisible();
-  expect(calls).toBe(0);
-  await recipient.getByLabel(/^Confirm new password/).fill('a-new-fixture-password');
-  await recipient.getByRole('checkbox', { name: /trading carries a risk/ }).check();
-  await recipient.getByRole('button', { name: 'Set password' }).click();
-  await expect(recipient).toHaveURL(/\/mfa\?next=%2Fadmin$/);
-  await expect(recipient.getByText('Scan with an authenticator app')).toBeVisible();
-  expect(calls).toBe(1);
-  expect(enrollments).toBe(1);
-  expect(recipientErrors).toEqual([]);
 });

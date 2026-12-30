@@ -7,7 +7,6 @@ import { validateChartForm } from '@/features/admin/AdminCharts';
 import { chartSourceError, fitWithin } from '@/features/charts/prepareChartImage';
 import { chartFileName, chartLessonHref } from '@/features/charts/queries';
 import { initials } from '@/features/membership/AccountPage';
-import { validatePasswordChange } from '@/features/membership/ChangePasswordForm';
 import { summarizeJournal } from '@/features/trades/analytics';
 import type { TradeWithUpdates } from '@/features/trades/queries';
 
@@ -87,18 +86,6 @@ describe('certificates (#2) & study tracks (#3)', () => {
     expect(tracks[0]?.nextAction).toEqual({ label: 'Continue track', to: '/courses/price-action-101/lessons/l3' });
     expect(tracks[1]?.percent).toBe(100);
     expect(tracks[1]?.nextAction.label).toBe('Review track');
-  });
-});
-
-describe('account password change validation', () => {
-  const ok = { current: 'old-password-1', next: 'new-password-22', confirm: 'new-password-22' };
-  it('accepts a valid change', () => expect(validatePasswordChange(ok)).toEqual({}));
-  it('requires the current password', () => expect(validatePasswordChange({ ...ok, current: '' }).current).toMatch(/current password/));
-  it('enforces the 10-character minimum', () => expect(validatePasswordChange({ ...ok, next: 'short', confirm: 'short' }).next).toMatch(/10/));
-  it('refuses reusing the current password', () => expect(validatePasswordChange({ ...ok, next: ok.current, confirm: ok.current }).next).toMatch(/different/));
-  it('requires a matching confirmation', () => {
-    expect(validatePasswordChange({ ...ok, confirm: 'new-password-23' }).confirm).toMatch(/do not match/);
-    expect(validatePasswordChange({ ...ok, confirm: '' }).confirm).toMatch(/again/);
   });
 });
 

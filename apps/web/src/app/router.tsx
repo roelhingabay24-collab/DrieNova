@@ -10,12 +10,10 @@ import { RequireAdmin, RequireAuth, RequireGuest, RequireMember } from './guards
 // Route-level code splitting: visitors never download member or admin code, and signed-in users skip landing.
 const LandingPage = lazy(() => import('@/features/catalog/LandingPage').then((m) => ({ default: m.LandingPage })));
 const auth = () => import('@/features/auth/AuthPages');
-const ActivateAccountPage = lazy(() => auth().then((m) => ({ default: m.ActivateAccountPage })));
+const AuthCallbackPage = lazy(() => auth().then((m) => ({ default: m.AuthCallbackPage })));
 const LegacyAdminLogin = lazy(() => auth().then((m) => ({ default: m.LegacyAdminLogin })));
-const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
 const LoginPage = lazy(() => auth().then((m) => ({ default: m.LoginPage })));
 const MfaPage = lazy(() => auth().then((m) => ({ default: m.MfaPage })));
-const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
 const InvitationPage = lazy(() => auth().then((m) => ({ default: m.InvitationPage })));
 const catalog = () => import('@/features/catalog/CatalogPages');
 const CatalogPage = lazy(() => catalog().then((m) => ({ default: m.CatalogPage })));
@@ -72,11 +70,12 @@ function PricingRoute() {
   return s(<PricingPage />);
 }
 
-// Previously issued links can still unlock an existing account after sign-in.
-function LegacySignup() {
+// There is one way in: Google (ADR 0015). Previously issued invitation links still unlock an account after sign-in.
+function SignupRoute() {
   const [params] = useSearchParams();
   const code = params.get('invite');
-  return <Navigate replace to={code ? `/invitation?invite=${encodeURIComponent(code)}` : '/login'} />;
+  if (code) return <Navigate replace to={`/invitation?invite=${encodeURIComponent(code)}`} />;
+  return <Navigate replace to="/login" />;
 }
 
 // Design exploration (sample data only). Excluded from production builds unless VITE_DESIGN_LAB=true.
@@ -96,14 +95,13 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <RequireGuest>{s(<LandingPage />)}</RequireGuest> },
       { path: 'pricing', element: <PricingRoute /> },
-      { path: 'apply', element: <Navigate to="/login" replace /> },
       { path: 'login', element: s(<LoginPage />) },
+      { path: 'auth/callback', element: s(<AuthCallbackPage />) },
       { path: 'admin/login', element: s(<LegacyAdminLogin />) },
-      { path: 'activate-account', element: <RequireGuest>{s(<ActivateAccountPage />)}</RequireGuest> },
-      { path: 'signup', element: <LegacySignup /> },
+      // Pages of the old password sign-in.
+      ...['apply', 'activate-account', 'confirm', 'forgot-password', 'reset-password'].map((path) => ({ path, element: <Navigate to="/login" replace /> })),
+      { path: 'signup', element: <SignupRoute /> },
       { path: 'invitation', element: <RequireAuth>{s(<InvitationPage />)}</RequireAuth> },
-      { path: 'forgot-password', element: s(<ForgotPasswordPage />) },
-      { path: 'reset-password', element: <RequireAuth>{s(<ResetPasswordPage />)}</RequireAuth> },
       { path: 'mfa', element: <RequireAuth>{s(<MfaPage />)}</RequireAuth> },
       { path: '*', element: s(<NotFoundPage />) },
     ],

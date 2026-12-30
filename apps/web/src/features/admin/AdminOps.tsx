@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, ChevronDown, Plus, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { AccountSetupDialog } from './AdminInvitations';
 import { Button } from '@/components/ui/button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/field';
 import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
@@ -21,7 +20,7 @@ export function AdminOverviewPage() {
     queryFn: async () => {
       const { data, error } = await db().rpc('admin_work_queue');
       if (error || !data) throw new Error('Work queue figures could not be loaded.');
-      return data as Partial<Record<'reviews' | 'requests' | 'expiring_setups' | 'reports' | 'pending_orders' | 'courses' | 'trades' | 'revenue' | 'orders', number>>;
+      return data as Partial<Record<'reviews' | 'requests' | 'reports' | 'pending_orders' | 'courses' | 'trades' | 'revenue' | 'orders', number>>;
     },
   });
   const metrics = stats.isError ? undefined : stats.data;
@@ -29,7 +28,6 @@ export function AdminOverviewPage() {
     { title: 'Work queue', items: [
       { label: 'Payments to review', value: metrics?.reviews, to: '/admin/payments?status=submitted' },
       { label: 'Invitation requests', value: metrics?.requests, to: '/admin/invitations?view=requests' },
-      { label: 'Setups expiring in 24 hours', value: metrics?.expiring_setups, to: '/admin/invitations?view=expiring' },
       { label: 'Open reports', value: metrics?.reports, to: '/admin/moderation' },
     ] },
     { title: 'Activity', items: [
@@ -304,7 +302,6 @@ function MemberDetail({ user }: { user: FoundUser }) {
 }
 
 export function AdminMembersPage() {
-  const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<FoundUser | null>(null);
   const search = useMutation({
@@ -316,10 +313,7 @@ export function AdminMembersPage() {
   });
   return (
     <>
-      {creating && <AccountSetupDialog replacement={null} onDismiss={() => setCreating(false)} />}
-      <PageHeader eyebrow="People" title="Members" actions={
-        <Button size="sm" onClick={() => setCreating(true)}><Plus aria-hidden className="size-4" />Create account</Button>
-      }>Every grant, revocation and status change requires a reason and is written to the audit log.</PageHeader>
+      <PageHeader eyebrow="People" title="Members">People appear here after they first sign in with Google. Every grant, revocation and status change requires a reason and is written to the audit log.</PageHeader>
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <Section title="Find a member">
           <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (query.trim().length >= 3) search.mutate(query.trim()); }}>

@@ -134,3 +134,19 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
     return json(single && Array.isArray(body) ? body[0] ?? null : body);
   });
 }
+
+/**
+ * Stands in for Google: Supabase's authorize address sends the browser straight back to the app, and the
+ * one-time code is exchanged for a session. `answer` is what comes back in the address.
+ */
+export async function mockGoogle(page: Page, s: Scenario = {}, answer = 'code=fixture-code') {
+  const seen = { authorize: [] as URL[], exchanges: 0 };
+  await page.route('https://fixture.supabase.test/auth/v1/authorize**', (route) => {
+    const url = new URL(route.request().url());
+    seen.authorize.push(url);
+    const back = `${url.searchParams.get('redirect_to')}?${answer}`;
+    return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(back)})</script>` });
+  });
+  await page.route(/\/auth\/v1\/token\?grant_type=pkce$/, (route) => { seen.exchanges++; return route.fulfill({ json: fixtureSession(s) }); });
+  return seen;
+}

@@ -28,7 +28,7 @@ export function RequireGuest({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** UX guard for signed-in utility routes shared by any role (e.g. MFA, password reset). */
+/** UX guard for signed-in utility routes shared by any role (e.g. MFA). */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { loading, userId } = useAuth();
   const location = useLocation();
