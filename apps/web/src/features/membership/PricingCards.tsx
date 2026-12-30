@@ -86,7 +86,7 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
         </form>
         {signedIn
           ? <p className="mt-1 text-center text-[13px] text-muted">Your days start when we verify your transfer.</p>
-          : <p className="mt-3 text-center text-[13px] text-muted">New here? <Link to="/signup" className="font-medium text-accent-text hover:underline">Create an account</Link></p>}
+          : <p className="mt-3 text-center text-[13px] text-muted">New here? <Link to="/contact" className="font-medium text-accent-text hover:underline">Contact DrieNova for access</Link></p>}
       </div>
       <div className={cn(wide ? 'md:border-l md:border-line md:pl-8' : 'mt-6 border-t border-line pt-6')}>
         <h4 className="text-sm font-semibold">What you get</h4>

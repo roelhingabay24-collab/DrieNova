@@ -16,7 +16,6 @@ const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPas
 const LoginPage = lazy(() => auth().then((m) => ({ default: m.LoginPage })));
 const MfaPage = lazy(() => auth().then((m) => ({ default: m.MfaPage })));
 const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
-const SignupPage = lazy(() => auth().then((m) => ({ default: m.SignupPage })));
 const InvitationPage = lazy(() => auth().then((m) => ({ default: m.InvitationPage })));
 const catalog = () => import('@/features/catalog/CatalogPages');
 const CatalogPage = lazy(() => catalog().then((m) => ({ default: m.CatalogPage })));
@@ -73,6 +72,13 @@ function PricingRoute() {
   return s(<PricingPage />);
 }
 
+// Previously issued links can still unlock an existing account after sign-in.
+function LegacySignup() {
+  const [params] = useSearchParams();
+  const code = params.get('invite');
+  return <Navigate replace to={code ? `/invitation?invite=${encodeURIComponent(code)}` : '/login'} />;
+}
+
 // Design exploration (sample data only). Excluded from production builds unless VITE_DESIGN_LAB=true.
 // The lazy() sits inside the constant-folded branch so production drops the chunk and its fonts.
 function designLabRoutes() {
@@ -90,12 +96,11 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <RequireGuest>{s(<LandingPage />)}</RequireGuest> },
       { path: 'pricing', element: <PricingRoute /> },
-      // The invitation request form was removed (owner, 2026-12-29). Old links go to sign-up.
-      { path: 'apply', element: <Navigate to="/signup" replace /> },
+      { path: 'apply', element: <Navigate to="/login" replace /> },
       { path: 'login', element: s(<LoginPage />) },
       { path: 'admin/login', element: s(<LegacyAdminLogin />) },
       { path: 'activate-account', element: <RequireGuest>{s(<ActivateAccountPage />)}</RequireGuest> },
-      { path: 'signup', element: <RequireGuest>{s(<SignupPage />)}</RequireGuest> },
+      { path: 'signup', element: <LegacySignup /> },
       { path: 'invitation', element: <RequireAuth>{s(<InvitationPage />)}</RequireAuth> },
       { path: 'forgot-password', element: s(<ForgotPasswordPage />) },
       { path: 'reset-password', element: <RequireAuth>{s(<ResetPasswordPage />)}</RequireAuth> },

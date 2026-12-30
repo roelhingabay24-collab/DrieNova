@@ -39,8 +39,8 @@ function Heading({ id, children }: { id: string; children: ReactNode }) {
 function PrimaryCta({ className }: { className?: string }) {
   const { userId } = useAuth();
   return (
-    <ButtonLink to={userId ? '/dashboard' : '/signup'} size="lg" className={cn('min-h-13 rounded-[10px] px-7 text-[17px] font-semibold', className)}>
-      {userId ? 'Open the app' : 'Create account'}
+    <ButtonLink to={userId ? '/dashboard' : '/login'} size="lg" className={cn('min-h-13 rounded-[10px] px-7 text-[17px] font-semibold', className)}>
+      {userId ? 'Open the app' : 'Sign in'}
     </ButtonLink>
   );
 }

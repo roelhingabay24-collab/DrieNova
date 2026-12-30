@@ -65,7 +65,7 @@ const noAdvice = `${o.brand} provides trading education through recorded video t
 export const legalDocs: Record<string, LegalDoc> = {
   terms: {
     title: 'Terms and conditions',
-    summary: 'The agreement between you and DrieNova when you create an account, join or pay for access.',
+    summary: 'The agreement between you and DrieNova when you activate an account, join or pay for access.',
     draft: !OPERATOR_COMPLETE,
     sections: [
       { heading: 'About these terms', paragraphs: [
@@ -121,7 +121,7 @@ export const legalDocs: Record<string, LegalDoc> = {
     draft: !OPERATOR_COMPLETE,
     sections: [
       { heading: 'Invitation', paragraphs: [
-        'DrieNova is invitation-only. You create an account, then enter the invitation code we sent you. Invitations are personal, may expire, and cannot be sold or transferred.',
+        'DrieNova is invitation-only. An administrator sets up your account and gives you a temporary password. Invitations are personal, may expire, and cannot be sold or transferred.',
       ] },
       { heading: 'What you can buy', list: [
         'A membership plan: access to membership video tutorials, the chart library and any courses the plan lists, for the number of days shown on the plan.',
@@ -430,7 +430,7 @@ export const infoDocs: Record<'about' | 'contact', LegalDoc> = {
         'Small by design: membership is by invitation.',
       ] },
       { heading: 'How joining works', paragraphs: [
-        'Create an account and enter your invitation code. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
+        'Sign in with the details your administrator provides. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
       ] },
     ],
   },

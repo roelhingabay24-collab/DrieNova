@@ -146,7 +146,7 @@ export function CourseDetailPage() {
             <Button type="submit" size="lg" className="w-full" loading={checkout.isPending}>
               {userId ? 'Buy course' : 'Sign in to buy'}
             </Button>
-            {!userId && <p className="text-center text-[13px] text-muted">New here? <Link to="/signup" className="font-medium text-accent-text hover:underline">Create an account</Link></p>}
+            {!userId && <p className="text-center text-[13px] text-muted">New here? <Link to="/contact" className="font-medium text-accent-text hover:underline">Contact DrieNova for access</Link></p>}
             {firstPreview && (
               <ButtonLink to={`/courses/${c.slug}/lessons/${firstPreview.id}`} variant="secondary" size="lg" className="w-full">
                 <PlayCircle aria-hidden className="size-4" /> Watch a free preview

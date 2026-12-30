@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime } from '@drienova/shared';
+import { formatDate, formatDateTime, validateEmail } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Mail } from 'lucide-react';
 import { useState } from 'react';
@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router';
 import { AsyncContent } from '@/components/ui/async-content';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
-import { SelectField, TextField } from '@/components/ui/field';
+import { Checkbox, SelectField, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { accountUsername, validateUsername } from '@/lib/account-login';
@@ -34,8 +34,11 @@ function invitationLoadError(error: { code: string }) {
   return new Error(error.code === '42501' || error.code === 'PGRST301' ? staffSessionMessage : invitationLoadMessage);
 }
 
-function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacement: InvitationRow | null; onDismiss: () => void; onPrepared: () => void }) {
-  const [username, setUsername] = useState('');
+export function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacement: InvitationRow | null; onDismiss: () => void; onPrepared?: () => void }) {
+  const [login, setLogin] = useState('');
+  const [name, setName] = useState('');
+  const [verified, setVerified] = useState(false);
+  const email = login.includes('@') ? login.trim().toLowerCase() : '';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<AccountSetup | null>(null);
@@ -43,14 +46,14 @@ function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacemen
   const replacementUsername = accountUsername(replacement?.email ?? null);
   const description = prepared ? <>
     Share {preparedUsername ? 'the username and temporary password' : 'these details'} directly with {prepared.display_name}.
-    {' '}They’ll choose a new password at first sign-in. The temporary password is shown once and expires {formatDate(prepared.expires_at)}.
+    {' '}They’ll appear in Members after they set their password at first sign-in. The temporary password is shown once and expires {formatDate(prepared.expires_at)}.
   </> : replacement ? <>
     Generate a new temporary password for <strong>{replacementUsername ?? replacement.email}</strong>.
     {' '}The previous {replacementUsername ? 'temporary password' : 'link and temporary password'} will stop working.
-  </> : undefined;
+  </> : 'Give the member a temporary password privately. They choose their own password at first sign-in. No email or code is sent.';
 
   return (
-    <EditorDialog title={prepared ? 'Account setup ready' : replacement ? 'Replace account setup' : 'Set up an account'}
+    <EditorDialog title={prepared ? 'Account setup ready' : replacement ? 'Replace account setup' : 'Create member account'}
       description={description} onDismiss={onDismiss} busy={busy}>
       {prepared ? <div className="space-y-4">
         <dl className="grid gap-2 rounded-lg border border-line bg-surface-2 p-4 text-sm">
@@ -60,7 +63,7 @@ function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacemen
         </dl>
         <div className="flex flex-wrap gap-2">
           <CopyButton label="Copy setup details" text="Copy setup details" value={preparedUsername
-            ? `Username: ${preparedUsername}\nTemporary password: ${prepared.temporary_password}`
+            ? `Sign in to DrieNova at ${window.location.origin}/login\nUsername: ${preparedUsername}\nTemporary password: ${prepared.temporary_password}`
             : `Sign in to DrieNova at ${window.location.origin}/login\nEmail: ${prepared.email}\nTemporary password: ${prepared.temporary_password}\nChoose a new password when prompted.`} />
           <Button size="sm" variant="ghost" onClick={onDismiss}>Done</Button>
         </div>
@@ -68,34 +71,51 @@ function AccountSetupDialog({ replacement, onDismiss, onPrepared }: { replacemen
         <form className="space-y-4" onSubmit={async (event) => {
           event.preventDefault();
           if (busy) return;
-          const invalid = replacement ? null : validateUsername(username);
+          const invalid = replacement ? null : email ? validateEmail(email) : validateUsername(login);
+          if (!replacement && email && !invalid) {
+            if (accountUsername(email)) return setError('Use the username without the internal email domain.');
+            if (name.trim().length < 2) return setError('Enter a display name of at least 2 characters.');
+            if (!verified) return setError('Verify that this email belongs to the member first.');
+          }
           if (invalid) { setError(invalid); return; }
           setError(null); setBusy(true);
           try {
             const result = replacement
               ? await db().rpc('admin_replace_account_setup', { p_setup_id: replacement.id })
-              : await db().rpc('admin_prepare_username_account', { p_username: username.trim() });
+              : email
+                ? await db().rpc('admin_prepare_account', {
+                    p_email: email, p_display_name: name.trim(), p_email_verified: verified, p_role: 'member',
+                  })
+                : await db().rpc('admin_prepare_username_account', { p_username: login.trim() });
             if (result.error?.code === 'PGRST202' || result.error?.code === '42883') {
               setError(replacement ? 'Password reset needs the latest account setup migration in Supabase.' : `${setupUpdate}. Apply the username setup migration in Supabase.`);
               return;
             }
             if (result.error) throw new Error(result.error.message);
             setPrepared(result.data as AccountSetup);
-            onPrepared();
+            onPrepared?.();
           } catch (err) {
             const message = err instanceof Error ? err.message : '';
-            setError(message.includes('account_setup_exists') ? 'A setup already exists for this sign-in. Use Reset password on that invitation.'
-              : message.includes('account_exists') ? 'An account already uses these sign-in details.'
+            setError(message.includes('account_setup_exists') ? 'A setup already exists for this sign-in. Open Invitations to replace the temporary password.'
+              : message.includes('account_exists') ? 'This account already exists. Find it in Members. If it needs a code, use New invite in Invitations.'
               : message.includes('setup_not_replaceable') ? 'This setup cannot be replaced. Refresh the list to check its status.'
               : 'Could not prepare the account. Check your access and try again.');
           } finally { setBusy(false); }
         }}>
-          {!replacement && (
-            <TextField label="Username" maxLength={32} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false}
-              hint="The member will use this name and the temporary password to sign in." required />
-          )}
+          {!replacement && <>
+            <TextField label="Email or username" maxLength={254} value={login} onChange={(event) => {
+              setLogin(event.target.value); setVerified(false); setError(null);
+            }} autoComplete="off" autoCapitalize="none" spellCheck={false} required
+              hint="Use an email address or a username like member_01." />
+            {email && <>
+              <TextField label="Display name" value={name} minLength={2} maxLength={40} required
+                onChange={(event) => setName(event.target.value)} autoComplete="off" />
+              <Checkbox label="I verified that this email belongs to the member" checked={verified}
+                onChange={(event) => setVerified(event.target.checked)} required />
+            </>}
+          </>}
           {error && <Notice kind="error">{error}</Notice>}
-          <Button type="submit" loading={busy}>Generate temporary password</Button>
+          <Button type="submit" loading={busy} disabled={!!email && !verified}>Generate temporary password</Button>
         </form>
       )}
     </EditorDialog>
@@ -113,17 +133,17 @@ const messages: Record<string, string> = {
 };
 const friendly = (raw: string) => messages[Object.keys(messages).find((k) => raw.includes(k)) ?? ''] ?? (raw || 'Something went wrong. Try again.');
 
-export const inviteLink = (code: string) => `${window.location.origin}/signup?invite=${code}`;
+export const inviteLink = (code: string) => `${window.location.origin}/invitation?invite=${code}`;
 
 function inviteMail(i: Issued) {
   const body = [
     'Hello,',
     '',
-    'Your invitation to DrieNova is ready. Create your account with this link:',
+    'Sign in to your existing DrieNova account and enter your invitation code:',
     inviteLink(i.code),
     '',
     `Invitation code: ${i.code} (valid until ${formatDate(i.expires_at)}).`,
-    'Use this email address when you sign up.',
+    'Sign in with the email address this invitation was sent to.',
   ].join('\n');
   return `mailto:${encodeURIComponent(i.email ?? '')}?subject=${encodeURIComponent('Your DrieNova invitation')}&body=${encodeURIComponent(body)}`;
 }
@@ -156,7 +176,7 @@ function IssuedNotice({ issued, onClose }: { issued: Issued; onClose: () => void
     <Notice kind="success" title="Invitation ready" className="mb-4">
       <p>
         Send this link{issued.email ? <> to <span className="font-medium">{issued.email}</span></> : null}. It works once, until {formatDate(issued.expires_at)}.
-        {issued.role === 'admin' && <> The account created with it <span className="font-medium">becomes an admin</span>.</>}
+        {issued.role === 'admin' && <> The account that redeems it <span className="font-medium">becomes an admin</span>.</>}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <code className="break-all rounded bg-surface-2 px-2 py-1 font-mono text-xs">{inviteLink(issued.code)}</code>
@@ -307,9 +327,9 @@ export function AdminInvitationsPage() {
       <PageHeader title="Invitations" actions={<>
         <Button size="sm" variant={setupUnavailable ? 'primary' : 'secondary'} onClick={newInvite}>New invite</Button>
         <Button size="sm" variant={setupUnavailable ? 'secondary' : 'primary'} disabled={setupUnavailable}
-          onClick={() => { setReplacement(null); setEditor('setup'); }}>Set up account</Button>
+          onClick={() => { setIssued(null); setReplacement(null); setEditor('setup'); }}>Create account</Button>
       </>}>
-        Create member sign-ins or manage signup invitations and requests.
+        Create an account for a new member. Use New invite for an existing account that needs a code.
       </PageHeader>
       {issued && <IssuedNotice issued={issued} onClose={() => setIssued(null)} />}
       {msg && !selected && <Notice kind="error" className="mb-4">{msg}</Notice>}
@@ -341,15 +361,15 @@ export function AdminInvitationsPage() {
               {setupUnavailable && <Notice kind="warn" title={setupUpdate} className="mb-4"
                 action={<Button size="sm" variant="secondary" loading={invitations.isFetching}
                   onClick={() => void invitations.refetch()}>Check again</Button>}>
-                {invitations.data?.roleInvitations === false ? 'Member signup links still work. The update enables admin invitations and temporary passwords.'
-                  : 'You can still issue and manage signup links. Temporary passwords and expiring setups become available after the update.'}
+                {invitations.data?.roleInvitations === false ? 'Member invitation links still work. The update enables admin invitations and temporary passwords.'
+                  : 'You can still issue and manage invitation links. Temporary passwords and expiring setups become available after the update.'}
               </Notice>}
               {invitationRows.length === 0 ? (
                 view === 'expiring'
                   ? !setupUnavailable && <EmptyState title="No setups expiring in 24 hours" />
                   : <EmptyState title={page ? 'No invitations on this page' : 'No invitations yet'}
                       action={!page && <Button size="sm" variant="secondary" onClick={newInvite}>Create an invitation</Button>}>
-                      {!page && 'Create a signup link to invite someone to DrieNova.'}
+                      {!page && 'Issue a code for an existing account.'}
                     </EmptyState>
               ) : <Table caption="Invitations" head={['Recipient', 'Status', '']}>
                 {invitationRows.slice(0, ADMIN_PAGE_SIZE).map((i) => {
@@ -361,7 +381,7 @@ export function AdminInvitationsPage() {
                     <tr key={i.id}>
                       <td className="px-2 py-3 wrap-anywhere sm:px-3">
                         <p className="font-medium">{recipient ?? 'Anyone with the link'}</p>
-                        <p className="text-xs text-muted">{i.requires_password_setup ? 'Account setup' : 'Signup link'}{i.role === 'admin' ? ' · Admin' : ''}</p>
+                        <p className="text-xs text-muted">{i.requires_password_setup ? 'Account setup' : 'Invitation link'}{i.role === 'admin' ? ' · Admin' : ''}</p>
                         {i.note && st.label !== 'Replaced' && <p className="text-xs text-muted">{i.note}</p>}
                       </td>
                       <td className="px-1 py-3 sm:px-3"><Badge tone={st.tone}>{i.requires_password_setup && st.label === 'Open' ? 'Awaiting activation' : st.label}</Badge>
@@ -436,7 +456,7 @@ export function AdminInvitationsPage() {
         </EditorDialog>}
         {editor === 'setup' && <AccountSetupDialog replacement={replacement} onDismiss={() => setEditor(null)}
           onPrepared={() => { navigate('invitations'); refresh(); }} />}
-        {editor === 'invite' && <EditorDialog title="Issue an invitation" description="The recipient can use the invitation to create their own account."
+        {editor === 'invite' && <EditorDialog title="Issue an invitation" description="Issue a code for an existing account. For a new member, use Create account."
           onDismiss={() => setEditor(null)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
             <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} spellCheck={false}

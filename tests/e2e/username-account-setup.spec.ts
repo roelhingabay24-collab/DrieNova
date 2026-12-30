@@ -88,12 +88,12 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(recipient.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     await recipient.screenshot({ path: shot('login'), scale: 'css' });
     await page.goto('/admin/invitations');
-    await page.getByRole('button', { name: 'Set up account' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Set up an account' });
+    await page.getByRole('button', { name: 'Create account' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create member account' });
     await expect(dialog).toBeVisible();
     await page.screenshot({ path: shot('setup'), scale: 'css', animations: 'disabled' });
-    await expect(dialog.getByLabel(/^Username/)).toBeVisible({ timeout: 3000 });
-    await dialog.getByLabel(/^Username/).fill('Member-One');
+    await expect(dialog.getByLabel(/^Email or username/)).toBeVisible({ timeout: 3000 });
+    await dialog.getByLabel(/^Email or username/).fill('Member-One');
     await dialog.getByRole('button', { name: 'Generate temporary password' }).click();
     await expect(page.getByRole('dialog', { name: 'Account setup ready' }))
       .toHaveAccessibleDescription(/Share the username and temporary password/);
@@ -101,7 +101,7 @@ test('staff prepare a username and the recipient must change the temporary passw
     await expect(page.getByText(email, { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Copy setup details' }).click();
     expect(await page.evaluate(() => sessionStorage.getItem('fixture-copied-setup')))
-      .toBe(`Username: ${username}\nTemporary password: ${temporary}`);
+      .toBe(`Sign in to DrieNova at ${new URL(page.url()).origin}/login\nUsername: ${username}\nTemporary password: ${temporary}`);
     await page.getByRole('button', { name: 'Done' }).click();
 
     await recipient.getByLabel(/^Email or username/).fill('Member-One');
@@ -120,6 +120,7 @@ test('staff prepare a username and the recipient must change the temporary passw
     expect(changes).toBe(0);
     await recipient.getByLabel(/^New password/).fill(permanent);
     await recipient.getByLabel(/^Confirm new password/).fill(permanent);
+    await recipient.getByRole('checkbox', { name: /trading carries a risk/ }).check();
     await recipient.getByRole('button', { name: 'Set password' }).click();
     await expect(recipient).toHaveURL(/\/dashboard$/);
     expect({ changes, signIns }).toEqual({ changes: 1, signIns: 1 });

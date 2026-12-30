@@ -11,7 +11,8 @@ max_rows = 200
 site_url = "http://localhost:5173"
 additional_redirect_urls = ["http://localhost:5173/auth/callback"]
 jwt_expiry = 3600
-enable_signup = true
+# Only staff-provisioned accounts may activate through the protected Edge Function.
+enable_signup = false
 minimum_password_length = 10
 
 [auth.mfa]
