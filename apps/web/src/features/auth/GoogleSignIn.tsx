@@ -34,10 +34,8 @@ export function GoogleSignIn({ next, problem = null }: { next: string | null; pr
   async function start() {
     setBusy(true);
     setError(null);
-    const failed = await startGoogleSignIn(next).catch(() => COULD_NOT_FINISH);
-    if (!failed) return; // The browser is on its way to Google.
-    setBusy(false);
-    setError(failed);
+    // On success the browser is already on its way to Google.
+    await startGoogleSignIn(next).catch(() => { setBusy(false); setError(COULD_NOT_FINISH); });
   }
 
   return (

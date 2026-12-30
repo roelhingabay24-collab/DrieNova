@@ -40,11 +40,11 @@ In the Table Editor, confirm RLS is enabled on every public table, including `no
 
 ## 3. Auth settings (Dashboard → Authentication)
 
-- **URL configuration.** Set the Site URL to `https://app.drienova.workers.dev`. Redirect URLs: `https://app.drienova.workers.dev/**`, and `http://localhost:5174/**` while testing locally. Google sign-in returns to `/auth/callback`.
+- **URL configuration.** Set the Site URL to `https://app.drienova.workers.dev`. Redirect URLs: `https://app.drienova.workers.dev/**`, and `http://localhost:5174/**` while testing locally. 
 - **MFA.** Enable TOTP (`supabase/config.toml` has it on; `npx supabase config push` can apply it, or set it in the dashboard).
 - **Passwords.** Minimum length 10, matching the client validation.
 - **Email.** The built-in sender is rate-limited on Free. Fine for testing; configure custom SMTP before launch (an owner decision; free SMTP tiers exist).
-- **Google sign-in (ADR 0015).** Google Cloud → OAuth client (Web application) with the redirect URI `https://ttjnhjytdtgvjigudwom.supabase.co/auth/v1/callback`. Put its client ID and secret in Authentication → Sign In / Providers → Google. Never store the secret anywhere else. Keep **Allow new users to sign up** on, or first sign-ins are refused.
+- **Google sign-in (ADR 0015).** Google Cloud → OAuth client (Web application) with the redirect URIs `https://app.drienova.workers.dev/auth/callback` and, for local work, `http://localhost:5174/auth/callback`. Its client ID is also in `apps/web/src/features/auth/google.ts`; change both together. Put its client ID and secret in Authentication → Sign In / Providers → Google. Never store the secret anywhere else. Keep **Allow new users to sign up** on, or first sign-ins are refused.
 - **Email provider: switch off last.** First deploy the web build, then check that the owner and a new member can sign in with Google, and list the accounts that cannot use Google: `select email from auth.users where email like '%@accounts.drienova.invalid' or id not in (select user_id from auth.identities where provider = 'google');`. Sections 5, 6 and 8a below describe the earlier password sign-in and apply only if it is switched back on.
 - **Captcha (Bot and Abuse Protection).** Turn this on only after the site key is live; see section 8a.
 

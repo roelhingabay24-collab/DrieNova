@@ -136,17 +136,17 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
 }
 
 /**
- * Stands in for Google: Supabase's authorize address sends the browser straight back to the app, and the
- * one-time code is exchanged for a session. `answer` is what comes back in the address.
+ * Stands in for Google: its sign-in address sends the browser straight back to the app with a token, which
+ * Supabase exchanges for a session. `answer` replaces what comes back after the "#".
  */
-export async function mockGoogle(page: Page, s: Scenario = {}, answer = 'code=fixture-code') {
-  const seen = { authorize: [] as URL[], exchanges: 0 };
-  await page.route('https://fixture.supabase.test/auth/v1/authorize**', (route) => {
+export async function mockGoogle(page: Page, s: Scenario = {}, answer?: string) {
+  const seen = { asked: [] as URL[], exchanges: [] as { provider: string; id_token: string; nonce: string }[] };
+  await page.route('https://accounts.google.com/**', (route) => {
     const url = new URL(route.request().url());
-    seen.authorize.push(url);
-    const back = `${url.searchParams.get('redirect_to')}?${answer}`;
+    seen.asked.push(url);
+    const back = `${url.searchParams.get('redirect_uri')}#${answer ?? `id_token=fixture-token&state=${url.searchParams.get('state')}`}`;
     return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(back)})</script>` });
   });
-  await page.route(/\/auth\/v1\/token\?grant_type=pkce$/, (route) => { seen.exchanges++; return route.fulfill({ json: fixtureSession(s) }); });
+  await page.route(/\/auth\/v1\/token\?grant_type=id_token$/, (route) => { seen.exchanges.push(route.request().postDataJSON()); return route.fulfill({ json: fixtureSession(s) }); });
   return seen;
 }
