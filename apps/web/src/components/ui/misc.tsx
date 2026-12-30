@@ -1,5 +1,6 @@
-import { AlertTriangle, CheckCircle2, ChevronRight, Info, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, XCircle } from 'lucide-react';
 import { createContext, useContext, type HTMLAttributes, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import { friendlyError } from '@/lib/supabase';
 
@@ -74,15 +75,25 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 /** Set by the member and admin shells: page headers there render as a slim toolbar. */
 export const AppShellContext = createContext(false);
 
-export function PageHeader({ eyebrow, title, children, actions }: { eyebrow?: string; title: string; children?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, children, actions, back }: {
+  eyebrow?: string; title: string; children?: ReactNode; actions?: ReactNode;
+  /** Pages one level down: a back arrow before the title, in the app shells. */
+  back?: { to: string; label: string };
+}) {
   const inApp = useContext(AppShellContext);
   if (inApp) {
     return (
       <>
         <header className="page-bar sticky top-0 z-20 flex min-h-12 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 py-2 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-1.5 text-sm">
+            {back && (
+              <Link to={back.to} aria-label={back.label} title={back.label}
+                className="-ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink pointer-coarse:size-11">
+                <ChevronLeft aria-hidden className="size-5" />
+              </Link>
+            )}
             {eyebrow && <><span className="hidden shrink-0 text-muted sm:inline">{eyebrow}</span><ChevronRight aria-hidden className="hidden size-3.5 shrink-0 text-muted sm:block" /></>}
-            <h1 className="text-base leading-tight font-semibold tracking-tight">{title}</h1>
+            <h1 className="min-w-0 text-[17px] leading-tight font-semibold tracking-tight wrap-anywhere lg:text-base">{title}</h1>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>

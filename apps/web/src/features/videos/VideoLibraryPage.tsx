@@ -106,15 +106,15 @@ export function VideoLibraryPage() {
           <>
             {filter === 'all' && !query && resume.length > 0 && (
               <section aria-labelledby="resume" className="mb-10">
-                <h2 id="resume" className="mb-3 text-sm font-semibold">Continue watching</h2>
-                <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
+                <h2 id="resume" className="mb-3 text-lg font-semibold">Continue watching</h2>
+                <ul className="grid grid-cols-1 gap-x-5 gap-y-5 sm:gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
                   {resume.map((v) => <VideoCard key={v.id} video={v} progress={progress.data?.get(v.id)} saved={saved.has(v.id)} />)}
                 </ul>
               </section>
             )}
             <section aria-labelledby="all-videos">
-              <h2 id="all-videos" className="sr-only">Videos</h2>
-              <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-3" aria-label="Videos">
+              <h2 id="all-videos" className={filter === 'all' && !query && resume.length > 0 ? 'mb-3 text-lg font-semibold' : 'sr-only'}>All videos</h2>
+              <ul className="grid grid-cols-1 gap-x-5 gap-y-5 sm:gap-y-8 sm:grid-cols-2 xl:grid-cols-3" aria-label="Videos">
                 {list.map((v) => <VideoCard key={v.id} video={v} progress={progress.data?.get(v.id)} saved={saved.has(v.id)} />)}
               </ul>
             </section>

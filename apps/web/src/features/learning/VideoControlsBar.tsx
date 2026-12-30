@@ -1,12 +1,13 @@
-import { Gauge, Keyboard, Maximize, Minimize, RotateCcw, RotateCw } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { Check, Keyboard, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/cn';
-import { PLAYBACK_SPEEDS, savePlaybackSpeed, type PlaybackSpeed } from './lessonNotes';
+import { formatTimestamp, PLAYBACK_SPEEDS, savePlaybackSpeed, type PlaybackSpeed } from './lessonNotes';
 
+type LockableOrientation = ScreenOrientation & { lock?: (to: 'landscape') => Promise<void> };
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
 /**
- * Full screen for the whole player "stage" (video + controls bar), so speed, skip and
+ * Full screen for the whole player "stage" (video + the controls on it), so speed, skip and
  * shortcut controls stay usable. iPhone Safari cannot full-screen an element, so it falls
  * back to the native video full screen there.
  */
@@ -27,16 +28,27 @@ export function useStageFullscreen(
       return;
     }
     const stage = stageRef.current;
-    if (stage?.requestFullscreen) void stage.requestFullscreen().catch(() => {});
+    if (stage?.requestFullscreen) {
+      // Phones turn sideways for the film where the browser allows it (Android); elsewhere this is refused quietly.
+      void stage.requestFullscreen()
+        .then(() => (screen.orientation as LockableOrientation | undefined)?.lock?.('landscape'))
+        .catch(() => {});
+    }
     else (videoRef.current as IosVideo | null)?.webkitEnterFullscreen?.();
   }, [stageRef, videoRef]);
 
   return { isFullscreen, toggle };
 }
 
+/** Moves by `delta` seconds, never past either end. */
+export function seekBy(el: HTMLVideoElement, delta: number) {
+  const cap = Number.isFinite(el.duration) ? el.duration : el.currentTime + Math.max(0, delta);
+  el.currentTime = Math.max(0, Math.min(cap, el.currentTime + delta));
+}
+
 /**
  * Keyboard shortcuts for lesson & library video players:
- * Space/K play/pause · J/L ±10s · [/] playback speed · M mute · F full screen (whole stage when given).
+ * Space/K play/pause · J/L ±10s · ←/→ ±5s · [/] playback speed · M mute · F full screen (whole stage when given).
  */
 export function useVideoShortcuts(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -44,16 +56,22 @@ export function useVideoShortcuts(
   onSpeed: (next: PlaybackSpeed) => void,
   enabled = true,
   toggleFullscreen?: () => void,
+  /** Told about each jump, so the player can show it. */
+  onSkip?: (delta: number) => void,
 ) {
   useEffect(() => {
     if (!enabled) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('dialog[open]')) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const el = videoRef.current;
       if (!el) return;
+      // An open dialog owns the keyboard, unless the video is playing inside it (the admin previews).
+      const dialogs = document.querySelectorAll('dialog[open]');
+      if (dialogs.length && !dialogs[dialogs.length - 1]!.contains(el)) return;
+      const target = e.target as HTMLElement | null;
+      // The timeline and volume sliders keep the letter shortcuts; only typing fields block them.
+      if (target?.closest('input:not([type="range"]), textarea, select, [contenteditable="true"]')) return;
+      const skip = (delta: number) => { seekBy(el, delta); onSkip?.(delta); };
 
       const key = e.key.toLowerCase();
       if (key === ' ' || key === 'k') {
@@ -61,13 +79,12 @@ export function useVideoShortcuts(
         e.preventDefault();
         if (el.paused) void el.play().catch(() => {});
         else el.pause();
-      } else if (key === 'j') {
+      } else if (key === 'j' || key === 'l') {
         e.preventDefault();
-        el.currentTime = Math.max(0, el.currentTime - 10);
-      } else if (key === 'l') {
+        skip(key === 'j' ? -10 : 10);
+      } else if ((key === 'arrowleft' || key === 'arrowright') && !target?.closest('input, [role="tablist"], [role="radiogroup"]')) {
         e.preventDefault();
-        const cap = Number.isFinite(el.duration) ? el.duration : el.currentTime + 10;
-        el.currentTime = Math.min(cap, el.currentTime + 10);
+        skip(key === 'arrowleft' ? -5 : 5);
       } else if (key === 'm') {
         e.preventDefault();
         el.muted = !el.muted;
@@ -90,27 +107,28 @@ export function useVideoShortcuts(
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [videoRef, speed, onSpeed, enabled, toggleFullscreen]);
+  }, [videoRef, speed, onSpeed, enabled, toggleFullscreen, onSkip]);
 }
 
-const BAR_BUTTON =
-  'inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md border border-line bg-surface px-2 text-xs text-muted transition-colors hover:text-ink pointer-coarse:min-h-9';
-const KBD = 'rounded border border-line bg-surface px-1 font-mono text-[10px] text-ink';
+const ICON_BUTTON =
+  'inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-white pointer-coarse:size-11';
+const PANEL = 'motion-pop absolute right-0 bottom-full mb-2 rounded-xl border border-white/15 bg-[#0b0d11]/95 p-1.5 text-white shadow-2xl';
+const KBD = 'rounded border border-white/25 bg-white/10 px-1 font-mono text-[10px] text-white';
 
 /**
  * Shows the shortcut for one control, only while that control is hovered (fine pointers)
  * or focused from the keyboard. The button itself carries `aria-keyshortcuts`.
  */
-function KeyHint({ label, keys, end, children }: { label: string; keys: string[]; end?: boolean; children: ReactNode }) {
+function KeyHint({ label, keys, align = 'center', children }: { label: string; keys: string[]; align?: 'start' | 'center' | 'end'; children: ReactNode }) {
   return (
     <span className="group/tip relative inline-flex">
       {children}
       <span
         aria-hidden
         className={cn(
-          'pointer-events-none absolute bottom-full z-10 mb-1.5 flex items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface px-1.5 py-1 text-[11px] text-muted opacity-0 shadow-sm transition-opacity duration-(--dur-fast) ease-(--ease-out) group-hover/tip:opacity-100 group-has-[:focus-visible]/tip:opacity-100 motion-reduce:transition-none',
-          // The last control sits at the screen edge in full screen: anchor its hint to the right.
-          end ? 'right-0' : 'left-1/2 -translate-x-1/2',
+          'pointer-events-none absolute bottom-full z-10 mb-2 flex items-center gap-1 whitespace-nowrap rounded-md bg-[#0b0d11]/95 px-2 py-1 text-xs text-white opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease-out) group-has-aria-expanded/tip:hidden group-hover/tip:opacity-100 group-has-[:focus-visible]/tip:opacity-100 motion-reduce:transition-none pointer-coarse:hidden',
+          // Controls at either end sit at the edge of the picture: anchor their hints inwards.
+          align === 'end' ? 'right-0' : align === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2',
         )}
       >
         {label}
@@ -120,132 +138,173 @@ function KeyHint({ label, keys, end, children }: { label: string; keys: string[]
   );
 }
 
-export function VideoControlsBar({
-  videoRef,
-  speed,
-  onSpeed,
-  fullscreen,
-  className,
-}: {
+function SkipButton({ delta, onSkip, className, big }: { delta: -10 | 10; onSkip: (delta: number) => void; className?: string; big?: boolean }) {
+  const Icon = delta < 0 ? RotateCcw : RotateCw;
+  return (
+    <button type="button" onClick={() => onSkip(delta)} aria-label={delta < 0 ? 'Rewind 10 seconds' : 'Forward 10 seconds'} aria-keyshortcuts={delta < 0 ? 'J' : 'L'}
+      className={cn(ICON_BUTTON, 'relative', big && 'size-13 bg-black/45 pointer-coarse:size-13', className)}>
+      <Icon aria-hidden strokeWidth={1.6} className={big ? 'size-8' : 'size-6.5'} />
+      <span aria-hidden className={cn('absolute font-semibold tabular', big ? 'text-[10px]' : 'text-[8px]')}>10</span>
+    </button>
+  );
+}
+
+export type PlayerState = { playing: boolean; time: number; duration: number; buffered: number; volume: number; muted: boolean };
+export type PlayerPanel = 'speed' | 'keys' | null;
+
+/** The controls that lie on the picture: timeline, transport, volume, speed, next and full screen. */
+export function VideoControlsBar({ videoRef, state, speed, onSpeed, onSkip, onTogglePlay, fullscreen, panel, onPanel, next }: {
   videoRef: RefObject<HTMLVideoElement | null>;
+  state: PlayerState;
   speed: PlaybackSpeed;
   onSpeed: (next: PlaybackSpeed) => void;
-  /** From `useStageFullscreen`; adds the full-screen button. */
-  fullscreen?: { isFullscreen: boolean; toggle: () => void };
-  className?: string;
+  onSkip: (delta: number) => void;
+  onTogglePlay: () => void;
+  /** From `useStageFullscreen`. */
+  fullscreen: { isFullscreen: boolean; toggle: () => void };
+  /** Which small panel is open; the player keeps the controls on screen meanwhile. */
+  panel: PlayerPanel;
+  onPanel: (panel: PlayerPanel) => void;
+  next?: { title: string; go: () => void };
 }) {
-  const [showLegend, setShowLegend] = useState(false);
+  const [hover, setHover] = useState<{ x: number; seconds: number } | null>(null);
+  const { playing, time, duration, buffered, muted } = state;
+  const volume = muted ? 0 : state.volume;
+  const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  const part = (n: number) => `${duration > 0 ? Math.min(100, (n / duration) * 100) : 0}%`;
+  const PlayIcon = playing ? Pause : Play;
 
-  function chooseSpeed(next: PlaybackSpeed) {
-    onSpeed(next);
-    savePlaybackSpeed(next);
-    if (videoRef.current) videoRef.current.playbackRate = next;
+  function chooseSpeed(to: PlaybackSpeed) {
+    onSpeed(to);
+    savePlaybackSpeed(to);
+    if (videoRef.current) videoRef.current.playbackRate = to;
+    onPanel(null);
   }
-
-  function seekBy(delta: number) {
+  function chooseVolume(to: number) {
     const el = videoRef.current;
     if (!el) return;
-    const cap = Number.isFinite(el.duration) ? el.duration : el.currentTime + Math.max(0, delta);
-    el.currentTime = Math.max(0, Math.min(cap, el.currentTime + delta));
+    el.volume = to;
+    el.muted = to === 0;
   }
 
   return (
-    <div className={cn('video-stage-bar mt-2.5 rounded-lg border border-line bg-surface-2/35 px-3 py-2', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-xs text-muted">
-            <Gauge aria-hidden className="size-3.5" />
-            <span className="sr-only sm:not-sr-only">Speed</span>
-          </span>
-          <KeyHint label="Slower / faster" keys={['[', ']']}>
-          <div role="group" aria-label="Playback speed" className="inline-flex flex-wrap items-center gap-1">
-            {PLAYBACK_SPEEDS.map((rate) => {
-              const active = speed === rate;
-              return (
-                <button
-                  key={rate}
-                  type="button"
-                  aria-pressed={active}
-                  aria-keyshortcuts="[ ]"
-                  onClick={() => chooseSpeed(rate)}
-                  className={cn(
-                    'min-h-7 cursor-pointer rounded-md border px-2 font-mono text-xs tabular transition-colors pointer-coarse:min-h-9',
-                    active
-                      ? 'border-accent/40 bg-accent-soft font-semibold text-accent-text'
-                      : 'border-transparent text-muted hover:border-line hover:bg-surface hover:text-ink',
-                  )}
-                >
-                  {rate}×
-                </button>
-              );
-            })}
-          </div>
-          </KeyHint>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <KeyHint label="Back 10s" keys={['J']}>
-            <button
-              type="button"
-              onClick={() => seekBy(-10)}
-              aria-label="Rewind 10 seconds"
-              aria-keyshortcuts="J"
-              className={BAR_BUTTON}
-            >
-              <RotateCcw aria-hidden className="size-3" />
-              <span>10s</span>
-            </button>
-          </KeyHint>
-          <KeyHint label="Forward 10s" keys={['L']}>
-            <button
-              type="button"
-              onClick={() => seekBy(10)}
-              aria-label="Forward 10 seconds"
-              aria-keyshortcuts="L"
-              className={BAR_BUTTON}
-            >
-              <span>10s</span>
-              <RotateCw aria-hidden className="size-3" />
-            </button>
-          </KeyHint>
-          <button
-            type="button"
-            aria-expanded={showLegend}
-            onClick={() => setShowLegend((v) => !v)}
-            className={cn(
-              'hidden min-h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs transition-colors sm:inline-flex',
-              showLegend ? 'border-accent/40 bg-accent-soft text-accent-text' : 'border-line bg-surface text-muted hover:text-ink',
-            )}
-          >
-            <Keyboard aria-hidden className="size-3.5" />
-            Shortcuts
-          </button>
-          {fullscreen && (
-            <KeyHint end label={fullscreen.isFullscreen ? 'Exit full screen' : 'Full screen'} keys={fullscreen.isFullscreen ? ['F', 'Esc'] : ['F']}>
-              <button
-                type="button"
-                onClick={fullscreen.toggle}
-                aria-label={fullscreen.isFullscreen ? 'Exit full screen' : 'Full screen'}
-                aria-keyshortcuts="F"
-                className={BAR_BUTTON}
-              >
-                {fullscreen.isFullscreen ? <Minimize aria-hidden className="size-3.5" /> : <Maximize aria-hidden className="size-3.5" />}
-              </button>
-            </KeyHint>
-          )}
-        </div>
+    <>
+      {/* Phones and narrow players: large transport buttons in the middle of the picture, within thumb reach. */}
+      <div data-controls className="absolute top-1/2 left-1/2 flex -translate-1/2 items-center gap-7 @xl:hidden">
+        <SkipButton big delta={-10} onSkip={onSkip} />
+        <button type="button" onClick={onTogglePlay} aria-label={playing ? 'Pause' : 'Play'} aria-keyshortcuts="K"
+          className="inline-flex size-16 cursor-pointer items-center justify-center rounded-full bg-black/55 text-white focus-visible:outline-white">
+          <PlayIcon aria-hidden className={cn('size-8 fill-current', !playing && 'translate-x-0.5')} />
+        </button>
+        <SkipButton big delta={10} onSkip={onSkip} />
       </div>
 
-      {showLegend && (
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-line/70 pt-2 text-xs text-muted">
-          <span><kbd className={KBD}>Space</kbd> / <kbd className={KBD}>K</kbd> Play/pause</span>
-          <span><kbd className={KBD}>J</kbd> / <kbd className={KBD}>L</kbd> −10s / +10s</span>
-          <span><kbd className={KBD}>[</kbd> / <kbd className={KBD}>]</kbd> Speed</span>
-          <span><kbd className={KBD}>M</kbd> Mute</span>
-          <span><kbd className={KBD}>F</kbd> Full screen</span>
-          <span><kbd className={KBD}>Esc</kbd> Leave full screen</span>
+      <div data-controls className="absolute inset-x-0 bottom-0 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] @xl:px-4 @xl:pb-3">
+        <div className="group/line relative mx-2 flex items-center"
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'mouse' || !duration) return;
+            const box = e.currentTarget.getBoundingClientRect();
+            const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
+            setHover({ x: (x / box.width) * 100, seconds: (x / box.width) * duration });
+          }}
+          onPointerLeave={() => setHover(null)}>
+          <input type="range" aria-label="Seek" min={0} max={duration || 0} step="any" value={Math.min(time, duration || 0)} disabled={!duration}
+            aria-valuetext={`${formatTimestamp(time)} of ${formatTimestamp(duration)}`}
+            onChange={(e) => { if (videoRef.current) videoRef.current.currentTime = Number(e.target.value); }}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              e.preventDefault();
+              onSkip(e.key === 'ArrowLeft' ? -5 : 5);
+            }}
+            className="player-range player-line w-full" style={{ '--played': part(time), '--loaded': part(buffered) } as CSSProperties} />
+          {hover && (
+            <span aria-hidden className="pointer-events-none absolute bottom-full -translate-x-1/2 rounded-md bg-[#0b0d11]/95 px-2 py-1 font-mono text-xs text-white tabular" style={{ left: `clamp(1.5rem, ${hover.x}%, 100% - 1.5rem)` }}>
+              {formatTimestamp(hover.seconds)}
+            </span>
+          )}
         </div>
-      )}
-    </div>
+
+        <div className="flex items-center gap-0.5 @xl:gap-1">
+          <span className="hidden @xl:contents">
+            <KeyHint align="start" label={playing ? 'Pause' : 'Play'} keys={['K']}>
+              <button type="button" onClick={onTogglePlay} aria-label={playing ? 'Pause' : 'Play'} aria-keyshortcuts="K" className={ICON_BUTTON}>
+                <PlayIcon aria-hidden className="size-6 fill-current" />
+              </button>
+            </KeyHint>
+            <KeyHint label="Back 10s" keys={['J']}><SkipButton delta={-10} onSkip={onSkip} /></KeyHint>
+            <KeyHint label="Forward 10s" keys={['L']}><SkipButton delta={10} onSkip={onSkip} /></KeyHint>
+          </span>
+          <span className="group/vol flex items-center">
+            <KeyHint align="start" label={muted ? 'Unmute' : 'Mute'} keys={['M']}>
+              <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} aria-keyshortcuts="M" className={ICON_BUTTON}
+                onClick={() => { const el = videoRef.current; if (el) { el.muted = !el.muted; if (!el.muted && el.volume === 0) el.volume = 0.5; } }}>
+                <VolumeIcon aria-hidden className="size-5.5" />
+              </button>
+            </KeyHint>
+            {/* Phones set the volume with their own buttons. */}
+            <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={volume} aria-valuetext={`${Math.round(volume * 100)}%`}
+              onChange={(e) => chooseVolume(Number(e.target.value))}
+              className="player-range w-0 opacity-0 transition-[width,opacity] duration-(--dur-base) group-hover/vol:mx-1.5 group-hover/vol:w-20 group-hover/vol:opacity-100 focus-visible:mx-1.5 focus-visible:w-20 focus-visible:opacity-100 motion-reduce:transition-none pointer-coarse:hidden"
+              style={{ '--played': `${volume * 100}%`, '--loaded': '0%' } as CSSProperties} />
+          </span>
+          <span className="px-1.5 text-[13px] whitespace-nowrap text-white tabular">
+            {formatTimestamp(time)} <span className="text-white/70">/ {formatTimestamp(duration)}</span>
+          </span>
+
+          <div className="relative ml-auto flex items-center gap-0.5 @xl:gap-1"
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !panel) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+              onPanel(null);
+            }}>
+            {next && (
+              <KeyHint label={next.title} keys={[]}>
+                <button type="button" onClick={next.go} aria-label={`Next lesson: ${next.title}`} className={ICON_BUTTON}><SkipForward aria-hidden className="size-5.5" /></button>
+              </KeyHint>
+            )}
+            <KeyHint label="Speed" keys={['[', ']']}>
+              <button type="button" aria-label={`Speed: ${speed}×`} aria-expanded={panel === 'speed'} aria-keyshortcuts="[ ]" onClick={() => onPanel(panel === 'speed' ? null : 'speed')}
+                className={cn(ICON_BUTTON, 'w-auto min-w-10 px-2 text-sm font-semibold tabular pointer-coarse:w-auto', panel === 'speed' && 'bg-white/15')}>
+                {speed}×
+              </button>
+            </KeyHint>
+            <span className="hidden @xl:contents">
+              <span className="contents pointer-coarse:hidden">
+                <button type="button" aria-label="Shortcuts" aria-expanded={panel === 'keys'} onClick={() => onPanel(panel === 'keys' ? null : 'keys')}
+                  className={cn(ICON_BUTTON, 'pointer-coarse:hidden', panel === 'keys' && 'bg-white/15')}>
+                  <Keyboard aria-hidden className="size-5.5" />
+                </button>
+              </span>
+            </span>
+            <KeyHint align="end" label={fullscreen.isFullscreen ? 'Exit full screen' : 'Full screen'} keys={fullscreen.isFullscreen ? ['F', 'Esc'] : ['F']}>
+              <button type="button" onClick={fullscreen.toggle} aria-label={fullscreen.isFullscreen ? 'Exit full screen' : 'Full screen'} aria-keyshortcuts="F" className={ICON_BUTTON}>
+                {fullscreen.isFullscreen ? <Minimize aria-hidden className="size-5.5" /> : <Maximize aria-hidden className="size-5.5" />}
+              </button>
+            </KeyHint>
+
+            {panel === 'speed' && (
+              <div role="group" aria-label="Playback speed" className={cn(PANEL, 'grid w-52 grid-cols-3 gap-1')}>
+                {PLAYBACK_SPEEDS.map((rate) => (
+                  <button key={rate} type="button" aria-pressed={speed === rate} onClick={() => chooseSpeed(rate)}
+                    className={cn('flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-lg text-sm tabular transition-colors focus-visible:outline-white pointer-coarse:min-h-11',
+                      speed === rate ? 'bg-white font-semibold text-black' : 'text-white hover:bg-white/15')}>
+                    {speed === rate && <Check aria-hidden className="size-3.5" />}{rate}×
+                  </button>
+                ))}
+              </div>
+            )}
+            {panel === 'keys' && (
+              <dl className={cn(PANEL, 'grid w-64 grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 p-3.5 text-[13px]')}>
+                {([[['Space', 'K'], 'Play or pause'], [['J', 'L'], 'Back or forward 10s'], [['←', '→'], 'Back or forward 5s'], [['[', ']'], 'Slower or faster'], [['M'], 'Mute'], [['F'], 'Full screen'], [['Esc'], 'Leave full screen']] as [string[], string][]).map(([keys, what]) => (
+                  <div key={what} className="contents"><dt className="flex gap-1">{keys.map((k) => <kbd key={k} className={KBD}>{k}</kbd>)}</dt><dd>{what}</dd></div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

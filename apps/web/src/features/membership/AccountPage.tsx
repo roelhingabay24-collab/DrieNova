@@ -48,26 +48,26 @@ export function AccountPage() {
     <>
       <PageHeader title="Account" />
       <div className="space-y-8">
-        <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:gap-5">
+        <Card className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 p-4 sm:flex sm:gap-5 sm:p-5">
           <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-accent-soft text-lg font-semibold text-accent-text">{initials(shownName)}</span>
           <div className="min-w-0 flex-1">
             <p className="text-lg font-semibold wrap-anywhere">{shownName}</p>
             <p className="text-sm text-muted wrap-anywhere">{username ? `@${username}` : email}</p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:flex sm:gap-x-8">
+          <dl className="col-span-2 grid grid-cols-2 gap-x-8 gap-y-3 border-line text-sm max-sm:border-t max-sm:pt-4 sm:flex sm:gap-x-8">
             <div><dt className="text-xs text-muted">Membership</dt><dd className="mt-1">{badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : <span className="text-muted">…</span>}</dd></div>
             {memberSince && <div><dt className="text-xs text-muted">Member since</dt><dd className="mt-1 font-medium">{formatDate(memberSince)}</dd></div>}
           </dl>
         </Card>
 
         <section aria-labelledby="profile">
-          <h2 id="profile" className="mb-3 text-sm font-semibold">Profile</h2>
+          <h2 id="profile" className="mb-3 text-lg font-semibold">Profile</h2>
           <Card><ul className="divide-y divide-line">
             <SettingRow label={username ? 'Username' : 'Email'}><span className="wrap-anywhere">{username ?? email}</span></SettingRow>
             <SettingRow label="Display name" hint="Shown in your account.">
-              <form className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={(e) => { e.preventDefault(); const v = validateDisplayName(name); setNameError(v); if (!v) rename.mutate(); }}>
+              <form className="flex items-start gap-2" onSubmit={(e) => { e.preventDefault(); const v = validateDisplayName(name); setNameError(v); if (!v) rename.mutate(); }}>
                 <TextField label="Display name" value={name} onChange={(e) => { setName(e.target.value); rename.reset(); }} error={nameError} maxLength={40}
-                  className="sm:max-w-xs sm:flex-1 [&>label]:sr-only" />
+                  className="min-w-0 flex-1 sm:max-w-xs [&>label]:sr-only" />
                 <Button type="submit" variant="secondary" loading={rename.isPending} disabled={name.trim() === (displayName ?? '')}>Save</Button>
               </form>
               {rename.isError && <Notice kind="error" className="mt-2">{(rename.error as Error).message}</Notice>}
@@ -76,7 +76,7 @@ export function AccountPage() {
         </section>
 
         <section aria-labelledby="security">
-          <h2 id="security" className="mb-3 text-sm font-semibold">Security</h2>
+          <h2 id="security" className="mb-3 text-lg font-semibold">Security</h2>
           <Card><ul className="divide-y divide-line">
             <SettingRow label="Sign-in">
               <span className="text-muted">You sign in with Google. Your password and two-step verification are managed in your Google Account.</span>
@@ -89,7 +89,7 @@ export function AccountPage() {
         </section>
 
         <section aria-labelledby="membership">
-          <h2 id="membership" className="mb-3 text-sm font-semibold">Membership</h2>
+          <h2 id="membership" className="mb-3 text-lg font-semibold">Membership</h2>
           <Card><ul className="divide-y divide-line">
             <SettingRow label="Status" action={<Link to="/membership" className={rowLink}>{summary?.state === 'none' ? 'View plans' : 'Manage'}</Link>}>
               {memberships.isPending ? <LoadingBlock label="Loading membership" /> : memberships.isError ? <ErrorNotice error={memberships.error} onRetry={() => void memberships.refetch()} /> : (
@@ -108,7 +108,7 @@ export function AccountPage() {
       </div>
 
       <section aria-labelledby="orders" className="mt-8">
-        <h2 id="orders" className="mb-1 text-sm font-semibold">Orders</h2>
+        <h2 id="orders" className="mb-1 text-lg font-semibold">Orders</h2>
         <p className="mb-3 text-sm text-muted">Keep your order reference handy if you have a payment issue. <Link to="/contact" className="font-medium text-accent-text underline">Contact support</Link></p>
         {orders.isPending ? <LoadingBlock /> : orders.isError ? <ErrorNotice error={orders.error} onRetry={() => orders.refetch()} /> :
          orders.data.rows.length === 0 ? <EmptyState title={page ? 'No orders on this page' : 'No orders yet'} action={page ? undefined : <ButtonLink to="/courses" variant="secondary" size="sm">Browse courses</ButtonLink>}>Purchases and renewals appear here.</EmptyState> : (

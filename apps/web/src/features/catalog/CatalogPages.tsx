@@ -114,7 +114,7 @@ export function CourseDetailPage() {
 
   const buyBox = (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-shade/[0.06]">
-      <div className="aspect-[16/9]"><CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path)} /></div>
+      <div className="aspect-[21/9] lg:aspect-video"><CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path)} /></div>
       <div className="p-6">
         {hasAccess ? (
           <>

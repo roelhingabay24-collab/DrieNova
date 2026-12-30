@@ -266,13 +266,13 @@ export function BankTransferPage() {
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-sm text-muted">
+      <nav aria-label="Breadcrumb" className="mb-3 flex items-center pt-5 gap-1.5 text-sm text-muted">
         <Link to={info.back} className="hover:text-ink">{info.backLabel}</Link><ChevronRight aria-hidden className="size-3.5" /><span aria-current="page" className="font-medium text-ink">Pay by bank transfer</span>
       </nav>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-8 pb-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-7">
           <header className="space-y-3">
-            <h1 className="text-2xl font-semibold tracking-tight">Pay by Bank Transfer</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pay by bank transfer</h1>
             <p className="text-muted">Complete your {info.noun} payment and submit your proof for verification.</p>
             <Stepper current={step} complete={phase === 'paid'} />
           </header>

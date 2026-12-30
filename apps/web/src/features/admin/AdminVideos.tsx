@@ -1,7 +1,8 @@
 import { formatDate, formatMinutes, VIDEO_ACCESS_LABEL, VIDEO_CATEGORIES, type Video, type VideoAccess, type VideoCategory } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, PlayCircle, Plus } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { VideoPlayer } from '@/features/learning/VideoPlayer';
 import { Button } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
 import { SelectField, TextArea, TextField } from '@/components/ui/field';
@@ -70,6 +71,7 @@ export function readDuration(file: File): Promise<number> {
  * scheduled videos can be checked before members see them.
  */
 function PreviewDialog({ video, onDismiss }: { video: VideoSummary; onDismiss: () => void }) {
+  const player = useRef<HTMLVideoElement>(null);
   const src = useQuery({
     queryKey: ['admin-video-preview', video.id],
     queryFn: () => openSignedMedia('video', video.id),
@@ -80,8 +82,7 @@ function PreviewDialog({ video, onDismiss }: { video: VideoSummary; onDismiss: (
     <EditorDialog title={video.title} description="Preview. Members see the same file in the Video Library." onDismiss={onDismiss} wide>
       {src.isPending ? <div className="aspect-video motion-safe:animate-pulse rounded-lg bg-surface-2" /> :
        src.isError ? <Notice kind="error" title="The video could not be loaded">{friendlyError(src.error)}</Notice> : (
-        <video src={src.data.url} controls autoPlay playsInline preload="metadata" controlsList="nodownload" aria-label={video.title}
-          className="aspect-video w-full rounded-lg bg-black" onError={() => void src.refetch()} />
+        <VideoPlayer videoRef={player} src={src.data.url} title={video.title} autoPlay onError={() => void src.refetch()} />
       )}
     </EditorDialog>
   );

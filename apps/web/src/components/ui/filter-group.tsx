@@ -16,7 +16,7 @@ export function FilterGroup<T extends string>({ label, options, value, onChange,
       {options.map((option) => (
         <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}
           className={cn('min-h-8 shrink-0 cursor-pointer rounded-md px-2.5 text-[13px] transition-colors pointer-coarse:min-h-11',
-            option.value === value ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:text-ink')}>
+            option.value === value ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/50 hover:text-ink')}>
           {option.label}
         </button>
       ))}

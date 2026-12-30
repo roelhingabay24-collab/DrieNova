@@ -87,7 +87,7 @@ const POLICY_LINKS = (
 function HowToPay({ wide = false }: { wide?: boolean }) {
   if (!wide) {
     return (
-      <section aria-labelledby="how-to-pay" className="rounded-lg border border-line p-5">
+      <section aria-labelledby="how-to-pay" className="rounded-xl border border-line p-4 sm:p-5">
         <h2 id="how-to-pay" className="flex items-center gap-2 font-semibold"><QrCode aria-hidden className="size-4" /> How to pay</h2>
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-muted">{PAY_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
         <p className="mt-3 text-xs text-muted">{POLICY_LINKS}</p>
@@ -152,16 +152,16 @@ export function MembershipPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           {summary.state !== 'none' && (
-          <section aria-labelledby="status" className="rounded-lg border border-line p-5">
+          <section aria-labelledby="status" className="rounded-xl border border-line p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 id="status" className="text-sm text-muted">Current plan</h2>
-                <p className="mt-1 text-lg font-semibold">{live ? current?.plans?.name ?? 'Membership' : summary.state === 'expired' ? current?.plans?.name ?? 'Membership' : 'None yet'}</p>
+                <p className="mt-1 text-xl font-semibold">{live ? current?.plans?.name ?? 'Membership' : summary.state === 'expired' ? current?.plans?.name ?? 'Membership' : 'None yet'}</p>
               </div>
               <Badge tone={st.tone}>{st.label}</Badge>
             </div>
             {live ? (
-              <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+              <dl className="mt-4 grid grid-cols-3 gap-3 text-sm sm:gap-4">
                 <div><dt className="text-muted">Active since</dt><dd className="mt-0.5 font-medium">{activeSince ? formatDate(activeSince) : '—'}</dd></div>
                 <div><dt className="text-muted">Expires</dt><dd className="mt-0.5 font-medium">{formatDate(summary.activeUntil!)}</dd></div>
                 <div><dt className="text-muted">Days left</dt><dd className={`mt-0.5 font-medium ${summary.state === 'ending_soon' ? 'text-warn' : ''}`}>{daysLeft}</dd></div>
@@ -179,10 +179,10 @@ export function MembershipPage() {
 
           {!(offering && orders.data?.length === 0) && (
           <section aria-labelledby="payments">
-            <h2 id="payments" className="mb-3 text-sm font-semibold">Payment status</h2>
+            <h2 id="payments" className="mb-3 text-lg font-semibold">Payment status</h2>
             {orders.isPending ? <LoadingBlock /> : orders.isError ? <ErrorNotice error={orders.error} onRetry={() => orders.refetch()} /> :
              orders.data.length === 0 ? <EmptyState title="No membership payments yet">Your renewals and their verification status appear here.</EmptyState> : (
-              <ul className="divide-y divide-line rounded-lg border border-line">
+              <ul className="divide-y divide-line rounded-xl border border-line">
                 {orders.data.map((o) => {
                   const ps = paymentState(o);
                   return (
@@ -205,8 +205,8 @@ export function MembershipPage() {
 
           {rows.length > 0 && (
             <section aria-labelledby="history">
-              <h2 id="history" className="mb-3 text-sm font-semibold">Membership periods</h2>
-              <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+              <h2 id="history" className="mb-3 text-lg font-semibold">Membership periods</h2>
+              <ul className="divide-y divide-line rounded-xl border border-line text-sm">
                 {rows.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                     <span>{r.plans?.name ?? 'Plan'} <span className="text-muted">· {formatDate(r.starts_at)} – {formatDate(r.ends_at)}</span></span>
@@ -221,7 +221,7 @@ export function MembershipPage() {
 
         <aside className="space-y-6">
           {live && (
-          <section aria-labelledby="renew" className="rounded-lg border border-line p-5">
+          <section aria-labelledby="renew" className="rounded-xl border border-line p-4 sm:p-5">
             <h2 id="renew" className="font-semibold">Renew</h2>
             <p className="mt-1 text-sm text-muted">New days start after your current period ends. Nothing renews automatically.</p>
             {open && <Notice kind="info" className="mt-3">You have an unfinished order. <Link to={`/checkout/${open.id}`} className="font-medium underline">Continue it</Link> instead of starting another.</Notice>}

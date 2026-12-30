@@ -55,11 +55,11 @@ for (const route of ['/dashboard', '/learn']) {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(route);
       await expect(page.getByText('This could not be loaded', { exact: true })).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('0 of 0 lessons complete', { exact: true })).toHaveCount(0);
-      await expect(page.getByText('0 of 2 lessons complete', { exact: true })).toHaveCount(0);
+      await expect(page.getByText(/^(Owned · )?0 of 0 lessons complete$/)).toHaveCount(0);
+      await expect(page.getByText(/^(Owned · )?0 of 2 lessons complete$/)).toHaveCount(0);
       fail = false;
       await page.getByRole('button', { name: 'Try again', exact: true }).click();
-      await expect(page.getByText('1 of 2 lessons complete', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^(Owned · )?1 of 2 lessons complete$/)).toBeVisible();
       await expect(page.getByText('This could not be loaded', { exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       expect(errors).toEqual([]);

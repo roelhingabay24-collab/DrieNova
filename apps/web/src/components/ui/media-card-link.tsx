@@ -3,9 +3,10 @@ import { Link } from 'react-router';
 
 const appearance = {
   compact: {
-    link: 'group block rounded-lg outline-offset-4',
-    body: 'mt-2.5',
-    title: 'line-clamp-2 text-sm font-medium leading-snug group-hover:underline',
+    // Phones get rows (picture left, words right), so more than one video fits on the screen.
+    link: 'group grid grid-cols-[9.5rem_minmax(0,1fr)] items-start gap-3.5 rounded-lg outline-offset-4 sm:block',
+    body: 'min-w-0 sm:mt-2.5',
+    title: 'line-clamp-2 text-[15px] font-medium sm:text-sm leading-snug group-hover:underline',
   },
   surface: {
     link: 'motion-rise lift group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm shadow-shade/[0.03] hover:border-muted/40 hover:shadow-md',

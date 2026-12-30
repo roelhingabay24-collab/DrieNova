@@ -1,9 +1,11 @@
+import { formatDate } from '@drienova/shared';
 import { ArrowRight } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, NavLink, useParams } from 'react-router';
 import { ButtonLink } from '@/components/ui/button';
 import { AppShellContext, EmptyState, Notice, PageHeader } from '@/components/ui/misc';
 import { Container } from '@/layouts/Layouts';
+import { cn } from '@/lib/cn';
 import { companyNav, infoDocs, LEGAL_CHANGES, LEGAL_UPDATED, legalAliases, legalDocs, legalNav, type LegalDoc } from './content';
 import { FaqList } from './FaqList';
 import { FAQS } from './faqs';
@@ -14,8 +16,23 @@ const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function PageFrame({ eyebrow, title, summary, children }: { eyebrow: string; title: string; summary: ReactNode; children: ReactNode }) {
   const inApp = useContext(AppShellContext);
   const header = <PageHeader eyebrow={eyebrow} title={title}>{summary}</PageHeader>;
-  if (inApp) return <>{header}<div className="max-w-3xl pb-8">{children}</div></>;
-  return <Container className="max-w-3xl py-12">{header}{children}</Container>;
+  if (inApp) return <>{header}<div className="pb-8"><div className="max-w-3xl">{children}</div></div></>;
+  return (
+    <Container className="grid gap-12 py-10 sm:py-14 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-16">
+      {/* Wide screens only: phones have the same links in the footer. */}
+      <nav aria-label="Help and policies" className="hidden self-start text-sm lg:sticky lg:top-24 lg:block">
+        {[{ title: 'DrieNova', links: companyNav }, { title: 'Policies', links: legalNav.map((n) => ({ to: `/legal/${n.doc}`, label: n.label })) }].map((g) => (
+          <div key={g.title} className="mb-6">
+            <p className="mb-1.5 px-3 text-xs font-medium text-muted">{g.title}</p>
+            {g.links.map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => cn('flex min-h-8 items-center rounded-md px-3 transition-colors', isActive ? 'bg-accent-soft font-medium text-accent-text' : 'text-muted hover:text-ink')}>{n.label}</NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="max-w-3xl min-w-0">{header}{children}</div>
+    </Container>
+  );
 }
 
 function Sections({ page }: { page: LegalDoc }) {
@@ -65,7 +82,7 @@ export function LegalPage() {
           This policy takes effect once the details of the person who runs DrieNova are published on this page.
         </Notice>
       )}
-      <p className="mb-8 text-sm text-muted">Last updated {LEGAL_UPDATED}</p>
+      <p className="mb-8 text-sm text-muted">Last updated {formatDate(`${LEGAL_UPDATED}T00:00:00+08:00`)}</p>
       <Sections page={page} />
       <MoreLinks current={`/legal/${doc}`} />
     </PageFrame>
@@ -94,7 +111,7 @@ export function LegalIndexPage() {
         <ul className="mt-4 divide-y divide-line border-y border-line">
           {LEGAL_CHANGES.map((c) => (
             <li key={c.date} className="grid gap-1 py-4 sm:grid-cols-[8rem_1fr] sm:gap-6">
-              <span className="font-mono text-sm text-muted">{c.date}</span>
+              <span className="text-sm text-muted">{formatDate(`${c.date}T00:00:00+08:00`)}</span>
               <span className="text-sm leading-relaxed">{c.change}</span>
             </li>
           ))}
