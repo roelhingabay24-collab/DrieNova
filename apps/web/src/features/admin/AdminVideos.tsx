@@ -10,11 +10,11 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { failedUploadMessage } from './uploadCleanup';
+import { MAX_UPLOAD_MB, uploadSizeError } from './uploadLimits';
 import { openSignedMedia } from '../trades/queries';
 import { thumbUrl, VIDEO_COLUMNS } from '../videos/queries';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
 
-const MAX_VIDEO = 200 * 1024 * 1024;
 const MAX_THUMB = 2 * 1024 * 1024;
 const needsCourse = (a: VideoAccess) => a === 'course_buyers' || a === 'membership_or_course';
 const LIST_COLUMNS = 'id,title,category,access,duration_seconds,publish_at,expires_at,courses(title)';
@@ -146,9 +146,8 @@ export function AdminVideosPage() {
     setVideo(null);
     setErrors((e) => ({ ...e, video: null }));
     if (!file) return setFileErrors((e) => ({ ...e, video: null }));
-    if (!['video/mp4', 'video/webm'].includes(file.type) || file.size > MAX_VIDEO) {
-      return setFileErrors((e) => ({ ...e, video: 'Use an MP4 or WebM file up to 200 MB.' }));
-    }
+    const problem = ['video/mp4', 'video/webm'].includes(file.type) ? uploadSizeError(file) : 'Use an MP4 or WebM file.';
+    if (problem) return setFileErrors((e) => ({ ...e, video: problem }));
     setFileErrors((e) => ({ ...e, video: null }));
     setDurationPending(true);
     setVideo({ file, duration: await readDuration(file) });
@@ -328,7 +327,7 @@ export function AdminVideosPage() {
                     setVideo(null);
                     setFileErrors((e) => ({ ...e, video: null }));
                   }}
-                  hint={f.object_path && !video ? 'A file is attached. Choose another to replace it.' : 'MP4 or WebM, up to 200 MB.'}
+                  hint={f.object_path && !video ? 'A file is attached. Choose another to replace it.' : `MP4 or WebM, up to ${MAX_UPLOAD_MB} MB.`}
                 />
                 <ImageUploadCard
                   label="Thumbnail"

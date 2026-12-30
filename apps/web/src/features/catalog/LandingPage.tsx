@@ -39,8 +39,8 @@ function Heading({ id, children }: { id: string; children: ReactNode }) {
 function PrimaryCta({ className }: { className?: string }) {
   const { userId } = useAuth();
   return (
-    <ButtonLink to={userId ? '/dashboard' : '/apply'} size="lg" className={cn('min-h-13 rounded-[10px] px-7 text-[17px] font-semibold', className)}>
-      {userId ? 'Open the app' : 'Request invitation'}
+    <ButtonLink to={userId ? '/dashboard' : '/signup'} size="lg" className={cn('min-h-13 rounded-[10px] px-7 text-[17px] font-semibold', className)}>
+      {userId ? 'Open the app' : 'Create account'}
     </ButtonLink>
   );
 }
@@ -186,7 +186,7 @@ function FaqSection() {
     <section id="faq" aria-labelledby="faq-title" className="py-22 lg:py-36">
       <Wide className="grid gap-x-22 gap-y-10 lg:grid-cols-2">
         <div>
-          <Heading id="faq-title">Before<br />you apply</Heading>
+          <Heading id="faq-title">Before<br />you join</Heading>
           <Link to="/faq" className="nudge-arrow mt-7 inline-flex min-h-11 items-center gap-1.5 text-[17px] font-medium text-accent-text hover:underline">All questions <ArrowRight aria-hidden className="size-4" /></Link>
         </div>
         <dl>

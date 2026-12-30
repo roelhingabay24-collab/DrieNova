@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { LessonPracticeEditor } from './LessonPracticeEditor';
 import { failedUploadMessage } from './uploadCleanup';
+import { uploadSizeError } from './uploadLimits';
 import { thumbUrl } from '@/features/videos/queries';
 import { Direction, TradeTicket } from '@/features/trades/TradeTicket';
 import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
@@ -107,7 +108,8 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
 
   async function upload(file: File) {
     if (!['video/mp4', 'video/webm', 'application/pdf'].includes(file.type)) return setMsg({ kind: 'error', text: 'Upload an MP4, WebM or PDF file.' });
-    if (file.size > 200 * 1024 * 1024) return setMsg({ kind: 'error', text: 'Files must be under 200 MB. Compress the video first; storage is limited on the free tier.' });
+    const tooBig = uploadSizeError(file);
+    if (tooBig) return setMsg({ kind: 'error', text: tooBig });
     setUploading(true);
     const path = `courses/${courseId}/${lesson.id}/${crypto.randomUUID()}${file.type === 'application/pdf' ? '.pdf' : file.type === 'video/webm' ? '.webm' : '.mp4'}`;
     const { error } = await db().storage.from('course-media').upload(path, file, { contentType: file.type, upsert: false });

@@ -37,7 +37,7 @@ test.describe('landing editorial', () => {
     const section = page.getByRole('region', { name: /Pick a course/ });
     await expect(section.getByRole('link', { name: /Monthly membership.*₱499.*for 30 days/ })).toHaveAttribute('href', '/pricing');
     await expect(section.getByRole('link', { name: /Price Action 101.*₱1,499.*one payment/ })).toHaveAttribute('href', '/courses/price-action-101');
-    await expect(section.getByRole('link', { name: 'Request invitation' })).toHaveAttribute('href', '/apply');
+    await expect(section.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/signup');
   });
 
   test('the page scrollbar is hidden on public pages, which still scroll', async ({ page }) => {
@@ -66,7 +66,7 @@ test.describe('landing editorial', () => {
   test('Wall of Love stays hidden while the content file is empty', async ({ page }) => {
     await mockSupabase(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /Before\s*you apply/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Before\s*you join/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'In their words.' })).toHaveCount(0);
   });
 

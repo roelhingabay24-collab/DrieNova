@@ -91,7 +91,7 @@ export function PublicLayout() {
     <div className={cn('flex min-h-svh flex-col', landing && 'landing-noir')}>
       <SkipLink />
       {/* Solid, so it never turns muddy over the page. On the landing page it lies on the film instead, always dark,
-          and scrolls away with it; the hero already has the invitation button (owner-approved 2026-12-22). */}
+          and scrolls away with it; the hero already has the sign-up button (owner-approved 2026-12-22). */}
       <header id="site-header" className={landing ? 'dark absolute inset-x-0 top-0 z-30 text-white' : 'sticky top-0 z-30 border-b border-line bg-bg'}>
         <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-1', landing ? `${LANDING_WIDTH} min-h-17 md:min-h-22` : 'mx-auto min-h-14 max-w-6xl px-3 py-1.5 min-[360px]:px-4 sm:gap-x-4 sm:px-6')}>
           <Logo to={home} />
@@ -111,7 +111,7 @@ export function PublicLayout() {
             ) : (
               <>
                 <Link to="/login" className={cn('items-center rounded-md px-3 transition-colors hover:text-ink', landing ? 'inline-flex min-h-11 text-base font-medium text-white' : 'hidden min-h-8 text-[13px] text-muted sm:inline-flex')}>Sign in</Link>
-                {!landing && <ButtonLink to="/apply" size="sm" aria-label="Request invitation"><span className="min-[360px]:hidden">Request invite</span><span className="hidden min-[360px]:inline">Request invitation</span></ButtonLink>}
+                {!landing && <ButtonLink to="/signup" size="sm">Create account</ButtonLink>}
               </>
             )}
           </div>

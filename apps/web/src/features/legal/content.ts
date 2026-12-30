@@ -75,7 +75,7 @@ export const legalDocs: Record<string, LegalDoc> = {
       businessInfo,
       { heading: 'Who may join', list: [
         'You are at least 18 years old and able to enter into a binding contract.',
-        'You have been invited. Membership is by invitation; we may decline a request or withdraw an unused invitation.',
+        'You have been invited. Membership is by invitation; we may withdraw an unused invitation.',
         'You give accurate information and keep it up to date.',
         'You use the account yourself. One person per account; do not share your sign-in details.',
       ] },
@@ -121,7 +121,7 @@ export const legalDocs: Record<string, LegalDoc> = {
     draft: !OPERATOR_COMPLETE,
     sections: [
       { heading: 'Invitation', paragraphs: [
-        'DrieNova is invitation-only. Request an invitation, and if it is a fit we send you personal sign-up details. Invitations are personal, may expire, and cannot be sold or transferred.',
+        'DrieNova is invitation-only. You create an account, then enter the invitation code we sent you. Invitations are personal, may expire, and cannot be sold or transferred.',
       ] },
       { heading: 'What you can buy', list: [
         'A membership plan: access to membership video tutorials, the chart library and any courses the plan lists, for the number of days shown on the plan.',
@@ -272,7 +272,7 @@ export const legalDocs: Record<string, LegalDoc> = {
         `${o.brand} is run by an individual, who is responsible for your personal information (the personal information controller) and handles privacy requests. Contact: ${contact}.`,
       ] },
       { heading: 'What we collect', list: [
-        'Invitation requests: your name, email and the details you give about your experience.',
+        'Invitation requests, if you sent one before the request form closed: your name, email and the details you give about your experience.',
         'Account: email address or username, display name, password (stored only in hashed form by our authentication provider) and, if you turn it on, your two-step verification factor.',
         'Membership: your orders, payments, access periods, lesson and video progress, and certificates.',
         'Payment proof: the receipt image or PDF you upload, the reference number, amount, date paid and the account you paid to. Receipts can show your name and part of your account number.',
@@ -284,7 +284,7 @@ export const legalDocs: Record<string, LegalDoc> = {
       ] },
       { heading: 'Why we use it', list: [
         'To provide the service you paid for: accounts, access and lessons (performance of a contract).',
-        'To review invitation requests (steps you ask for before entering a contract).',
+        'To review invitation requests already sent to us (steps you ask for before entering a contract).',
         'To verify payments and keep the records that tax and accounting law require (legal obligation).',
         'To keep the service secure and prevent fraud and abuse (legitimate interests).',
         'To send service messages about your account, orders and changes to these policies.',
@@ -427,10 +427,10 @@ export const infoDocs: Record<'about' | 'contact', LegalDoc> = {
         'Risk first: every idea starts with where it is wrong, and what that would cost.',
         'Honest examples: lessons show losing trades as well as winning ones.',
         'Learn to read the market yourself: there is nothing to copy and no promised return.',
-        'Small by design: membership is by invitation, and every request is read by a person.',
+        'Small by design: membership is by invitation.',
       ] },
       { heading: 'How joining works', paragraphs: [
-        'Request an invitation. If it is a fit, you receive personal sign-up details. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
+        'Create an account and enter your invitation code. You choose a course or a membership and pay by bank or e-wallet transfer; access opens once the payment is verified. Nothing renews automatically.',
       ] },
     ],
   },

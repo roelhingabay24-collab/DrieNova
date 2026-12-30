@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-29: 50 MB upload limit, request form removed, new favicon (local only)
+
+- **Upload failure:** hosted Supabase refused a 97.9 MB library video ("The object exceeded the maximum allowed size"). The Free plan caps each file at 50 MB; the app allowed 200 MB. The video, lesson and community forms now stop larger files before uploading. The project's plan was not checked in the dashboard.
+- **Invitation request form removed (owner):** `/apply` opens `/signup`, and "Create account" replaces "Request invitation". Invitation codes are still required. The `request_invitation` RPC and existing requests are unchanged.
+- **Favicon:** larger mark, plus `favicon.ico` and `apple-touch-icon.png`.
+- **Checks:** unit and component tests, typecheck, contrast, standards gate and build passed. Database tests: 144 passed and 3 timed out on a laptop running on battery; the two affected files passed alone (38 tests).
+- **Browser:** 226 passed, 10 skipped, 2 failed, with waits raised to 30 s for the slow laptop. Both failures were one test expecting the old "Before you apply" heading; it was updated and the landing tests rerun.
+- **Not verified:** anything live. On 2026-12-29 `https://drienova.drienova.workers.dev` returned 404 (Cloudflare error 1042) on every path tried.
+
 ## 2026-12-23: Request limits and faster reads live on hosted Supabase
 
 - **Applied (owner approved):** migration `20261223000100`; the dry run listed only that one, and `migration list` now shows it on both sides. Anonymous row counts for courses, lessons, chapters, plans and videos were the same before and after.

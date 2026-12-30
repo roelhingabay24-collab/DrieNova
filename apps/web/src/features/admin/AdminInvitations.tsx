@@ -322,7 +322,7 @@ export function AdminInvitationsPage() {
           {view === 'requests' && <Section title="Requests to review">
             <AsyncContent query={requests} loadingLabel="Loading invitation requests" onRetry={() => requests.refetch()}
               errorMessage={requests.error?.message === staffSessionMessage ? staffSessionMessage : invitationLoadMessage}
-              empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">New requests from the invitation page appear here.</EmptyState> : null}>
+              empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">The public request form is closed. Send an invitation from the Invitations tab.</EmptyState> : null}>
               {(rows) => (
                 <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
                   {rows.slice(0, ADMIN_PAGE_SIZE).map((r) => <tr key={r.id}>
