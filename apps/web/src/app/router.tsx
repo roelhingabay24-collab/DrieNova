@@ -47,12 +47,14 @@ const AdminModerationPage = lazy(() => ops().then((m) => ({ default: m.AdminMode
 const AdminRevenuePage = lazy(() => ops().then((m) => ({ default: m.AdminRevenuePage })));
 const AdminAuditPage = lazy(() => ops().then((m) => ({ default: m.AdminAuditPage })));
 const AdminSettingsPage = lazy(() => ops().then((m) => ({ default: m.AdminSettingsPage })));
+const AdminMentorshipPage = lazy(() => import('@/features/admin/AdminMentorship').then((m) => ({ default: m.AdminMentorshipPage })));
 const payments = () => import('@/features/admin/AdminPayments');
 const AdminPaymentsPage = lazy(() => payments().then((m) => ({ default: m.AdminPaymentsPage })));
 const AdminChartsPage = lazy(() => import('@/features/admin/AdminCharts').then((m) => ({ default: m.AdminChartsPage })));
 const AdminVideosPage = lazy(() => import('@/features/admin/AdminVideos').then((m) => ({ default: m.AdminVideosPage })));
 const VideoLibraryPage = lazy(() => import('@/features/videos/VideoLibraryPage').then((m) => ({ default: m.VideoLibraryPage })));
 const VideoPlayerPage = lazy(() => import('@/features/videos/VideoPlayerPage').then((m) => ({ default: m.VideoPlayerPage })));
+const MentorshipPage = lazy(() => import('@/features/mentorship/MentorshipPage').then((m) => ({ default: m.MentorshipPage })));
 const MembershipPage = lazy(() => import('@/features/membership/MembershipPage').then((m) => ({ default: m.MembershipPage })));
 const AdminCommunityPage = lazy(() => import('@/features/admin/AdminCommunity').then((m) => ({ default: m.AdminCommunityPage })));
 const AdminInvitationsPage = lazy(() => import('@/features/admin/AdminInvitations').then((m) => ({ default: m.AdminInvitationsPage })));
@@ -139,6 +141,7 @@ export const router = createBrowserRouter([
       { path: 'videos/:videoId', element: s(<VideoPlayerPage />) },
       // The member community is switched off (owner, 2026-12-19). Posts and comments stay in the database.
       { path: 'community', element: <Navigate to="/dashboard" replace /> },
+      { path: 'mentorship', element: s(<MentorshipPage />) },
       { path: 'membership', element: s(<MembershipPage />) },
       { path: 'account', element: s(<AccountPage />) },
       { path: 'checkout/:orderId', element: s(<BankTransferPage />) },
@@ -153,6 +156,7 @@ export const router = createBrowserRouter([
       { path: 'courses', element: s(<AdminCoursesPage />) },
       { path: 'courses/:id', element: s(<AdminCourseEditorPage />) },
       { path: 'trades', element: s(<AdminTradesPage />) },
+      { path: 'mentorship', element: s(<AdminMentorshipPage />) },
       { path: 'payments', element: s(<AdminPaymentsPage />) },
       { path: 'plans', element: s(<AdminPlansPage />) },
       { path: 'promotions', element: s(<AdminPromotionsPage />) },

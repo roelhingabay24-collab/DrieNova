@@ -1,0 +1,5 @@
+- [No Docker, serverless only](no-docker-serverless.md) — DrieNova: never add/start Docker; PGlite for SQL tests, hosted Supabase deploys
+- [Agents: limited](no-subagents.md) — DrieNova: agents only when they help (e.g. web research), Sonnet/Haiku only; never Opus
+- [Linear-style UI](linear-style-ui.md) — DrieNova: Linear look, dark default, rows; since 2026-12-19 code-rendered chart/journal art allowed, no AI images
+- [Bank transfer only](bank-transfer-only.md) — DrieNova: no gateway; admin-verified transfers with static QR images
+- [Positioning: tutorials first](positioning-tutorials-first.md) — 2026-12-19: tutorials first, no coaching, keep FEAR NOT, journal and community off for members (DB-enforced), no site media until owner picks the source

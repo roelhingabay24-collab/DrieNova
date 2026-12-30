@@ -1,10 +1,10 @@
-import { formatDate, formatDateTime, formatMinor } from '@drienova/shared';
+import { formatDate, formatDateTime, formatMinor, formatTimeRange } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
-import { Checkbox, TextArea, TextField } from '@/components/ui/field';
+import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
@@ -15,14 +15,25 @@ import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Table } from '.
 const tabs = { submitted: 'To review', approved: 'Approved', rejected: 'Rejected', pending: 'Pending orders' } as const;
 type Tab = keyof typeof tabs;
 type Status = Exclude<Tab, 'pending'>;
-type ReviewSummary = { id: string; order_id: string; reference_number: string; amount_minor: number; created_at: string; orders?: { status: string } | null };
-type PendingOrder = { id: string; created_at: string; total_minor: number; order_items?: { title_snapshot: string }[] };
+type Scope = 'all' | 'mentorship' | 'other';
+type Items = { title_snapshot: string }[];
+type ReviewSummary = { user_id?: string; name?: string; id: string; order_id: string; reference_number: string; amount_minor: number; created_at: string; orders?: { status: string; order_items?: Items } | null };
+type PendingOrder = { user_id?: string; name?: string; id: string; created_at: string; total_minor: number; order_items?: Items };
 type ReviewDetail = ReviewSummary & {
   status: Status; paid_on: string; user_id: string; receipt_path: string; remarks: string | null;
   reviewed_at: string | null; review_note: string | null; account_snapshot: AccountSnapshot | null;
   payment_accounts: { label: string; account_number: string } | null; buyer: string | null;
-  orders: { id: string; status: string; total_minor: number; order_items: { title_snapshot: string }[] } | null;
+  orders: { id: string; status: string; total_minor: number; order_items: Items } | null;
 };
+
+/** Adds each buyer's display name, so staff see people and not only reference numbers. */
+async function withNames<T extends { user_id?: string }>(rows: T[]): Promise<(T & { name?: string })[]> {
+  const ids = [...new Set(rows.flatMap((r) => r.user_id ?? []))];
+  if (!ids.length) return rows;
+  const { data } = await db().from('profiles').select('id,display_name').in('id', ids);
+  const names = new Map((data ?? []).map((p) => [p.id as string, p.display_name as string]));
+  return rows.map((r) => ({ ...r, name: r.user_id ? names.get(r.user_id) : undefined }));
+}
 
 function PaymentReviewDialog({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: (message: string) => void }) {
   const qc = useQueryClient();
@@ -56,7 +67,7 @@ function PaymentReviewDialog({ id, onClose, onSaved }: { id: string; onClose: ()
     },
   });
   function finish(toastTitle: string, message: string) {
-    for (const key of ['admin-payments', 'admin-overview', 'admin-revenue', 'orders', 'plan-orders', 'payment-notices', 'member-purchase-status']) {
+    for (const key of ['admin-payments', 'admin-overview', 'admin-revenue', 'orders', 'plan-orders', 'payment-notices', 'member-purchase-status', 'admin-mentorship']) {
       void qc.invalidateQueries({ queryKey: [key] });
     }
     toast.success(toastTitle);
@@ -146,25 +157,46 @@ export function ReviewQueue() {
   const requestedPage = Number(params.get('page') ?? 0);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 0;
   const search = params.get('reference')?.trim().slice(0, 80) ?? '';
+  const session = /^[0-9a-f-]{36}$/i.test(params.get('session') ?? '') ? params.get('session')! : '';
+  const asked = params.get('for');
+  const scope: Scope = session || asked === 'mentorship' ? 'mentorship' : asked === 'other' ? 'other' : 'all';
   const first = page * ADMIN_PAGE_SIZE;
-  function navigate(status: Tab, nextPage: number, reference = '') {
-    setParams({ status, ...(nextPage ? { page: String(nextPage) } : {}), ...(reference ? { reference } : {}) });
+  function navigate(status: Tab, nextPage: number, reference = '', to: { scope: Scope; session: string } = { scope, session }) {
+    setParams({
+      status, ...(to.scope !== 'all' ? { for: to.scope } : {}), ...(to.session ? { session: to.session } : {}),
+      ...(nextPage ? { page: String(nextPage) } : {}), ...(reference ? { reference } : {}),
+    });
   }
+  const sessions = useQuery({
+    queryKey: ['admin-mentorship', userId, 'payment-filter'],
+    enabled: scope === 'mentorship',
+    queryFn: async () => {
+      const { data, error } = await db().from('mentorship_sessions').select('id,topic,starts_at,ends_at').order('starts_at', { ascending: false }).limit(100);
+      if (error) throw new Error(paymentError(error.message));
+      return data as { id: string; topic: string; starts_at: string; ends_at: string }[];
+    },
+  });
   const rows = useQuery({
-    queryKey: ['admin-payments', userId, tab, search, page],
+    queryKey: ['admin-payments', userId, tab, search, page, scope, session],
     queryFn: async () => {
       if (tab === 'pending') {
-        const { data, error } = await db().from('orders').select('id,created_at,total_minor,order_items(title_snapshot)')
-          .eq('status', 'pending').eq('provider', 'manual').order('created_at', { ascending: true }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+        let orders = db().from('orders').select(`id,user_id,created_at,total_minor,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''}`)
+          .eq('status', 'pending').eq('provider', 'manual');
+        if (session) orders = orders.eq('mentorship_bookings.session_id', session);
+        else if (scope !== 'all') orders = orders.filter('order_items.product_kind', scope === 'mentorship' ? 'eq' : 'neq', 'mentorship');
+        const { data, error } = await orders.order('created_at', { ascending: true }).order('id').range(first, first + ADMIN_PAGE_SIZE);
         if (error) throw new Error(paymentError(error.message));
-        return { pending: data as PendingOrder[], submissions: [] as ReviewSummary[] };
+        return { pending: await withNames(data as unknown as PendingOrder[]), submissions: [] as ReviewSummary[] };
       }
-      let query = db().from('payment_submissions').select('id,order_id,reference_number,amount_minor,created_at,orders(status)')
+      let query = db().from('payment_submissions')
+        .select(`id,order_id,user_id,reference_number,amount_minor,created_at,orders${scope === 'all' ? '' : '!inner'}(status,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''})`)
         .eq('status', tab).order('created_at', { ascending: tab === 'submitted' }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+      if (session) query = query.eq('orders.mentorship_bookings.session_id', session);
+      else if (scope !== 'all') query = query.filter('orders.order_items.product_kind', scope === 'mentorship' ? 'eq' : 'neq', 'mentorship');
       if (search) query = query.ilike('reference_number', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
       const { data, error } = await query;
       if (error) throw new Error(paymentError(error.message));
-      return { pending: [] as PendingOrder[], submissions: data as unknown as ReviewSummary[] };
+      return { pending: [] as PendingOrder[], submissions: await withNames(data as unknown as ReviewSummary[]) };
     },
   });
   const visible = rows.data;
@@ -176,6 +208,16 @@ export function ReviewQueue() {
           className={`min-h-10 border-b-2 px-3 text-sm ${tab === status ? 'border-accent font-semibold text-ink' : 'border-transparent text-muted'}`}>{tabs[status]}</button>)}
       </nav>
       {notice && <Notice kind="success">{notice}</Notice>}
+      <div className="flex flex-wrap items-end gap-3">
+        <SelectField label="Payments for" value={scope} onChange={(event) => navigate(tab, 0, search, { scope: event.target.value as Scope, session: '' })}>
+          <option value="all">Everything</option><option value="mentorship">Mentorship</option><option value="other">Courses and memberships</option>
+        </SelectField>
+        {scope === 'mentorship' && <SelectField label="Session" className="min-w-0 max-w-full" value={session} onChange={(event) => navigate(tab, 0, search, { scope, session: event.target.value })}>
+          <option value="">All sessions</option>
+          {session && !sessions.data?.some((row) => row.id === session) && <option value={session}>Selected session</option>}
+          {sessions.data?.map((row) => <option key={row.id} value={row.id}>{row.topic}, {formatTimeRange(row.starts_at, row.ends_at)}</option>)}
+        </SelectField>}
+      </div>
       {tab !== 'pending' && <form key={`${tab}/${search}`} className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         navigate(tab, 0, String(new FormData(event.currentTarget).get('reference') ?? '').trim());
@@ -186,12 +228,12 @@ export function ReviewQueue() {
           <EmptyState title={search ? 'No matching payments' : tab === 'submitted' ? 'Nothing to review' : 'No orders on this page'} />
         ) : tab === 'pending' ? <Table caption="Pending orders" head={['Order', 'Amount']}>
           {visible?.pending.slice(0, ADMIN_PAGE_SIZE).map((order) => <tr key={order.id}>
-            <td className="px-3 py-3"><span className="block font-medium">{order.order_items?.[0]?.title_snapshot ?? 'Order'}</span><span className="text-xs text-muted">{paymentCode(order.id)}</span></td>
+            <td className="px-3 py-3"><span className="block font-medium">{order.order_items?.[0]?.title_snapshot ?? 'Order'}</span><span className="text-xs text-muted">{order.name && `${order.name} · `}{paymentCode(order.id)}</span></td>
             <td className="px-3 py-3 tabular-nums">{formatMinor(order.total_minor)}</td>
           </tr>)}
         </Table> : <Table caption="Payment submissions" head={['Payment', 'Amount', '']}>
           {visible?.submissions.slice(0, ADMIN_PAGE_SIZE).map((row) => <tr key={row.id}>
-            <td className="px-3 py-3 wrap-anywhere"><span className="block font-medium">{row.reference_number}</span><span className="text-xs text-muted">{formatDate(row.created_at)}{row.orders?.status === 'refunded' && ' · Refunded'}</span></td>
+            <td className="px-3 py-3 wrap-anywhere">{row.name && <span className="block font-medium">{row.name}</span>}<span className={row.name ? 'block text-sm' : 'block font-medium'}>{row.reference_number}</span><span className="text-xs text-muted">{row.orders?.order_items?.[0] && `${row.orders.order_items[0].title_snapshot} · `}{formatDate(row.created_at)}{row.orders?.status === 'refunded' && ' · Refunded'}</span></td>
             <td className="px-3 py-3 tabular-nums">{formatMinor(row.amount_minor)}</td>
             <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Open payment ${row.reference_number}`} onClick={() => setSelected(row.id)}>Open</Button></td>
           </tr>)}

@@ -9,6 +9,8 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `…0300_rpc.sql` | Pricing helpers, checkout and payment RPCs (service-role only), media and course-access RPCs, and the audited admin RPCs |
 | `…0400_storage.sql` | Buckets: `course-media` (private, 200 MB; the Free plan caps every file at 50 MB), `trade-charts` (private, 5 MB), `public-assets` (public, 2 MB), plus their policies |
 | `…0500_hardening.sql` | `private.checkout_attempts`, `register_checkout_attempt`, and range validation for `settings` |
+| `20261231000100`, `…0200_group_mentorship.sql` | `mentorship_sessions`, `mentorship_links` (staff only), `mentorship_requests`, `mentorship_bookings`; seat holds, credits and moves; member and staff RPCs (ADR 0016) |
+| `20261231000300_course_intro_and_library_videos.sql` | `chapters.is_intro` (always position 0), `lesson_assets.video_id`, `authorize_media` for library videos in lessons (ADR 0017) |
 
 ## Access model
 
@@ -37,6 +39,9 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `my_course_access(course)` | anon, authenticated | Access summary for the UI |
 | `admin_grant_access`, `admin_revoke_access`, `admin_set_user_status`, `admin_moderate`, `admin_find_user`, `admin_revenue_summary` | admin (aal2) | Each requires a reason of at least 5 characters, which is written to `audit_logs` |
 | `owner_set_role(user, role, grant, reason)` | owner (aal2) | Refuses to remove the last owner |
+| `book_mentorship`, `release_mentorship_booking`, `move_mentorship_booking`, `request_mentorship`, `withdraw_mentorship_request`, `mentorship_link`, `list_mentorship_sessions` | authenticated | Work only for active members while `mentorship_for_members` is on. A paid member keeps the seat and link when it is switched off |
+| `admin_mentorship_sessions`, `admin_save_mentorship_session`, `admin_decline_mentorship_request`, `admin_cancel_mentorship_session` | admin (aal2) | Create, change and cancel group sessions; answer requests |
+| `admin_add_course_video`, `admin_order_course` | admin (aal2) | Add a lesson with its video; save the order of a whole course |
 
 ## Settings (validated ranges)
 
@@ -47,6 +52,8 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `checkout_min_total_minor` | 2000 (₱20.00). Owner decision. | 100–100,000,000 |
 | `signed_url_ttl_seconds` | 300 | 30–3600 (also clamped in the function) |
 | `community_posts_per_hour` / `community_comments_per_hour` | 10 / 60 | 1–1000 / 1–5000 |
+| `mentorship_for_members` | false. Update the public policies before turning it on (ADR 0016). | boolean |
+| `mentorship_hold_hours` | 12 | see the migration |
 | `community_requires_membership` | false (owner decision pending) | boolean |
 
 ## Tests

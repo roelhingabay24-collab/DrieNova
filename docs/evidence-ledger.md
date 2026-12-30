@@ -10,6 +10,14 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2026-12-30: Group mentorship and course introductions (local only)
+
+- **Built:** group mentorship (ADR 0016) and the course editor with an introduction video, library videos in lessons and reordering (ADR 0017). Migrations `20261231000100` to `20261231000300`.
+- **Checks:** typecheck, contrast, standards gate and build passed. Unit, component and database tests: 365 passed, 4 skipped; `request-limits.test.ts` failed in setup during the parallel run and passed when run alone.
+- **Browser:** 260 passed, 10 skipped, 0 failed on desktop and mobile, in four parallel parts with the timeouts raised to 150 s per test and 30 s per check for the slow laptop. Screens were inspected.
+- **Observed on hosted (read-only):** 0 chapters, 0 lessons and 2 library videos with a file, so the new position rule has no existing rows to change.
+- **Not verified:** anything on hosted Supabase. The migrations are not applied, and no real upload, playback, payment or meeting link was tried.
+
 ## 2026-12-29: 50 MB upload limit, request form removed, new favicon (local only)
 
 - **Upload failure:** hosted Supabase refused a 97.9 MB library video ("The object exceeded the maximum allowed size"). The Free plan caps each file at 50 MB; the app allowed 200 MB. The video, lesson and community forms now stop larger files before uploading. The project's plan was not checked in the dashboard.

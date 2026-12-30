@@ -3,6 +3,7 @@
 ## Pending
 
 ## Superseded
+- 2026-12-30 — Memory `positioning-tutorials-first`: "No live or one-to-one coaching is sold" → live group mentorship is allowed, one-to-one coaching still is not (approved 2026-12-30 by the owner, "yes build it"; ADR 0016; source: baselines/2026-12-30-memory-positioning-tutorials-first.md:16)
 - 2026-12-20 — Memory `no-subagents`: "Do not use the Agent tool (no subagents, forks, fable-* specialists, web-fetch agents)" and "(only with the user's explicit OK)" → replaced by "agents only when they genuinely help, Sonnet or Haiku only" (user, 2026-12-15, quoted in the same file; source: baselines/2026-12-20-memory-no-subagents.md:11, :17, :19)
 - 2026-12-20 — Memory `linear-style-ui`: "invitation codes are shown as ABCD-EF12-3456 and checked as soon as they're complete" on sign-up → the code moved to a second step, `/invitation` (owner request 2026-12-19: "remove the invitation code here ... once you created the email and password the invitation link ... appear"; built in commit 3f23e6d; source: baselines/2026-12-20-memory-linear-style-ui.md:18)
 - 2026-12-20 — Memory `linear-style-ui`: "Sign-up asks for no display name (the email's first part is used)" → no name is taken from the email; the database default "Member <id8>" applies (owner approved the privacy fix 2026-12-20, "sure"; `apps/web/src/features/auth/AuthPages.tsx` sign-up metadata; source: baselines/2026-12-20-memory-linear-style-ui.md:18)

@@ -44,7 +44,7 @@ function status(v: VideoSummary) {
 }
 
 /** Reads a video file's length in the browser, so admins do not type it. */
-function readDuration(file: File): Promise<number> {
+export function readDuration(file: File): Promise<number> {
   return new Promise((resolve) => {
     const el = document.createElement('video');
     el.preload = 'metadata';
