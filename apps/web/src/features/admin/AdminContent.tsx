@@ -3,7 +3,7 @@ import {
   type Chapter, type Course, type Lesson, type TradePost, type TradeUpdate,
 } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Library, Play, PlayCircle, Plus, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Library, Pin, Play, PlayCircle, Plus, Upload } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -13,8 +13,9 @@ import { ImageUploadCard } from '@/components/ui/image-upload';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
+import { formatDuration } from '@/features/catalog/queries';
 import { readDuration } from './AdminVideos';
-import { courseError, moveChapter, moveLesson, type Outline } from './courseOutline';
+import { courseError, moveChapter, moveLesson, placeLesson, type Outline } from './courseOutline';
 import { AddVideoDialog, LessonMediaDialog, UseLibraryDialog, type LibraryVideo, type VideoTarget } from './CourseVideos';
 import { LessonPracticeEditor } from './LessonPracticeEditor';
 import { failedUploadMessage } from './uploadCleanup';
@@ -96,6 +97,57 @@ type LessonAsset = { bucket: string; object_path: string | null; videos: { title
 type FullCourse = Course & { chapters: (Chapter & { is_intro: boolean; lessons: (Lesson & { lesson_assets: LessonAsset | null })[] })[] };
 const nextPosition = (items: { sort_order: number }[]) => Math.max(0, ...items.map((i) => i.sort_order)) + 1;
 
+/** One signed preview at a time, including private lessons. No media is fetched for the grid. */
+function CourseSequence({ chapters, outline, onMove, saving }: {
+  chapters: FullCourse['chapters']; outline: Outline; onMove: (next: Outline | null) => void; saving: boolean;
+}) {
+  const [watching, setWatching] = useState<string | null>(null);
+  const entries = chapters.flatMap((chapter) => chapter.lessons.map((lesson) => ({ chapter, lesson })));
+  const current = entries.find(({ lesson }) => lesson.id === watching)?.lesson;
+  if (!entries.length) return null;
+  const numbers = new Map(entries.map(({ lesson }, i) => [lesson.id, i + 1]));
+  const positions = chapters.filter((ch) => !ch.is_intro && ch.lessons.length).map((ch) => (
+    <optgroup key={ch.id} label={ch.title}>
+      {ch.lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{numbers.get(lesson.id)}</option>)}
+    </optgroup>
+  ));
+  return (
+    <Section title="Course sequence" actions={<span role="status" className="text-sm text-muted">{saving ? 'Saving order…' : `${entries.length} ${entries.length === 1 ? 'lesson' : 'lessons'}`}</span>}>
+      <p className="mb-4 text-sm text-muted">Select a lesson to preview it. Choose a position under a chapter to move the lesson. The order saves automatically.</p>
+      <ol aria-label="Course sequence" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {entries.map(({ chapter, lesson }, i) => (
+          <li key={lesson.id} className="flex min-w-0 flex-col rounded-xl border border-line">
+            <button type="button" disabled={!lesson.lesson_assets} onClick={() => setWatching(lesson.id)}
+              className="group flex flex-1 cursor-pointer flex-col gap-2 rounded-t-xl p-3 text-left enabled:hover:bg-surface-2 disabled:cursor-default">
+              {lesson.lesson_assets && <span className="sr-only">Preview </span>}
+              <span className="flex w-full items-center justify-between gap-1">
+                <span className="grid size-8 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-ink tabular-nums">{i + 1}</span>
+                {lesson.lesson_assets ? <span className="flex items-center gap-1.5 text-xs text-accent-text tabular-nums">
+                  {formatDuration(lesson.duration_seconds)}<PlayCircle aria-hidden className="size-5" />
+                </span> : <Badge tone="warn">No media</Badge>}
+              </span>
+              <span className="text-sm font-semibold wrap-anywhere group-hover:text-accent-text">{lesson.title}</span>
+              <span className="mt-auto text-xs text-muted wrap-anywhere">{chapter.title}{lesson.status !== 'published' && ` · ${lesson.status}`}</span>
+            </button>
+            <div className="flex min-h-11 items-center border-t border-line px-3 text-xs text-muted">
+              {chapter.is_intro ? <span className="flex items-center gap-1.5"><Pin aria-hidden className="size-3.5" />Pinned first</span> : (
+                <label className="flex w-full items-center gap-2">Position
+                  <select aria-label={`Position of ${lesson.title}`} value={lesson.id} disabled={saving}
+                    className="h-11 min-w-0 flex-1 cursor-pointer truncate bg-surface text-sm font-medium text-ink disabled:opacity-60"
+                    onChange={(event) => onMove(placeLesson(outline, lesson.id, event.target.value))}>
+                    {positions}
+                  </select>
+                </label>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {current && <LessonMediaDialog lesson={current} onDismiss={() => setWatching(null)} />}
+    </Section>
+  );
+}
+
 function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapters'][number]['lessons'][number]; courseId: string; onSaved: () => void }) {
   const [form, setForm] = useState({ title: lesson.title, summary: lesson.summary, is_preview: lesson.is_preview, duration: String(lesson.duration_seconds ?? ''), status: lesson.status });
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -165,9 +217,9 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
 
   return (
     <details className="rounded-xl border border-line">
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-sm">
-        <span>{lesson.title}</span>
-        <span className="flex gap-1.5">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm">
+        <span className="wrap-anywhere">{lesson.title}</span>
+        <span className="flex flex-wrap gap-1.5">
           {lesson.is_preview && <Badge tone="accent">Preview</Badge>}
           <Badge tone={lesson.status === 'published' ? 'long' : 'neutral'}>{lesson.status}</Badge>
           {!asset && <Badge tone="warn">No media</Badge>}
@@ -253,7 +305,7 @@ export function AdminCourseEditorPage() {
       if (error) throw error;
     },
     onSuccess: () => toast.success('Order saved'),
-    onError: (e) => setMsg({ kind: 'error', text: courseError(e) ?? friendlyError(e) }),
+    onError: (e) => toast.error(courseError(e) ?? friendlyError(e)),
     // Awaited, so the next move starts from the saved order.
     onSettled: () => refresh(),
   });
@@ -269,7 +321,10 @@ export function AdminCourseEditorPage() {
   const intro = c.chapters.find((ch) => ch.is_intro);
   const chapters = c.chapters.filter((ch) => !ch.is_intro);
   const outline: Outline = chapters.map((ch) => ({ id: ch.id, lessons: ch.lessons.map((l) => l.id) }));
-  const move = (next: Outline | null) => next && (() => { if (!reorder.isPending) { setMsg(null); reorder.mutate(next); } });
+  function saveOrder(next: Outline | null) {
+    if (next && !reorder.isPending) reorder.mutate(next);
+  }
+  const move = (next: Outline | null) => next && (() => saveOrder(next));
 
   async function saveCourse(e: FormEvent) {
     e.preventDefault();
@@ -320,6 +375,7 @@ export function AdminCourseEditorPage() {
     <>
       <PageHeader eyebrow="Edit course" title={c.title} back={{ to: '/admin/courses', label: 'All courses' }} actions={c.status === 'published' && <ButtonLink to={`/courses/${c.slug}`} variant="secondary" size="sm">View public page</ButtonLink>} />
       <div className="space-y-6">
+        <CourseSequence chapters={c.chapters} outline={outline} saving={reorder.isPending} onMove={saveOrder} />
         <Section title="Details">
           <form onSubmit={saveCourse} className="grid gap-3 sm:grid-cols-2">
             <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />

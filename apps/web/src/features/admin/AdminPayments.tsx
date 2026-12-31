@@ -92,14 +92,16 @@ function MethodPreview({ f, qrSrc, logoSrc }: { f: typeof blankAccount; qrSrc: s
 }
 
 function AccountsManager() {
+  const [page, setPage] = useState(0);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
   const formId = useId();
   const accounts = useQuery({
-    queryKey: ['admin-payment-accounts'],
+    queryKey: ['admin-payment-accounts', page],
     queryFn: async () => {
-      const { data, error } = await db().from('payment_accounts').select('*').order('sort_order').order('label');
+      const { data, error } = await db().from('payment_accounts').select('*').order('sort_order').order('label').order('id')
+        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
       if (error) throw error;
       return data as PaymentAccount[];
     },
@@ -165,7 +167,7 @@ function AccountsManager() {
           <EmptyState title="No payment methods yet">Add the bank or e-wallet account members should pay into. Buyers cannot pay until one is shown.</EmptyState>
         ) : (
           <Table caption="Payment methods" head={['Method', 'Number', 'QR', 'Status', '']}>
-            {accounts.data.map((a) => (
+            {accounts.data.slice(0, ADMIN_PAGE_SIZE).map((a) => (
               <tr key={a.id}>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-3">
@@ -186,6 +188,7 @@ function AccountsManager() {
             ))}
           </Table>
         )}
+        {accounts.data && <ListPages page={page} hasNext={accounts.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
         <p className="mt-4 text-xs text-muted">Methods are never deleted, and replaced QR codes and logos are kept, so every past order still shows the exact details the buyer paid to. Hide a method to stop offering it.</p>
       </Section>
 

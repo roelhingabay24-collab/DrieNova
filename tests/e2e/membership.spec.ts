@@ -21,6 +21,8 @@ test('a signed-in non-member sees the plan as a pricing card with what it includ
   await expect(page.getByRole('heading', { name: 'Choose your membership' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Join for ₱499' })).toBeVisible();
   await expect(page.getByText('Membership video library')).toBeVisible();
+  await expect(page.getByText('New videos every day')).toBeVisible();
+  await expect(page.getByText('Risk management lessons')).toBeVisible();
   await expect(page.getByRole('main').getByText('Chart library', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('list', { name: 'Accepted payment accounts' }).getByText('GCash')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How to pay' })).toBeVisible();

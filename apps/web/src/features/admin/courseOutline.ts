@@ -21,6 +21,20 @@ export function moveLesson(outline: Outline, id: string, by: -1 | 1): Outline | 
     : i === from + by ? { ...ch, lessons: by === 1 ? [id, ...ch.lessons] : [...ch.lessons, id] } : ch);
 }
 
+/** Move just this lesson into the destination chapter at the chosen overall position. */
+export function placeLesson(outline: Outline, id: string, target: string): Outline | null {
+  const ids = outline.flatMap((ch) => ch.lessons);
+  const from = ids.indexOf(id);
+  const to = ids.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return null;
+  return outline.map((ch) => {
+    const lessons = ch.lessons.filter((item) => item !== id);
+    const at = lessons.indexOf(target);
+    if (at !== -1) lessons.splice(at + (from < to ? 1 : 0), 0, id);
+    return { ...ch, lessons };
+  });
+}
+
 /** "01_what-is-risk.mp4" becomes "What is risk": a starting point for the title. */
 export function titleFromFile(name: string): string {
   const text = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/^\s*\d+[.)]?\s+/, '').trim().slice(0, 120);
