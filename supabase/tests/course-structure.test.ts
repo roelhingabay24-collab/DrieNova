@@ -166,6 +166,52 @@ describe('order', () => {
   });
 });
 
+describe('renaming and deleting', () => {
+  const rename = (actor: Actor) => as(db, actor, (tx) => tx.query(`update public.chapters set title = 'Renamed' where id = $1 returning id`, [chapter]));
+  const drop = (table: 'chapters' | 'lessons', id: string, actor: Actor) => as(db, actor, (tx) => tx.query(`delete from public.${table} where id = $1 returning id`, [id]));
+  const count = async (sql: string, args: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int n from ${sql}`, args)).rows[0]!.n;
+
+  it('staff rename a chapter, and a blank name is refused', async () => {
+    expect((await rename(staff())).rows).toHaveLength(1);
+    expect((await outline())[0]).toBe('Renamed / Reading a candle');
+    expect(await failure(as(db, staff(), (tx) => tx.query(`update public.chapters set title = '' where id = $1`, [chapter])))).toMatch(/chapters_title_check/);
+  });
+
+  it('deleting a chapter takes its lessons and progress, keeps the library video and leaves an audit trail', async () => {
+    const lesson = await add({ video });
+    await db.query('insert into public.lesson_progress (user_id, lesson_id, position_seconds) values ($1,$2,5)', [buyer, lesson]);
+    expect((await drop('chapters', chapter, staff())).rows).toHaveLength(1);
+    expect(await outline()).toEqual([]);
+    expect(await count('public.lesson_progress where lesson_id = $1', [lesson])).toBe(0);
+    expect(await count('public.videos where id = $1', [video])).toBe(1);
+    expect(await count(`public.audit_logs where action = 'delete' and actor_id = $1 and entity_id in ($2, $3)`, [admin, chapter, lesson])).toBe(2);
+  });
+
+  it('deleting one lesson leaves the others, and the course can still be reordered', async () => {
+    await drop('lessons', cat.previewLessonId, staff());
+    expect(await outline()).toEqual(['Foundations / Market structure']);
+    await order([{ id: chapter, lessons: [cat.paidLessonId] }]);
+  });
+
+  it('a deleted introduction can be added again', async () => {
+    await add({ chapter: null });
+    const intro = (await db.query<{ id: string }>('select id from public.chapters where course_id = $1 and is_intro', [cat.courseId])).rows[0]!.id;
+    await drop('chapters', intro, staff());
+    await add({ chapter: null, title: 'New intro' });
+    expect((await outline())[0]).toBe('Introduction / New intro');
+  });
+
+  it('nobody else can rename or delete', async () => {
+    for (const actor of [member(buyer), staff('aal1')]) {
+      expect((await rename(actor)).rows).toEqual([]);
+      expect((await drop('chapters', chapter, actor)).rows).toEqual([]);
+      expect((await drop('lessons', cat.paidLessonId, actor)).rows).toEqual([]);
+    }
+    expect(await failure(drop('chapters', chapter, anon))).toMatch(/permission denied/);
+    expect(await outline()).toHaveLength(2);
+  });
+});
+
 it('only staff with two-step verification can use the editor functions', async () => {
   const same = [{ id: chapter, lessons: [cat.previewLessonId, cat.paidLessonId] }];
   for (const actor of [member(buyer), staff('aal1')]) {

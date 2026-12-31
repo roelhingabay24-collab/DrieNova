@@ -151,6 +151,96 @@ test('an existing lesson switches to a library video and its old file is cleared
   expect(removed).toEqual({ prefixes: [`courses/${ID}/l1/a.mp4`] });
 });
 
+/** Records every write to one table and answers as if a row matched. */
+async function writes(page: Page, table: string, reply: object = { json: [{ id: 'x' }] }) {
+  const calls: { method: string; id: string | null; body: unknown }[] = [];
+  await page.route(`**/rest/v1/${table}?**`, (r) => {
+    const request = r.request();
+    if (request.method() === 'GET') return r.fallback();
+    calls.push({ method: request.method(), id: new URL(request.url()).searchParams.get('id'), body: request.postDataJSON() });
+    return r.fulfill(reply);
+  });
+  return calls;
+}
+async function removedFiles(page: Page) {
+  const files: string[] = [];
+  await page.route('**/storage/v1/object/course-media', (r) => { files.push(...(r.request().postDataJSON() as { prefixes: string[] }).prefixes); return r.fulfill({ json: [] }); });
+  return files;
+}
+
+test('a chapter is renamed in place', async ({ page }, info) => {
+  await editor(page, true);
+  const calls = await writes(page, 'chapters');
+  const rename = page.getByRole('button', { name: 'Rename chapter Foundations' });
+  const name = page.getByRole('textbox', { name: /^Chapter name/ });
+  await rename.click();
+  await expect(name).toBeFocused();
+  await name.fill('Something else');
+  await name.press('Escape');
+  await expect(rename).toBeFocused();
+  await rename.click();
+  await expect(name).toHaveValue('Foundations');
+  await name.fill('   ');
+  await name.press('Enter');
+  await expect(page.getByText('Write a chapter name.')).toBeVisible();
+  expect(calls).toEqual([]);
+  await shot(page, 'rename-chapter', info.project.name);
+  await name.fill(' Reading charts ');
+  await name.press('Enter');
+  await expect(page.getByText('Chapter renamed')).toBeVisible();
+  expect(calls).toEqual([{ method: 'PATCH', id: 'eq.ch1', body: { title: 'Reading charts' } }]);
+});
+
+test('a chapter is deleted with its lessons and their files, after asking', async ({ page }, info) => {
+  await editor(page, true);
+  const calls = await writes(page, 'chapters');
+  const files = await removedFiles(page);
+  await page.getByRole('button', { name: 'Delete chapter Foundations' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete “Foundations”?' });
+  await expect(dialog).toContainText('its 2 lessons');
+  await page.screenshot({ path: `output/courses/delete-chapter-${info.project.name}.png` });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls).toEqual([]);
+  await page.getByRole('button', { name: 'Delete chapter Foundations' }).click();
+  await dialog.getByRole('button', { name: 'Delete chapter and 2 lessons' }).click();
+  await expect(page.getByText('Chapter deleted')).toBeVisible();
+  expect(calls).toEqual([{ method: 'DELETE', id: 'eq.ch1', body: null }]);
+  expect(files).toEqual([`courses/${ID}/l1/a.mp4`]);
+});
+
+test('a lesson is deleted; the introduction goes with its chapter', async ({ page }, info) => {
+  await editor(page, true);
+  const lessonCalls = await writes(page, 'lessons');
+  const chapterCalls = await writes(page, 'chapters');
+  const files = await removedFiles(page);
+  await page.locator('summary', { hasText: 'Reading a candle' }).click();
+  const remove = page.getByRole('button', { name: 'Delete lesson' }).filter({ visible: true });
+  await remove.scrollIntoViewIfNeeded();
+  await shot(page, 'lesson-open', info.project.name);
+  await remove.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete lesson' }).click();
+  await expect(page.getByText('Lesson deleted')).toBeVisible();
+  expect(lessonCalls).toEqual([{ method: 'DELETE', id: 'eq.l1', body: null }]);
+  expect(files).toEqual([`courses/${ID}/l1/a.mp4`]);
+  await page.locator('summary', { hasText: 'Reading a candle' }).click();
+  await page.locator('summary', { hasText: 'What this course is about' }).click();
+  await remove.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete lesson' }).click();
+  await expect.poll(() => chapterCalls).toEqual([{ method: 'DELETE', id: 'eq.ch0', body: null }]);
+  expect(lessonCalls).toHaveLength(1);
+});
+
+test('a delete the database refuses keeps the files', async ({ page }) => {
+  await editor(page, true);
+  await writes(page, 'chapters', { json: [] });
+  const files = await removedFiles(page);
+  await page.getByRole('button', { name: 'Delete chapter Practice' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete chapter and 1 lesson' }).click();
+  await expect(page.getByText(/Nothing was deleted/)).toBeVisible();
+  expect(files).toEqual([]);
+});
+
 test('visitors see the introduction first', async ({ page }, info) => {
   await mockSupabase(page);
   await page.route('**/rest/v1/courses?**', (r) => r.fulfill({ json: course(true) }));
