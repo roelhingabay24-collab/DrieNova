@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildCertificateSvg, certificateId } from '@/features/learning/CertificateDialog';
 import { formatTimestamp, loadLessonNotes, loadPlaybackSpeed, saveLessonNotes, savePlaybackSpeed } from '@/features/learning/lessonNotes';
 import { buildStudyTracks } from '@/features/learning/tracks';
 import { normalizeChartSymbol, type LibraryChart } from '@drienova/shared';
@@ -60,22 +59,7 @@ describe('lesson notes & playback speed (#1, #4)', () => {
   });
 });
 
-describe('certificates (#2) & study tracks (#3)', () => {
-  it('generates deterministic verification IDs and escapes XML safely in SVG output', () => {
-    const id1 = certificateId('user-1', 'course-1');
-    const id2 = certificateId('user-1', 'course-1');
-    expect(id1).toMatch(/^DN-CERT-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    expect(id1).toBe(id2);
-    const svg = buildCertificateSvg({
-      recipientName: 'Ana <script>',
-      courseTitle: 'Price & Action',
-      issuedDate: 'December 8, 2026',
-      verificationId: id1,
-    });
-    expect(svg).toContain('Ana &lt;script&gt;');
-    expect(svg).toContain('Price &amp; Action');
-  });
-
+describe('study tracks (#3)', () => {
   it('groups courses into tracks and computes next step accurately', () => {
     const tracks = buildStudyTracks([
       { id: 'c1', slug: 'price-action-101', title: 'Price Action 101', summary: 'Foundations', source: 'purchase', lessonCount: 4, completed: 2, nextLessonId: 'l3' },

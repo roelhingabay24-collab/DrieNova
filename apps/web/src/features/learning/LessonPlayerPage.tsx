@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, CheckCircle2, ChevronLeft, Clock, Lock, NotebookPen, Play, PlayCircle, Trash2 } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Clock, Lock, NotebookPen, Play, PlayCircle, Trash2 } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { formatDuration, useCourse, useCourseAccess } from '@/features/catalog/queries';
 import { openSignedMedia } from '@/features/trades/queries';
-import { CertificateDialog } from './CertificateDialog';
 import {
   formatTimestamp, loadLessonNotes, MAX_LESSON_NOTES, MAX_NOTE_LENGTH, saveLessonNotes,
   type LessonNote,
@@ -194,7 +193,7 @@ export function LessonPlayerPage() {
   const navigate = useNavigate();
   const startNow = Boolean((useLocation().state as { play?: boolean } | null)?.play);
   const { slug, lessonId } = useParams();
-  const { userId, displayName, email } = useAuth();
+  const { userId } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const course = useCourse(slug);
@@ -205,7 +204,6 @@ export function LessonPlayerPage() {
   const [progressError, setProgressError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [upNextCountdown, setUpNextCountdown] = useState<number | null>(null);
-  const [certOpen, setCertOpen] = useState(false);
 
   const lessons = course.data?.chapters.flatMap((c) => c.lessons) ?? [];
   const index = lessons.findIndex((l) => l.id === lessonId);
@@ -238,10 +236,6 @@ export function LessonPlayerPage() {
     },
   });
   const completed = Boolean(lessonId && (savedLesson === lessonId || progress.data?.get(lessonId)?.completed));
-  const courseCompleted = Boolean(
-    userId && canWatch && lessons.length > 0
-    && lessons.every((l) => l.id === savedLesson || progress.data?.get(l.id)?.completed),
-  );
   // Going on from the player (its Next button or the countdown) starts the next lesson right away.
   const goNext = () => { setUpNextCountdown(null); navigate(`/courses/${slug}/lessons/${nextLesson!.id}`, { state: { play: true } }); };
 
@@ -385,11 +379,6 @@ export function LessonPlayerPage() {
               <Button variant="secondary" onClick={() => void save(videoRef.current?.currentTime ?? 0, true)}>Mark complete</Button>
             )}
             {completed && <p className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-long"><CheckCircle2 aria-hidden className="size-5" /> Completed</p>}
-            {courseCompleted && (
-              <Button variant="secondary" size="sm" onClick={() => setCertOpen(true)}>
-                <Award aria-hidden className="size-4 text-accent-text" /> Certificate
-              </Button>
-            )}
             {nextLesson && canWatchNext && <ButtonLink to={`/courses/${slug}/lessons/${nextLesson.id}`}>Next lesson</ButtonLink>}
             {nextLesson && !canWatchNext && canWatch && <ButtonLink to={`/courses/${slug}`}>See course access</ButtonLink>}
           </div>
@@ -398,7 +387,7 @@ export function LessonPlayerPage() {
         {canWatch && check.data && <KnowledgeCheck key={lesson.id} practice={check.data} />}
         {canWatch && check.isError && <div className="mt-4"><ErrorNotice error={check.error} onRetry={() => void check.refetch()} /></div>}
         {canWatch && userId && (
-          <LessonNotesCard key={lesson.id} userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
+          <LessonNotesCard key={`notes-${lesson.id}`} userId={userId} lessonId={lesson.id} currentTime={currentTime} onSeek={seekTo} />
         )}
         {!userId && lesson.is_preview && <Notice className="mt-6" title="Free preview">Sign in to save your progress.</Notice>}
       </div>
@@ -468,16 +457,6 @@ export function LessonPlayerPage() {
       <>
         <PageHeader eyebrow={course.data.title} title={lesson.title} back={{ to: `/courses/${slug}`, label: 'Course home' }} />
         <div className="pb-8 max-sm:mt-0!">{body}</div>
-        {certOpen && userId && (
-          <CertificateDialog
-            recipientName={displayName ?? email ?? 'Member'}
-            courseTitle={course.data.title}
-            courseSlug={course.data.slug}
-            userId={userId}
-            courseId={course.data.id}
-            onClose={() => setCertOpen(false)}
-          />
-        )}
       </>
     );
   }

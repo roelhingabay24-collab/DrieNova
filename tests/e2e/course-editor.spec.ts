@@ -156,8 +156,9 @@ test('visitors see the introduction first', async ({ page }, info) => {
   await page.route('**/rest/v1/courses?**', (r) => r.fulfill({ json: course(true) }));
   await page.goto('/courses/price-action-101');
   await expect(page.getByRole('list', { name: 'Course benefits' }).getByRole('listitem')).toHaveText([
-    'Video lessons you can replay', 'Practice questions with answers',
+    'Video lessons with Q&A included',
   ]);
+  await expect(page.getByRole('button', { name: /Q&A|questions and answers/i })).toHaveCount(0);
   await expect(page.getByText(/certificat/i)).toHaveCount(0);
   await expect(page.getByText('New videos every day')).toHaveCount(0);
   await expect(page.locator('summary').first()).toContainText('Introduction');

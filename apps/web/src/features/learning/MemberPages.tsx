@@ -1,12 +1,10 @@
-import { Award, BookOpen, Play } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { BookOpen, Play } from 'lucide-react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
-import { useAuth } from '@/lib/auth';
 import { thumbUrl, useVideoProgress, useVideos } from '@/features/videos/queries';
-import { CertificateDialog } from './CertificateDialog';
 import { useLibrary, type LibraryCourse } from './queries';
 import { buildStudyTracks, type StudyTrack } from './tracks';
 
@@ -20,7 +18,7 @@ function Progress({ value, label }: { value: number; label: string }) {
 }
 
 /** A course as a learning row: cover, title, source, progress bar, and the direct Resume action. */
-function CourseRow({ c, index = 0, onCertificate }: { c: LibraryCourse; index?: number; onCertificate?: (course: LibraryCourse) => void }) {
+function CourseRow({ c, index = 0 }: { c: LibraryCourse; index?: number }) {
   const ratio = c.lessonCount ? c.completed / c.lessonCount : 0;
   const completedAll = c.lessonCount > 0 && c.completed >= c.lessonCount;
   const resumeTo = c.nextLessonId ? `/courses/${c.slug}/lessons/${c.nextLessonId}` : `/courses/${c.slug}`;
@@ -35,16 +33,9 @@ function CourseRow({ c, index = 0, onCertificate }: { c: LibraryCourse; index?: 
           <Progress value={ratio} label={`${c.title} progress`} />
         </span>
       </Link>
-      <div className="flex shrink-0 items-center gap-2 max-sm:[&>*]:flex-1">
-        {completedAll && onCertificate && (
-          <Button type="button" variant="ghost" onClick={() => onCertificate(c)}>
-            <Award aria-hidden className="size-4 text-accent-text" /> Certificate
-          </Button>
-        )}
-        <ButtonLink to={resumeTo} className="sm:min-w-26" variant={c.completed > 0 && c.completed < c.lessonCount ? 'primary' : 'secondary'}>
-          <Play aria-hidden className="size-4 fill-current" /> {resumeLabel}
-        </ButtonLink>
-      </div>
+      <ButtonLink to={resumeTo} className="shrink-0 sm:min-w-26" variant={c.completed > 0 && c.completed < c.lessonCount ? 'primary' : 'secondary'}>
+        <Play aria-hidden className="size-4 fill-current" /> {resumeLabel}
+      </ButtonLink>
     </div>
   );
 }
@@ -71,11 +62,9 @@ function StudyTrackRow({ track }: { track: StudyTrack }) {
 }
 
 export function LearningPage() {
-  const { userId, displayName, email } = useAuth();
   const library = useLibrary();
   const videos = useVideos();
   const videoProgress = useVideoProgress();
-  const [certCourse, setCertCourse] = useState<LibraryCourse | null>(null);
   const tracks = useMemo(
     () => buildStudyTracks(library.data ?? [], videos.data ?? [], videoProgress.data),
     [library.data, videos.data, videoProgress.data],
@@ -91,7 +80,7 @@ export function LearningPage() {
         </EmptyState>
       ) : (
         <ul aria-label="Your courses" className="divide-y divide-line">
-          {library.data.map((c, i) => <li key={c.id}><CourseRow c={c} index={i} onCertificate={setCertCourse} /></li>)}
+          {library.data.map((c, i) => <li key={c.id}><CourseRow c={c} index={i} /></li>)}
         </ul>
       )}
       {tracks.length > 0 && (
@@ -102,16 +91,6 @@ export function LearningPage() {
             {tracks.map((track) => <StudyTrackRow key={track.id} track={track} />)}
           </ol>
         </section>
-      )}
-      {certCourse && userId && (
-        <CertificateDialog
-          recipientName={displayName ?? email ?? 'Member'}
-          courseTitle={certCourse.title}
-          courseSlug={certCourse.slug}
-          userId={userId}
-          courseId={certCourse.id}
-          onClose={() => setCertCourse(null)}
-        />
       )}
     </>
   );
