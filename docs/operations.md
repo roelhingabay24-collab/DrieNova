@@ -87,6 +87,8 @@ The sign-in pages are one centred card on a decorative backdrop drawn in CSS and
 
 Only admins post (Admin → Community): publish or save a draft, pin, unpin, turn comments off, edit, delete, and hide or restore comments with a reason. Members comment, reply one level deep, edit or delete their own comments and report others. Media goes to the private `community-media` bucket and is shown through one-hour signed URLs to community readers only.
 
-## 7. Video Library
+## 7. Courses and Video Library
+
+Admin → Courses → Edit: the pencil beside a chapter renames it and the bin deletes it. Delete lesson is inside each lesson. Deleting a chapter also deletes its lessons. Deleting a lesson removes its uploaded file, knowledge check and members' progress; Video Library videos stay. The deleted rows are kept in the audit log, but files and progress cannot be brought back. To hide a lesson instead, set its status to Archived.
 
 Admin → Video Library: upload MP4/WebM (up to 50 MB, the Supabase Free limit per file; compress larger ones with `npm run video:compress`; length read from the file), an optional 16:9 thumbnail, a category, who can watch, a publish time (now, scheduled or draft) and an optional end date. Access rules: all members (any active account); membership; buyers of a course (purchase or admin grant; membership alone does not count); membership or that course. Locked videos stay listed with the reason; the file is signed only after `authorize_media('video', id)` passes. Files live in the private `library-media` bucket; mind the free-tier storage limit.

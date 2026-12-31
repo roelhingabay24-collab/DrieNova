@@ -3,8 +3,8 @@ import {
   type Chapter, type Course, type Lesson, type TradePost, type TradeUpdate,
 } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Library, Pin, Play, PlayCircle, Plus, Upload } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ChevronRight, Library, Pin, Play, PlayCircle, Plus, Upload } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useConfirm, useToast } from '@/components/ui/feedback';
@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { formatDuration } from '@/features/catalog/queries';
 import { readDuration } from './AdminVideos';
+import { ChapterHeader, MoveButtons } from './ChapterHeader';
 import { courseError, moveChapter, moveLesson, placeLesson, type Outline } from './courseOutline';
 import { AddVideoDialog, LessonMediaDialog, UseLibraryDialog, type LibraryVideo, type VideoTarget } from './CourseVideos';
 import { LessonPracticeEditor } from './LessonPracticeEditor';
@@ -95,6 +96,7 @@ export function AdminCoursesPage() {
 
 type LessonAsset = { bucket: string; object_path: string | null; videos: { title: string } | null };
 type FullCourse = Course & { chapters: (Chapter & { is_intro: boolean; lessons: (Lesson & { lesson_assets: LessonAsset | null })[] })[] };
+type EditorLesson = FullCourse['chapters'][number]['lessons'][number];
 const nextPosition = (items: { sort_order: number }[]) => Math.max(0, ...items.map((i) => i.sort_order)) + 1;
 
 /** One signed preview at a time, including private lessons. No media is fetched for the grid. */
@@ -148,7 +150,7 @@ function CourseSequence({ chapters, outline, onMove, saving }: {
   );
 }
 
-function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapters'][number]['lessons'][number]; courseId: string; onSaved: () => void }) {
+function LessonEditor({ lesson, courseId, onSaved, onDelete, deleting }: { lesson: EditorLesson; courseId: string; onSaved: () => void; onDelete: () => void; deleting: boolean }) {
   const [form, setForm] = useState({ title: lesson.title, summary: lesson.summary, is_preview: lesson.is_preview, duration: String(lesson.duration_seconds ?? ''), status: lesson.status });
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -216,16 +218,17 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
   }
 
   return (
-    <details className="rounded-xl border border-line">
-      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm">
-        <span className="wrap-anywhere">{lesson.title}</span>
-        <span className="flex flex-wrap gap-1.5">
+    <details className="group rounded-xl border border-line">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-surface-2">
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        <span className="min-w-0 flex-1 wrap-anywhere">{lesson.title}</span>
+        <span className="flex flex-wrap justify-end gap-1.5">
           {lesson.is_preview && <Badge tone="accent">Preview</Badge>}
           <Badge tone={lesson.status === 'published' ? 'long' : 'neutral'}>{lesson.status}</Badge>
           {!asset && <Badge tone="warn">No media</Badge>}
         </span>
       </summary>
-      <form onSubmit={save} className="grid gap-3 border-t border-line p-4 sm:grid-cols-2">
+      <form onSubmit={save} className="grid grid-cols-1 gap-3 border-t border-line p-4 sm:grid-cols-2">
         <TextField label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
         <TextField label="Length (s)" type="number" min={0} value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} />
         <TextArea label="Summary" value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="sm:col-span-2" rows={2} />
@@ -244,6 +247,7 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
           <Button size="sm" variant="secondary" disabled={uploading} onClick={() => setChoosing(true)}><Library aria-hidden className="size-4" /> Use library video</Button>
           {asset && <Button size="sm" variant="ghost" onClick={() => setWatching(true)}><Play aria-hidden className="size-3.5" /> Watch</Button>}
           {asset && <span className="min-w-0 truncate text-xs text-muted">{asset.videos ? `Library: ${asset.videos.title}` : <span className="font-mono">{asset.object_path}</span>}</span>}
+          <Button size="sm" variant="danger" className="ml-auto" disabled={uploading || deleting} onClick={onDelete}>Delete lesson</Button>
         </div>
         {msg && <Notice kind={msg.kind} className="sm:col-span-2">{msg.text}</Notice>}
       </form>
@@ -251,17 +255,6 @@ function LessonEditor({ lesson, courseId, onSaved }: { lesson: FullCourse['chapt
       {choosing && <UseLibraryDialog onDismiss={() => setChoosing(false)} onUse={useLibrary} />}
       {watching && <LessonMediaDialog lesson={lesson} onDismiss={() => setWatching(false)} />}
     </details>
-  );
-}
-
-/** Up and down for one row. They stay focusable at the ends, so keyboard focus is not lost after a move. */
-function MoveButtons({ name, up, down }: { name: string; up: (() => void) | null; down: (() => void) | null }) {
-  const style = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink aria-disabled:cursor-default aria-disabled:opacity-35 sm:size-9';
-  return (
-    <span className="flex shrink-0">
-      <button type="button" aria-label={`Move ${name} up`} aria-disabled={!up} className={style} onClick={() => up?.()}><ChevronUp aria-hidden className="size-4" /></button>
-      <button type="button" aria-label={`Move ${name} down`} aria-disabled={!down} className={style} onClick={() => down?.()}><ChevronDown aria-hidden className="size-4" /></button>
-    </span>
   );
 }
 
@@ -298,7 +291,27 @@ export function AdminCourseEditorPage() {
   const [newChapter, setNewChapter] = useState('');
   const toast = useToast();
   const [adding, setAdding] = useState<VideoTarget | null>(null);
+  const confirm = useConfirm();
+  const structure = useRef<HTMLDivElement>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const remove = useMutation({
+    mutationFn: async ({ table, id: rowId, lessons }: { table: 'chapters' | 'lessons'; id: string; lessons: EditorLesson[] }) => {
+      const { data, error } = await db().from(table).delete().eq('id', rowId).select('id');
+      if (error) throw error;
+      if (!data.length) throw new Error('Nothing was deleted. It may already be gone, or your sign-in needs its two-step code again.');
+      // The rows are gone either way, so a file that cannot be cleared does not count as a failure.
+      // Library videos have no object_path here: they stay in the Video Library.
+      await Promise.allSettled(lessons.flatMap(({ lesson_assets: a }) => (a?.object_path ? [removeMedia(a.bucket, a.object_path)] : [])));
+    },
+    onSuccess: (_, { table }) => {
+      toast.success(table === 'chapters' ? 'Chapter deleted' : 'Lesson deleted');
+      void qc.invalidateQueries({ queryKey: ['admin-video-storage'] });
+      // The button that was pressed is gone, so keyboard focus moves to the list.
+      structure.current?.focus();
+    },
+    onError: (e) => toast.error(friendlyError(e)),
+    onSettled: () => refresh(),
+  });
   const reorder = useMutation({
     mutationFn: async (outline: Outline) => {
       const { error } = await db().rpc('admin_order_course', { p_course_id: id, p_outline: outline });
@@ -355,6 +368,42 @@ export function AdminCourseEditorPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function renameChapter(chapterId: string, title: string): Promise<string | null> {
+    const { data, error } = await db().from('chapters').update({ title }).eq('id', chapterId).select('id');
+    if (error) return friendlyError(error);
+    if (!data.length) return 'The name was not saved. Refresh the page and try again.';
+    await refresh();
+    toast.success('Chapter renamed');
+    return null;
+  }
+
+  async function deleteChapter(chapterId: string) {
+    // Read the course again first: the question must name every lesson that goes, also ones added in another tab.
+    const { data, error } = await course.refetch();
+    if (error || !data) return toast.error(friendlyError(error));
+    const chapter = data.chapters.find((ch) => ch.id === chapterId);
+    if (!chapter) return toast.error('That chapter was already deleted.');
+    const n = chapter.lessons.length;
+    if (!await confirm({
+      title: `Delete “${chapter.title}”?`,
+      description: n === 0 ? 'This chapter has no lessons. This cannot be undone.'
+        : `This also deletes its ${n === 1 ? 'lesson' : `${n} lessons`}, with their uploaded files, knowledge checks and members’ progress. Videos from the Video Library stay there. This cannot be undone.`,
+      confirmLabel: n === 0 ? 'Delete chapter' : `Delete chapter and ${n} ${n === 1 ? 'lesson' : 'lessons'}`, tone: 'danger',
+    })) return;
+    remove.mutate({ table: 'chapters', id: chapter.id, lessons: chapter.lessons });
+  }
+
+  async function deleteLesson(lesson: EditorLesson) {
+    if (!await confirm({
+      title: `Delete “${lesson.title}”?`,
+      description: `This also deletes its ${lesson.lesson_assets?.object_path ? 'uploaded file, ' : ''}knowledge check and members’ progress. ${lesson.lesson_assets?.videos ? 'The video stays in the Video Library. ' : ''}This cannot be undone. To hide the lesson and keep everything, set its status to Archived instead.`,
+      confirmLabel: 'Delete lesson', tone: 'danger',
+    })) return;
+    // The introduction goes with its chapter, so the course page does not show an empty introduction.
+    remove.mutate(intro?.lessons.length === 1 && intro.lessons[0]!.id === lesson.id
+      ? { table: 'chapters', id: intro.id, lessons: [lesson] } : { table: 'lessons', id: lesson.id, lessons: [lesson] });
   }
 
   async function addChapter() {
@@ -414,7 +463,7 @@ export function AdminCourseEditorPage() {
         </Section>
 
         <Section title="Introduction video">
-          {intro?.lessons.length ? intro.lessons.map((l) => <LessonEditor key={l.id} lesson={l} courseId={c.id} onSaved={() => void refresh()} />) : (
+          {intro?.lessons.length ? intro.lessons.map((l) => <LessonEditor key={l.id} lesson={l} courseId={c.id} onSaved={() => void refresh()} onDelete={() => void deleteLesson(l)} deleting={remove.isPending} />) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-lg text-sm text-muted">One short video that says what the course is about. It is always the first video people see.</p>
               <Button size="sm" onClick={() => setAdding({ chapterId: null, heading: 'Introduction' })}><PlayCircle aria-hidden className="size-4" /> Add introduction video</Button>
@@ -423,20 +472,19 @@ export function AdminCourseEditorPage() {
         </Section>
 
         <Section title="Chapters and lessons">
-          <div className="space-y-6">
+          <div ref={structure} tabIndex={-1} role="group" aria-label="Chapters and lessons" className="space-y-6 outline-none">
             {chapters.length === 0 && <p className="text-sm text-muted">Add a chapter, then add its videos. They play in the order shown here.</p>}
             {chapters.map((ch, i) => (
               <div key={ch.id}>
-                <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h3 className="min-w-0 basis-full font-sans text-sm font-semibold wrap-anywhere sm:flex-1 sm:basis-0">{i + 1}. {ch.title}</h3>
+                <ChapterHeader number={i + 1} title={ch.title} deleting={remove.isPending} onRename={(title) => renameChapter(ch.id, title)} onDelete={() => void deleteChapter(ch.id)}>
                   <MoveButtons name={`chapter ${ch.title}`} up={move(moveChapter(outline, ch.id, -1))} down={move(moveChapter(outline, ch.id, 1))} />
                   <Button size="sm" variant="ghost" onClick={() => addLesson(ch)} aria-label={`Add an empty lesson to ${ch.title}`}><Plus aria-hidden className="size-4" /> Empty lesson</Button>
                   <Button size="sm" variant="secondary" onClick={() => setAdding({ chapterId: ch.id, heading: ch.title })} aria-label={`Add video to ${ch.title}`}><Plus aria-hidden className="size-4" /> Add video</Button>
-                </div>
+                </ChapterHeader>
                 {ch.lessons.length === 0 && <p className="text-sm text-muted">No videos in this chapter yet.</p>}
                 <ol className="space-y-2">{ch.lessons.map((l) => (
                   <li key={l.id} className="flex items-start gap-1">
-                    <div className="min-w-0 flex-1"><LessonEditor lesson={l} courseId={c.id} onSaved={() => void refresh()} /></div>
+                    <div className="min-w-0 flex-1"><LessonEditor lesson={l} courseId={c.id} onSaved={() => void refresh()} onDelete={() => void deleteLesson(l)} deleting={remove.isPending} /></div>
                     <MoveButtons name={l.title} up={move(moveLesson(outline, l.id, -1))} down={move(moveLesson(outline, l.id, 1))} />
                   </li>
                 ))}</ol>
