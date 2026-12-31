@@ -29,16 +29,27 @@ test('the next lesson leads, with its place, position and one button', async ({ 
   await shot(page, 'member', info.project.name);
 });
 
-test('a finished course can be watched again and keeps its certificate', async ({ page }, info) => {
+test('a finished course can be watched again without certificate actions', async ({ page }, info) => {
   await settle(page);
   await mockSupabase(page, { signedIn: true });
-  await page.route('**/rest/v1/lesson_progress?**', (r) => r.fulfill({ json: ['l1', 'l2'].map((lesson_id) => ({ lesson_id, completed_at: new Date().toISOString(), position_seconds: 0, updated_at: new Date().toISOString() })) }));
+  await page.route('**/rest/v1/lesson_progress?**', (r) => r.fulfill({ json: ['l1', 'l2', 'l3'].map((lesson_id) => ({ lesson_id, completed_at: new Date().toISOString(), position_seconds: 0, updated_at: new Date().toISOString() })) }));
   await page.goto('/dashboard');
   await expect(page.getByText('No membership yet')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Watch again' })).toHaveAttribute('href', '/courses/price-action-101/lessons/l1');
   await shot(page, 'finished', info.project.name);
-  await page.getByRole('button', { name: 'Certificate' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const certificates = page.getByRole('button', { name: /certificate/i });
+  await expect(certificates).toHaveCount(0);
+  await page.route('**/rest/v1/rpc/my_course_access**', (r) => r.fulfill({ json: { has_access: true, via_entitlement: true } }));
+  await page.route('**/functions/v1/get-signed-media**', (r) => r.fulfill({ json: { url: '/media/drienova-intro.mp4', mediaType: 'video/mp4', expiresIn: 300 } }));
+  await page.goto('/learn');
+  await expect(page.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
+  await expect(certificates).toHaveCount(0);
+  await page.goto('/courses/price-action-101');
+  await expect(page.getByRole('link', { name: 'Review course' })).toBeVisible();
+  await expect(certificates).toHaveCount(0);
+  await page.goto('/courses/price-action-101/lessons/l3');
+  await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+  await expect(certificates).toHaveCount(0);
 });
 
 test('a member without courses is sent to the catalog; the light theme works', async ({ page }, info) => {

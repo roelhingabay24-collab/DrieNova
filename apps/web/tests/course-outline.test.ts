@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { courseError, moveChapter, moveLesson, titleFromFile } from '@/features/admin/courseOutline';
+import { courseError, moveChapter, moveLesson, placeLesson, titleFromFile } from '@/features/admin/courseOutline';
 
 const outline = [{ id: 'A', lessons: ['1', '2'] }, { id: 'B', lessons: ['3'] }, { id: 'C', lessons: [] }];
 const text = (o: ReturnType<typeof moveLesson>) => o?.map((c) => `${c.id}:${c.lessons.join('')}`).join(' ');
 
 describe('course order', () => {
+  it('places a lesson at the selected position without moving unrelated lessons across chapters', () => {
+    expect(text(placeLesson(outline, '1', '2'))).toBe('A:21 B:3 C:');
+    expect(text(placeLesson(outline, '1', '3'))).toBe('A:2 B:31 C:');
+    expect(text(placeLesson(outline, '3', '1'))).toBe('A:312 B: C:');
+    expect(placeLesson(outline, 'intro', '2')).toBeNull();
+    expect(placeLesson(outline, '2', 'gone')).toBeNull();
+    expect(placeLesson(outline, '2', '2')).toBeNull();
+    expect(text(outline)).toBe('A:12 B:3 C:');
+  });
   it('moves a chapter with its lessons and stops at both ends', () => {
     expect(text(moveChapter(outline, 'A', 1))).toBe('B:3 A:12 C:');
     expect(moveChapter(outline, 'A', -1)).toBeNull();

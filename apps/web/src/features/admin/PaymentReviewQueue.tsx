@@ -10,7 +10,9 @@ import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import type { AccountSnapshot } from '@/features/payments/parts';
 import { paymentCode, paymentError } from '@/features/payments/provider';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Table } from './shared';
+import { EditorDialog, ListPages, ReasonAction, Table } from './shared';
+
+const PAYMENT_PAGE_SIZE = 5;
 
 const tabs = { submitted: 'To review', approved: 'Approved', rejected: 'Rejected', pending: 'Pending orders' } as const;
 type Tab = keyof typeof tabs;
@@ -160,7 +162,7 @@ export function ReviewQueue() {
   const session = /^[0-9a-f-]{36}$/i.test(params.get('session') ?? '') ? params.get('session')! : '';
   const asked = params.get('for');
   const scope: Scope = session || asked === 'mentorship' ? 'mentorship' : asked === 'other' ? 'other' : 'all';
-  const first = page * ADMIN_PAGE_SIZE;
+  const first = page * PAYMENT_PAGE_SIZE;
   function navigate(status: Tab, nextPage: number, reference = '', to: { scope: Scope; session: string } = { scope, session }) {
     setParams({
       status, ...(to.scope !== 'all' ? { for: to.scope } : {}), ...(to.session ? { session: to.session } : {}),
@@ -180,30 +182,30 @@ export function ReviewQueue() {
     queryKey: ['admin-payments', userId, tab, search, page, scope, session],
     queryFn: async () => {
       if (tab === 'pending') {
-        let orders = db().from('orders').select(`id,user_id,created_at,total_minor,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''}`)
+        let orders = db().from('orders').select(`id,user_id,created_at,total_minor,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''}`, { count: 'exact' })
           .eq('status', 'pending').eq('provider', 'manual');
         if (session) orders = orders.eq('mentorship_bookings.session_id', session);
         else if (scope !== 'all') orders = orders.filter('order_items.product_kind', scope === 'mentorship' ? 'eq' : 'neq', 'mentorship');
-        const { data, error } = await orders.order('created_at', { ascending: true }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+        const { data, error, count: total } = await orders.order('created_at', { ascending: true }).order('id').range(first, first + PAYMENT_PAGE_SIZE);
         if (error) throw new Error(paymentError(error.message));
-        return { pending: await withNames(data as unknown as PendingOrder[]), submissions: [] as ReviewSummary[] };
+        return { total, pending: await withNames(data as unknown as PendingOrder[]), submissions: [] as ReviewSummary[] };
       }
       let query = db().from('payment_submissions')
-        .select(`id,order_id,user_id,reference_number,amount_minor,created_at,orders${scope === 'all' ? '' : '!inner'}(status,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''})`)
-        .eq('status', tab).order('created_at', { ascending: tab === 'submitted' }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+        .select(`id,order_id,user_id,reference_number,amount_minor,created_at,orders${scope === 'all' ? '' : '!inner'}(status,order_items${scope === 'all' ? '' : '!inner'}(title_snapshot)${session ? ',mentorship_bookings!inner(session_id)' : ''})`, { count: 'exact' })
+        .eq('status', tab).order('created_at', { ascending: tab === 'submitted' }).order('id').range(first, first + PAYMENT_PAGE_SIZE);
       if (session) query = query.eq('orders.mentorship_bookings.session_id', session);
       else if (scope !== 'all') query = query.filter('orders.order_items.product_kind', scope === 'mentorship' ? 'eq' : 'neq', 'mentorship');
       if (search) query = query.ilike('reference_number', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
-      const { data, error } = await query;
+      const { data, error, count: total } = await query;
       if (error) throw new Error(paymentError(error.message));
-      return { pending: [] as PendingOrder[], submissions: await withNames(data as unknown as ReviewSummary[]) };
+      return { total, pending: [] as PendingOrder[], submissions: await withNames(data as unknown as ReviewSummary[]) };
     },
   });
   const visible = rows.data;
   const count = visible ? visible.submissions.length + visible.pending.length : 0;
   return (
     <div className="space-y-4">
-      <nav aria-label="Payment status" className="flex gap-1 overflow-x-auto border-b border-line">
+      <nav aria-label="Payment status" className="grid grid-cols-2 gap-1 border-b border-line sm:flex">
         {(Object.keys(tabs) as Tab[]).map((status) => <button key={status} type="button" aria-current={tab === status ? 'page' : undefined} onClick={() => navigate(status, 0)}
           className={`min-h-11 shrink-0 cursor-pointer border-b-2 px-3 text-sm transition-colors hover:text-ink ${tab === status ? 'border-accent font-semibold text-ink' : 'border-transparent text-muted'}`}>{tabs[status]}</button>)}
       </nav>
@@ -227,18 +229,18 @@ export function ReviewQueue() {
         {rows.isPending ? <LoadingBlock /> : rows.isError ? <ErrorNotice error={rows.error} onRetry={() => void rows.refetch()} /> : count === 0 ? (
           <EmptyState title={search ? 'No matching payments' : tab === 'submitted' ? 'Nothing to review' : 'No orders on this page'} />
         ) : tab === 'pending' ? <Table caption="Pending orders" head={['Order', 'Amount']}>
-          {visible?.pending.slice(0, ADMIN_PAGE_SIZE).map((order) => <tr key={order.id}>
+          {visible?.pending.slice(0, PAYMENT_PAGE_SIZE).map((order) => <tr key={order.id}>
             <td className="px-3 py-3"><span className="block font-medium">{order.order_items?.[0]?.title_snapshot ?? 'Order'}</span><span className="text-xs text-muted">{order.name && `${order.name} · `}{paymentCode(order.id)}</span></td>
             <td className="px-3 py-3 tabular-nums">{formatMinor(order.total_minor)}</td>
           </tr>)}
         </Table> : <Table caption="Payment submissions" head={['Payment', 'Amount', '']}>
-          {visible?.submissions.slice(0, ADMIN_PAGE_SIZE).map((row) => <tr key={row.id}>
+          {visible?.submissions.slice(0, PAYMENT_PAGE_SIZE).map((row) => <tr key={row.id}>
             <td className="px-3 py-3 wrap-anywhere">{row.name && <span className="block font-medium">{row.name}</span>}<span className={row.name ? 'block text-sm' : 'block font-medium'}>{row.reference_number}</span><span className="text-xs text-muted">{row.orders?.order_items?.[0] && `${row.orders.order_items[0].title_snapshot} · `}{formatDate(row.created_at)}{row.orders?.status === 'refunded' && ' · Refunded'}</span></td>
             <td className="px-3 py-3 tabular-nums">{formatMinor(row.amount_minor)}</td>
             <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Open payment ${row.reference_number}`} onClick={() => setSelected(row.id)}>Open</Button></td>
           </tr>)}
         </Table>}
-        {visible && <ListPages page={page} hasNext={count > ADMIN_PAGE_SIZE} onPage={(next) => navigate(tab, next, search)} />}
+        {visible && <ListPages page={page} pages={visible.total == null ? undefined : Math.ceil(visible.total / PAYMENT_PAGE_SIZE)} hasNext={count > PAYMENT_PAGE_SIZE} onPage={(next) => navigate(tab, next, search)} />}
       </div>
       {selected && <PaymentReviewDialog key={selected} id={selected} onClose={() => setSelected(null)} onSaved={(message) => { setNotice(message); setSelected(null); }} />}
     </div>

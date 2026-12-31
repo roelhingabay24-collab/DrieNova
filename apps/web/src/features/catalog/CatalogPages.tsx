@@ -1,5 +1,5 @@
 import { formatPrice } from '@drienova/shared';
-import { Award, BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useContext, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -10,7 +10,6 @@ import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 import { Container } from '@/layouts/Layouts';
 import { useCheckout } from '@/features/checkout/useCheckout';
-import { CertificateDialog } from '@/features/learning/CertificateDialog';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { RiskNote } from '@/components/brand';
 import { CourseRow } from './CourseCard';
@@ -65,12 +64,11 @@ export function CatalogPage() {
 export function CourseDetailPage() {
   const inApp = useContext(AppShellContext);
   const { slug } = useParams();
-  const { userId, displayName, email } = useAuth();
+  const { userId } = useAuth();
   const course = useCourse(slug);
   const access = useCourseAccess(course.data?.id, userId);
   const checkout = useCheckout();
   const [promo, setPromo] = useState('');
-  const [certOpen, setCertOpen] = useState(false);
   // Disclosed before purchase: a course included in a membership is only open while the membership lasts.
   const inPlans = useQuery({
     queryKey: ['course-plans', course.data?.id],
@@ -135,11 +133,6 @@ export function CourseDetailPage() {
                 {doneCount > 0 && doneCount < lessons.length ? 'Resume learning' : doneCount === lessons.length && lessons.length > 0 ? 'Review course' : 'Start learning'}
               </ButtonLink>
             )}
-            {userId && lessons.length > 0 && doneCount === lessons.length && (
-              <Button type="button" variant="secondary" size="md" className="mt-2.5 w-full" onClick={() => setCertOpen(true)}>
-                <Award aria-hidden className="size-4 text-accent-text" /> View certificate
-              </Button>
-            )}
           </>
         ) : (
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'course', productId: c.id, promoCode: promo || undefined }); }}>
@@ -156,11 +149,18 @@ export function CourseDetailPage() {
             )}
             <PromoField value={promo} onChange={setPromo} />
             {checkout.isError && <Notice kind="error">{(checkout.error as Error).message}</Notice>}
-            <ul className="space-y-2 border-t border-line pt-4 text-sm text-muted">
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> One-time payment, no end date</li>
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Pay by bank transfer or e-wallet QR</li>
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> No card, no gateway, no auto-renew</li>
-            </ul>
+            {lessons.length > 0 && (
+              <div className="border-t border-line pt-4 text-sm">
+                <h2 className="font-semibold">What you get</h2>
+                <ul aria-label="Course benefits" className="mt-3">
+                  <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Video lessons with Q&amp;A included</li>
+                </ul>
+              </div>
+            )}
+            <div className="space-y-1 border-t border-line pt-4 text-[13px] text-muted">
+              <p>One-time payment, no end date</p>
+              <p>Pay by bank transfer or e-wallet QR. No card required and no automatic renewal.</p>
+            </div>
             <p className="text-[13px] text-muted">See the <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund</Link> policies before you buy.</p>
             {(inPlans.data?.length ?? 0) > 0 && (
               <p className="border-t border-line pt-4 text-[13px] text-muted">
@@ -247,16 +247,6 @@ export function CourseDetailPage() {
           {curriculumBody}
           <aside className="lg:sticky lg:top-16 lg:self-start">{buyBox}</aside>
         </div>
-        {certOpen && userId && (
-          <CertificateDialog
-            recipientName={displayName ?? email ?? 'Member'}
-            courseTitle={c.title}
-            courseSlug={c.slug}
-            userId={userId}
-            courseId={c.id}
-            onClose={() => setCertOpen(false)}
-          />
-        )}
       </>
     );
   }

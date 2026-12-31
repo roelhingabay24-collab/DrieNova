@@ -424,6 +424,7 @@ const PERIODS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'La
 
 export function AdminRevenuePage() {
   const [days, setDays] = useState(30);
+  const [page, setPage] = useState(0);
   const revenue = useQuery({
     queryKey: ['admin-revenue', days],
     queryFn: async () => {
@@ -440,7 +441,7 @@ export function AdminRevenuePage() {
   return (
     <>
       <PageHeader eyebrow="Commerce" title="Revenue">Verified paid orders only, by Manila calendar day. Refunded and disputed orders are excluded. Bank and gateway fees are not deducted.</PageHeader>
-      <FilterGroup label="Period" className="mb-4" options={PERIODS} value={String(days) as Period} onChange={(next) => setDays(Number(next))} />
+      <FilterGroup label="Period" className="mb-4" options={PERIODS} value={String(days) as Period} onChange={(next) => { setPage(0); setDays(Number(next)); }} />
       {revenue.isPending ? <LoadingBlock /> : revenue.isError ? <ErrorNotice error={revenue.error} /> : revenue.data.length === 0 ? (
         <EmptyState title="No paid orders in this period" />
       ) : (
@@ -452,7 +453,7 @@ export function AdminRevenuePage() {
         </dl>
         <Section title="By day">
           <Table caption="Revenue by day" head={['Day', 'Orders', 'Gross', 'Discounts', '']}>
-            {revenue.data.map((r) => (
+            {revenue.data.slice(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE).map((r) => (
               <tr key={r.day}>
                 <td className="whitespace-nowrap px-3 py-2">{formatDate(`${r.day}T00:00:00+08:00`)}</td>
                 <td className="px-3 py-2 tabular">{r.paid_orders}</td>
@@ -462,6 +463,7 @@ export function AdminRevenuePage() {
               </tr>
             ))}
           </Table>
+          <ListPages page={page} pages={Math.ceil(revenue.data.length / ADMIN_PAGE_SIZE)} hasNext={(page + 1) * ADMIN_PAGE_SIZE < revenue.data.length} onPage={setPage} />
         </Section>
         </>
       )}

@@ -1,15 +1,14 @@
 import { formatDate, formatMinor } from '@drienova/shared';
-import { Award, Play } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Play } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { Badge, ErrorNotice, LoadingBlock } from '@/components/ui/misc';
 import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { thumbUrl, useVideoProgress, useVideos } from '@/features/videos/queries';
 import { categoryLabel, VideoThumb } from '@/features/videos/VideoThumb';
 import { useAuth } from '@/lib/auth';
-import { CertificateDialog } from './CertificateDialog';
 import { courseToContinue, newVideos } from './home';
 import { useLibrary, useMemberships, type LibraryCourse } from './queries';
 
@@ -81,7 +80,7 @@ function ContinueLesson({ course }: { course: LibraryCourse }) {
   );
 }
 
-function CourseLine({ c, featured, onCertificate }: { c: LibraryCourse; featured: boolean; onCertificate: (course: LibraryCourse) => void }) {
+function CourseLine({ c, featured }: { c: LibraryCourse; featured: boolean }) {
   const status = c.lessonCount === 0 ? 'Lessons coming soon' : c.completed === 0 ? 'Not started' : `${c.completed} of ${c.lessonCount} lessons complete`;
   return (
     <li className="flex min-h-18 items-center justify-between gap-4 border-b border-line py-3">
@@ -92,14 +91,11 @@ function CourseLine({ c, featured, onCertificate }: { c: LibraryCourse; featured
           <span aria-hidden className="mt-2.5 block h-1 w-40 max-w-full overflow-hidden rounded-full bg-surface-2"><span className="motion-fill block h-full rounded-full bg-accent" style={{ width: `${(c.completed / c.lessonCount) * 100}%` }} /></span>
         )}
       </Link>
-      <div className="-mr-3.5 flex shrink-0 items-center gap-1">
-        {finished(c) && <Button variant="ghost" className="text-[15px]" onClick={() => onCertificate(c)}><Award aria-hidden className="size-4" /> Certificate</Button>}
-        {!featured && c.lessonCount > 0 && (
-          <ButtonLink to={lessonPath(c)} variant="ghost" className="text-[15px] text-accent-text" aria-label={`${finished(c) ? 'Review' : c.completed > 0 ? 'Resume' : 'Start'} ${c.title}`}>
-            {finished(c) ? 'Review' : c.completed > 0 ? 'Resume' : 'Start'}
-          </ButtonLink>
-        )}
-      </div>
+      {!featured && c.lessonCount > 0 && (
+        <ButtonLink to={lessonPath(c)} variant="ghost" className="-mr-3.5 shrink-0 text-[15px] text-accent-text" aria-label={`${finished(c) ? 'Review' : c.completed > 0 ? 'Resume' : 'Start'} ${c.title}`}>
+          {finished(c) ? 'Review' : c.completed > 0 ? 'Resume' : 'Start'}
+        </ButtonLink>
+      )}
     </li>
   );
 }
@@ -143,9 +139,8 @@ function NewVideos() {
 
 /** Member home: the next lesson first, then courses and new videos (owner-approved concept, 2026-12-22). */
 export function DashboardPage() {
-  const { userId, displayName, email } = useAuth();
+  const { displayName } = useAuth();
   const library = useLibrary();
-  const [certCourse, setCertCourse] = useState<LibraryCourse | null>(null);
   const next = library.data && courseToContinue(library.data);
   return (
     <div className="pt-7 pb-6 sm:pt-10">
@@ -167,15 +162,11 @@ export function DashboardPage() {
         {library.data && library.data.length > 0 && (
           <section aria-labelledby="your-courses">
             <SectionTitle id="your-courses" to="/learn" link="All courses">Your courses</SectionTitle>
-            <ul>{library.data.map((c) => <CourseLine key={c.id} c={c} featured={c === next} onCertificate={setCertCourse} />)}</ul>
+            <ul>{library.data.map((c) => <CourseLine key={c.id} c={c} featured={c === next} />)}</ul>
           </section>
         )}
         <NewVideos />
       </div>
-      {certCourse && userId && (
-        <CertificateDialog recipientName={displayName ?? email ?? 'Member'} courseTitle={certCourse.title} courseSlug={certCourse.slug}
-          userId={userId} courseId={certCourse.id} onClose={() => setCertCourse(null)} />
-      )}
     </div>
   );
 }

@@ -84,6 +84,40 @@ test('the introduction shows first and has no move buttons; other videos move, a
   await expect(page.getByText('Order saved')).toBeVisible();
 });
 
+test('the sequence previews one signed lesson and moves it to the selected position', async ({ page }) => {
+  await editor(page, true);
+  const media = await captureMedia(page);
+  const sequence = page.getByRole('list', { name: 'Course sequence' });
+  await expect(sequence.getByRole('listitem')).toHaveCount(4);
+  await expect(sequence.getByRole('listitem').first()).toContainText('Pinned');
+  await expect(sequence.getByRole('listitem').first().getByRole('combobox')).toHaveCount(0);
+  await expect(sequence.getByRole('button', { name: /Support and resistance/ })).toBeDisabled();
+  expect(media).toEqual([]);
+  await sequence.getByRole('button', { name: /Preview 2 .*Reading a candle/ }).press('Enter');
+  const preview = page.getByRole('dialog', { name: 'Reading a candle' });
+  await expect.poll(() => preview.locator('video').evaluate((v) => (v as HTMLVideoElement).readyState)).toBeGreaterThan(1);
+  expect(media).toEqual([{ kind: 'lesson', id: 'l1' }]);
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  const calls = await capture(page, 'admin_order_course');
+  const updated = course(true);
+  updated.chapters = [intro, { ...chapters[0]!, lessons: [chapters[0]!.lessons[1]!] },
+    { ...chapters[1]!, lessons: [chapters[1]!.lessons[0]!, { ...chapters[0]!.lessons[0]!, sort_order: 2 }] }];
+  await page.route('**/rest/v1/courses?**', (r) => r.fulfill({ json: updated }));
+  await sequence.getByRole('combobox', { name: 'Position of Reading a candle' }).selectOption('l3');
+  await expect(sequence.getByRole('button', { name: /Preview 4 .*Reading a candle/ })).toBeVisible();
+  expect(calls).toEqual([{ p_course_id: ID, p_outline: [{ id: 'ch1', lessons: ['l2'] }, { id: 'ch2', lessons: ['l3', 'l1'] }] }]);
+});
+
+async function captureMedia(page: Page) {
+  const media: unknown[] = [];
+  await page.route('**/functions/v1/get-signed-media**', (route) => {
+    media.push(route.request().postDataJSON());
+    return route.fulfill({ json: { url: '/media/drienova-intro.mp4', mediaType: 'video/mp4', expiresIn: 300 } });
+  });
+  return media;
+}
+
 test('a refused order is explained', async ({ page }) => {
   await editor(page, true);
   await capture(page, 'admin_order_course', { status: 400, json: { code: 'P0001', message: 'outline_changed' } });
@@ -121,6 +155,12 @@ test('visitors see the introduction first', async ({ page }, info) => {
   await mockSupabase(page);
   await page.route('**/rest/v1/courses?**', (r) => r.fulfill({ json: course(true) }));
   await page.goto('/courses/price-action-101');
+  await expect(page.getByRole('list', { name: 'Course benefits' }).getByRole('listitem')).toHaveText([
+    'Video lessons with Q&A included',
+  ]);
+  await expect(page.getByRole('button', { name: /Q&A|questions and answers/i })).toHaveCount(0);
+  await expect(page.getByText(/certificat/i)).toHaveCount(0);
+  await expect(page.getByText('New videos every day')).toHaveCount(0);
   await expect(page.locator('summary').first()).toContainText('Introduction');
   await expect(page.getByRole('link', { name: 'Watch the introduction' })).toHaveAttribute('href', /\/lessons\/l0$/);
   await expect(page.getByText('Reading a candle')).toBeVisible();

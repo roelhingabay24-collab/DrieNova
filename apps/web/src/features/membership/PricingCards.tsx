@@ -27,6 +27,8 @@ export type OfferPlan = ReturnType<typeof usePlans>['data'] extends (infer P)[] 
 /** What a plan gives, in the terms of DrieNova's own services. Items a plan lacks are listed as not included. */
 function planFeatures(p: OfferPlan) {
   return [
+    { title: 'New videos every day', detail: 'Follow trading strategies step by step with chart tutorials.', included: true },
+    { title: 'Risk management lessons', detail: 'Learn how to size a position, set a stop and plan an exit.', included: true },
     { title: 'Membership video library', detail: 'Every video marked for members, streamed privately', included: true },
     { title: 'Chart library', detail: 'Annotated charts from the lessons, by setup and timeframe', included: true },
     ...p.courseTitles.map((title) => ({ title, detail: 'Course included while your membership is active', included: true })),
