@@ -155,7 +155,10 @@ test('visitors see the introduction first', async ({ page }, info) => {
   await mockSupabase(page);
   await page.route('**/rest/v1/courses?**', (r) => r.fulfill({ json: course(true) }));
   await page.goto('/courses/price-action-101');
-  await expect(page.getByRole('list', { name: 'Course benefits' })).toContainText('Earn a certificate');
+  await expect(page.getByRole('list', { name: 'Course benefits' }).getByRole('listitem')).toHaveText([
+    'Video lessons you can replay', 'Practice questions with answers',
+  ]);
+  await expect(page.getByText(/certificat/i)).toHaveCount(0);
   await expect(page.getByText('New videos every day')).toHaveCount(0);
   await expect(page.locator('summary').first()).toContainText('Introduction');
   await expect(page.getByRole('link', { name: 'Watch the introduction' })).toHaveAttribute('href', /\/lessons\/l0$/);

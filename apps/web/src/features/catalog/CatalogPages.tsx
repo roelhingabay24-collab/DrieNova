@@ -156,16 +156,19 @@ export function CourseDetailPage() {
             )}
             <PromoField value={promo} onChange={setPromo} />
             {checkout.isError && <Notice kind="error">{(checkout.error as Error).message}</Notice>}
-            <ul aria-label="Course benefits" className="space-y-2 border-t border-line pt-4 text-sm text-muted">
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> One-time payment, no end date</li>
-              {lessons.length > 0 && <>
-                <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Replay lessons at your own pace</li>
-                <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Track your progress and resume where you left off</li>
-                <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Earn a certificate when you finish every lesson</li>
-              </>}
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Pay by bank transfer or e-wallet QR</li>
-              <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> No card, no gateway, no auto-renew</li>
-            </ul>
+            {lessons.length > 0 && (
+              <div className="border-t border-line pt-4 text-sm">
+                <h2 className="font-semibold">What you get</h2>
+                <ul aria-label="Course benefits" className="mt-3 space-y-2">
+                  <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Video lessons you can replay</li>
+                  <li className="flex gap-2"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-long" /> Practice questions with answers</li>
+                </ul>
+              </div>
+            )}
+            <div className="space-y-1 border-t border-line pt-4 text-[13px] text-muted">
+              <p>One-time payment, no end date</p>
+              <p>Pay by bank transfer or e-wallet QR. No card required and no automatic renewal.</p>
+            </div>
             <p className="text-[13px] text-muted">See the <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund</Link> policies before you buy.</p>
             {(inPlans.data?.length ?? 0) > 0 && (
               <p className="border-t border-line pt-4 text-[13px] text-muted">
