@@ -32,8 +32,11 @@ test('payments page by status, keeping the filter and search until changed', asy
   await expect(nav.getByRole('button', { name: 'Next' })).toBeDisabled();
   await expect(page.getByLabel('Payments for')).toHaveValue('other');
   await page.getByRole('button', { name: 'Approved' }).click();
+  await expect(page.getByRole('button', { name: 'Open payment REF-1', exact: true })).toBeVisible();
   await page.getByLabel('Payment reference').fill('REF');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/reference=REF/);
+  await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeVisible();
   await nav.getByRole('button', { name: 'Page 3' }).click();
   await expect(page.getByRole('button', { name: 'Open payment REF-11' })).toBeVisible();
   await expect(page.getByLabel('Payment reference')).toHaveValue('REF');
