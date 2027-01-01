@@ -107,3 +107,25 @@ export function useLibrary() {
     },
   });
 }
+
+export interface NewLesson { id: string; title: string; duration_seconds: number | null; published_at: string; course: Pick<LibraryCourse, 'slug' | 'title' | 'thumbnail_path'> }
+
+/** Lessons published in the last 24 hours in the courses this person can open. Home works without them, so an error shows none. */
+export function useNewLessons(courses: LibraryCourse[] | undefined) {
+  const { userId } = useAuth();
+  const ids = (courses ?? []).map((c) => c.id).sort();
+  return useQuery({
+    queryKey: ['new-lessons', userId, ids],
+    enabled: isConfigured && Boolean(userId) && ids.length > 0,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await db().from('lessons').select('id, title, duration_seconds, published_at, chapters!inner(course_id)')
+        .in('chapters.course_id', ids).eq('status', 'published').gte('published_at', new Date(Date.now() - 86_400_000).toISOString())
+        .order('published_at', { ascending: false }).limit(50);
+      if (error) throw error;
+      const byId = new Map(courses!.map((c) => [c.id, c]));
+      return (data as unknown as (Omit<NewLesson, 'course'> & { chapters: { course_id: string } })[])
+        .flatMap(({ chapters, ...lesson }) => (byId.has(chapters.course_id) ? [{ ...lesson, course: byId.get(chapters.course_id)! }] : []));
+    },
+  });
+}

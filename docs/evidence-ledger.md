@@ -10,6 +10,15 @@ This ledger records what was actually run, what it showed, and what has not been
 - **Agents:** one security-review subagent was started early. It was stopped when the owner said "please don't use any agents", and **its output was discarded.** All later review, QA and research were done in-session by the same model, so they are **not independent** reviews.
 - **Docker:** none was used or added, per the owner's instruction.
 
+## 2027-01-02: Member home, questions, trailers and plan sales (before going live)
+
+- **Built:** ADR 0020, migrations `20270102000100` and `20270102000200`. No edge function or setting change.
+- **Checks:** 409 unit, component and database tests (165 and 244), typecheck, contrast, standards gate and build passed.
+- **Browser:** the full run (desktop and phone at the same time) gave 311 passed, 12 skipped, 13 failed. Three failed because Charts and Mentorship moved under Menu on phones; those checks were updated. The other ten passed unchanged when run again without the second run beside them. All 13 have passed since.
+- **Access, tested from both sides in the database suite:** only active members get questions and answers; days add up when a person renews or changes plan; a plan sale starts and ends by its own dates.
+- **Looked at:** the new and changed screens on desktop and phone, and eight of them in the light theme at 768 px, with sample data.
+- **Not verified:** anything on the hosted database, a real trailer upload, a real payment at a sale price, and a real phone.
+
 ## 2026-12-31: Interface polish and one video player (before going live)
 
 - **Built:** ADR 0019 (controls on the picture in every player), phone layouts for admin tables, a bottom menu for admin on phones, and polish on member, admin and help pages. No database, function or permission change.

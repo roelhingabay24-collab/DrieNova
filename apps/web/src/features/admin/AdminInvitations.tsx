@@ -11,7 +11,8 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from
 import { useAuth } from '@/lib/auth';
 import { accountUsername } from '@/lib/account-login';
 import { db } from '@/lib/supabase';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
 
 interface RequestRow {
   id: string; full_name: string; email: string; about: string; status: 'pending' | 'invited' | 'declined';
@@ -125,7 +126,8 @@ export function AdminInvitationsPage() {
   const offset = Number(params.get('page') ?? 0);
   const page = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
   const requestView = view === 'requests' || view === 'history';
-  const first = page * ADMIN_PAGE_SIZE;
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
+  const first = page * size;
   function navigate(next: View, nextPage = 0) {
     setParams({ view: next, ...(nextPage ? { page: String(nextPage) } : {}) });
   }
@@ -137,25 +139,25 @@ export function AdminInvitationsPage() {
   const isOwner = roles.includes('owner');
 
   const requests = useQuery({
-    queryKey: ['admin-invitation-requests', userId, view, page],
+    queryKey: ['admin-invitation-requests', userId, view, page, size],
     enabled: requestView,
     queryFn: async () => {
-      const query = db().from('invitation_requests').select('id,full_name,email,about,status,review_note,reviewed_at,created_at')
-        .order('created_at', { ascending: view === 'requests' }).order('id').range(first, first + ADMIN_PAGE_SIZE);
-      const { data, error } = await (view === 'requests' ? query.eq('status', 'pending') : query.neq('status', 'pending'));
-      if (error) throw invitationLoadError(error);
-      return data as RequestRow[];
+      const query = db().from('invitation_requests').select('id,full_name,email,about,status,review_note,reviewed_at,created_at', { count: 'exact' })
+        .order('created_at', { ascending: view === 'requests' }).order('id').range(first, first + size);
+      const result = await (view === 'requests' ? query.eq('status', 'pending') : query.neq('status', 'pending'));
+      if (result.error && result.error.code !== 'PGRST103') throw invitationLoadError(result.error);
+      return readPage<RequestRow>(result);
     },
   });
   const invitations = useQuery({
-    queryKey: ['admin-invitations', userId, view, page],
+    queryKey: ['admin-invitations', userId, view, page, size],
     enabled: !requestView,
     queryFn: async () => {
       const projection = `${invitationColumns},role,requires_password_setup`;
-      const { data, error } = await db().from('invitations').select(`${projection},code`)
+      const { data, error, count } = await db().from('invitations').select(`${projection},code`, { count: 'exact' })
         .order('created_at', { ascending: false }).order('id')
-        .range(first, first + ADMIN_PAGE_SIZE);
-      if (!error) return { rows: data as unknown as InvitationRow[], roleInvitations: true };
+        .range(first, first + size);
+      if (!error || error.code === 'PGRST103') return { rows: readPage<InvitationRow>({ data, error, count }), total: error ? null : count, roleInvitations: true };
       const missingColumn = error.code === '42703' || error.code === 'PGRST204';
       const missingRole = missingColumn && /\brole\b/.test(error.message);
       const missingSetup = missingColumn && /\brequires_password_setup\b/.test(error.message);
@@ -163,14 +165,14 @@ export function AdminInvitationsPage() {
       let roleInvitations = !missingRole;
       const legacyList = (withRole: boolean) => db().from('invitations')
         .select(withRole ? `${invitationColumns},role,code` : `${invitationColumns},code`)
-        .order('created_at', { ascending: false }).order('id').range(first, first + ADMIN_PAGE_SIZE);
+        .order('created_at', { ascending: false }).order('id').range(first, first + size);
       let legacy = await legacyList(roleInvitations);
       if (roleInvitations && legacy.error && (legacy.error.code === '42703' || legacy.error.code === 'PGRST204') && /\brole\b/.test(legacy.error.message)) {
         roleInvitations = false;
         legacy = await legacyList(false);
       }
       if (legacy.error) throw invitationLoadError(legacy.error);
-      return { rows: legacy.data as unknown as InvitationRow[], roleInvitations };
+      return { rows: legacy.data as unknown as InvitationRow[], total: null, roleInvitations };
     },
   });
   const refresh = () => {
@@ -213,7 +215,7 @@ export function AdminInvitationsPage() {
     onError: (e) => setMsg((e as Error).message),
   });
 
-  const requestRows = requests.data?.slice(0, ADMIN_PAGE_SIZE) ?? [];
+  const requestRows = requests.data?.slice(0, size) ?? [];
   const invitationRows = invitations.data?.rows ?? [];
   function newInvite() {
     create.reset();
@@ -240,7 +242,7 @@ export function AdminInvitationsPage() {
               empty={(rows) => rows.length === 0 ? <EmptyState title="No requests waiting">The public request form is closed. Send an invitation from the Invitations tab.</EmptyState> : null}>
               {(rows) => (
                 <Table caption="Requests to review" head={['Applicant', 'Received', '']}>
-                  {rows.slice(0, ADMIN_PAGE_SIZE).map((r) => <tr key={r.id}>
+                  {rows.slice(0, size).map((r) => <tr key={r.id}>
                     <td className="px-3 py-3 wrap-anywhere"><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.email}</p></td>
                     <td className="px-3 py-3 text-sm text-muted">{formatDate(r.created_at)}</td>
                     <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Review request from ${r.full_name}`} onClick={() => { setMsg(null); setSelected(r); }}>Review</Button></td>
@@ -264,7 +266,7 @@ export function AdminInvitationsPage() {
                       {!page && 'Issue a code for an existing account.'}
                     </EmptyState>
               ) : <Table caption="Invitations" head={['Recipient', 'Status', '']}>
-                {invitationRows.slice(0, ADMIN_PAGE_SIZE).map((i) => {
+                {invitationRows.slice(0, size).map((i) => {
                   const st = invitationState(i);
                   const recipient = accountUsername(i.email) ?? i.email;
                   return (
@@ -305,7 +307,7 @@ export function AdminInvitationsPage() {
               </Table>}
             </>}
             {invitations.data &&
-              <ListPages page={page} hasNext={invitationRows.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
+              <ListPages page={page} hasNext={invitationRows.length > size} total={invitations.data.total} size={size} noun="invitations" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={(next) => navigate(view, next)} />}
           </Section>}
 
           {view === 'history' && (
@@ -324,7 +326,7 @@ export function AdminInvitationsPage() {
               </Table>}
             </Section>
           )}
-          {requestView && requests.data && <ListPages page={page} hasNext={requests.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(view, next)} />}
+          {requestView && requests.data && <ListPages page={page} hasNext={requests.data.length > size} total={requests.data.total} size={size} noun="requests" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={(next) => navigate(view, next)} />}
         </div>
 
         {selected && <EditorDialog title="Review invitation request" onDismiss={() => { setSelected(null); setMsg(null); }} busy={review.isPending}>

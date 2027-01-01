@@ -1,15 +1,17 @@
 import { formatDate, formatDateTime, formatPrice, type Plan } from '@drienova/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, QrCode } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from '@/components/ui/misc';
+import { ListPages, pageOf } from '@/components/ui/pages';
 import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
-import { usePlans } from '../catalog/queries';
+import { planPrice, usePlans } from '../catalog/queries';
 import { useCheckout } from '../checkout/useCheckout';
 import { useMemberships } from '../learning/queries';
-import { PricingCards, PricingFaq } from './PricingCards';
+import { PricingCards, PricingFaq, SaleEnds } from './PricingCards';
 
 interface PlanOrder {
   id: string; status: string; total_minor: number; created_at: string; paid_at: string | null; expires_at?: string | null;
@@ -25,8 +27,8 @@ function usePlanOrders() {
     enabled: isConfigured && Boolean(userId),
     queryFn: async () => {
       const { data, error } = await db().from('orders')
-        .select('id, status, total_minor, created_at, paid_at, order_items(title_snapshot, product_kind), payment_submissions(status, review_note, created_at)')
-        .eq('user_id', userId!).order('created_at', { ascending: false }).limit(20);
+        .select('id, status, total_minor, created_at, paid_at, order_items!inner(title_snapshot, product_kind), payment_submissions(status, review_note, created_at)')
+        .eq('user_id', userId!).eq('order_items.product_kind', 'plan').order('created_at', { ascending: false }).limit(500);
       if (error) throw error;
       return (data as unknown as PlanOrder[]).filter((o) => o.order_items.some((i) => i.product_kind === 'plan'));
     },
@@ -59,6 +61,7 @@ function Benefits({ courses }: { plan?: Pick<Plan, 'includes_trade_feed' | 'incl
   const items = [
     'Membership videos in the Video Library',
     'The chart library',
+    'Trading questions with the right answer and why',
     ...courses.map((c) => `${c}, while your membership is active`),
   ];
   return (
@@ -71,6 +74,8 @@ function Benefits({ courses }: { plan?: Pick<Plan, 'includes_trade_feed' | 'incl
 const STATE: Record<string, { label: string; tone: 'long' | 'warn' | 'neutral' | 'short' }> = {
   active: { label: 'Active', tone: 'long' }, ending_soon: { label: 'Ending soon', tone: 'warn' }, expired: { label: 'Expired', tone: 'short' }, none: { label: 'No membership', tone: 'neutral' },
 };
+
+const HISTORY_SIZE = 20;
 
 const PAY_STEPS = [
   'Choose a plan. We create an order with your payment code.',
@@ -115,6 +120,8 @@ export function MembershipPage() {
   const plans = usePlans();
   const orders = usePlanOrders();
   const checkout = useCheckout();
+  const [periodPage, setPeriodPage] = useState(0);
+  const [orderPage, setOrderPage] = useState(0);
   const memberState = m.data?.summary.state;
   const offering = Boolean(memberState) && memberState !== 'active' && memberState !== 'ending_soon';
   const methods = usePaymentMethods(offering && Boolean(plans.data?.length));
@@ -132,6 +139,8 @@ export function MembershipPage() {
   const includedCourses = (current?.plans?.plan_courses ?? []).map((pc) => pc.courses?.title).filter(Boolean) as string[];
   const open = orders.data?.find((o) => o.status === 'pending');
   const st = STATE[summary.state]!;
+  const periods = pageOf(rows, periodPage, HISTORY_SIZE);
+  const payments = pageOf(orders.data ?? [], orderPage, HISTORY_SIZE);
 
   return (
     <>
@@ -167,7 +176,7 @@ export function MembershipPage() {
                 <div><dt className="text-muted">Days left</dt><dd className={`mt-0.5 font-medium ${summary.state === 'ending_soon' ? 'text-warn' : ''}`}>{daysLeft}</dd></div>
               </dl>
             ) : summary.state === 'expired' ? (
-              <p className="mt-3 text-sm text-muted">Ended {summary.lastEndedAt ? formatDate(summary.lastEndedAt) : ''}. Membership videos and the chart library are locked until you renew. Courses you bought stay yours.</p>
+              <p className="mt-3 text-sm text-muted">Ended {summary.lastEndedAt ? formatDate(summary.lastEndedAt) : ''}. Membership videos, the chart library and the questions are locked until you renew. Courses you bought stay yours.</p>
             ) : (
               <p className="mt-3 text-sm text-muted">Membership unlocks the membership videos and the chart library.</p>
             )}
@@ -182,8 +191,9 @@ export function MembershipPage() {
             <h2 id="payments" className="mb-3 text-lg font-semibold">Payment status</h2>
             {orders.isPending ? <LoadingBlock /> : orders.isError ? <ErrorNotice error={orders.error} onRetry={() => orders.refetch()} /> :
              orders.data.length === 0 ? <EmptyState title="No membership payments yet">Your renewals and their verification status appear here.</EmptyState> : (
+              <>
               <ul className="divide-y divide-line rounded-xl border border-line">
-                {orders.data.map((o) => {
+                {payments.rows.map((o) => {
                   const ps = paymentState(o);
                   return (
                     <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -199,6 +209,8 @@ export function MembershipPage() {
                   );
                 })}
               </ul>
+              <ListPages label="Payment pages" noun="payments" {...payments} size={HISTORY_SIZE} onPage={setOrderPage} />
+              </>
             )}
           </section>
           )}
@@ -207,7 +219,7 @@ export function MembershipPage() {
             <section aria-labelledby="history">
               <h2 id="history" className="mb-3 text-lg font-semibold">Membership periods</h2>
               <ul className="divide-y divide-line rounded-xl border border-line text-sm">
-                {rows.map((r) => (
+                {periods.rows.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                     <span>{r.plans?.name ?? 'Plan'} <span className="text-muted">· {formatDate(r.starts_at)} – {formatDate(r.ends_at)}</span></span>
                     {r.revoked_at ? <Badge tone="short">Revoked</Badge> : new Date(r.ends_at).getTime() < now ? <Badge>Ended</Badge> :
@@ -215,6 +227,7 @@ export function MembershipPage() {
                   </li>
                 ))}
               </ul>
+              <ListPages label="Period pages" noun="periods" {...periods} size={HISTORY_SIZE} onPage={setPeriodPage} />
             </section>
           )}
         </div>
@@ -223,7 +236,7 @@ export function MembershipPage() {
           {live && (
           <section aria-labelledby="renew" className="rounded-xl border border-line p-4 sm:p-5">
             <h2 id="renew" className="font-semibold">Renew</h2>
-            <p className="mt-1 text-sm text-muted">New days start after your current period ends. Nothing renews automatically.</p>
+            <p className="mt-1 text-sm text-muted">The {daysLeft} {daysLeft === 1 ? 'day' : 'days'} you have left {daysLeft === 1 ? 'is' : 'are'} kept: new days are added to them, with any plan. Nothing renews automatically.</p>
             {open && <Notice kind="info" className="mt-3">You have an unfinished order. <Link to={`/checkout/${open.id}`} className="font-medium underline">Continue it</Link> instead of starting another.</Notice>}
             {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} onRetry={() => plans.refetch()} /> : plans.data.length === 0 ? (
               <Notice kind="info" className="mt-4" title="Membership is not open yet">
@@ -234,10 +247,11 @@ export function MembershipPage() {
                 {plans.data.map((p) => (
                   <li key={p.id} className="rounded-lg border border-line px-3 py-2.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm"><span className="font-medium">{p.name}</span><span className="block text-muted">{formatPrice(p.price_minor)} · {p.duration_days} days</span></span>
+                      <span className="text-sm"><span className="font-medium">{p.name}</span><span className="block text-muted">{p.sale && <><s><span className="sr-only">Normal price </span>{formatPrice(p.price_minor)}</s>{' '}</>}{formatPrice(planPrice(p))}, {p.duration_days} days</span></span>
                       <Button size="sm" variant="secondary" loading={checkout.isPending && checkout.variables?.productId === p.id}
                         onClick={() => checkout.mutate({ kind: 'plan', productId: p.id })}>Renew</Button>
                     </div>
+                    <SaleEnds plan={p} />
                     <details className="mt-2 border-t border-line pt-2">
                       <summary className="cursor-pointer text-sm font-medium text-accent-text">Included benefits</summary>
                       <div className="pt-2"><Benefits plan={p} courses={p.courseTitles} /></div>

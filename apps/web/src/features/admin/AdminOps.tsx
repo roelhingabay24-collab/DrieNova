@@ -10,7 +10,8 @@ import { Badge, Card, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader 
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { db, friendlyError } from '@/lib/supabase';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, ReasonAction, Section, Table } from './shared';
 
 const DAY = 86_400_000;
 
@@ -90,19 +91,19 @@ const SCOPE = { all: 'everything', course: 'one course', plan: 'one plan' } as c
 export function AdminPromotionsPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [creating, setCreating] = useState(false);
   const empty = { code: '', label: '', type: 'percent', value: '', scope: 'all', product: '', starts: '', ends: '', max: '', enabled: false };
   const [f, setF] = useState(empty);
   const [error, setError] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
   const promos = useQuery({
-    queryKey: ['admin-promos', page],
+    queryKey: ['admin-promos', page, size],
     queryFn: async () => {
-      const p = await db().from('promotions').select('*').order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
-      if (p.error) throw p.error;
-      const rows = p.data as Promotion[];
-      const visible = rows.slice(0, ADMIN_PAGE_SIZE);
+      const p = await db().from('promotions').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * size, (page + 1) * size);
+      const rows = readPage<Promotion>(p);
+      const visible = rows.slice(0, size);
       const ids = visible.map((row) => row.id);
       const counts = new Map<string, number>();
       if (ids.length) {
@@ -110,7 +111,7 @@ export function AdminPromotionsPage() {
         if (used.error) throw used.error;
         (used.data as { promotion_id: string; used: number }[]).forEach((row) => counts.set(row.promotion_id, row.used));
       }
-      return { rows: visible.map((row) => ({ ...row, used: counts.get(row.id) ?? 0 })), hasNext: rows.length > ADMIN_PAGE_SIZE };
+      return { rows: visible.map((row) => ({ ...row, used: counts.get(row.id) ?? 0 })), hasNext: rows.length > size, total: rows.total };
     },
   });
   const products = useQuery({
@@ -173,7 +174,7 @@ export function AdminPromotionsPage() {
               ))}
             </Table>
           )}
-          {promos.data && <ListPages page={page} hasNext={promos.data.hasNext} onPage={setPage} />}
+          {promos.data && <ListPages page={page} hasNext={promos.data.hasNext} total={promos.data.total} size={size} noun="promotions" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
         </Section>
         {creating && <EditorDialog title="New promotion" onDismiss={() => setCreating(false)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
@@ -361,12 +362,14 @@ export function AdminMembersPage() {
 
 export function AdminModerationPage() {
   const qc = useQueryClient();
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const reports = useQuery({
-    queryKey: ['admin-reports'],
+    queryKey: ['admin-reports', page, size],
     queryFn: async () => {
-      const { data, error } = await db().from('reports').select('*').eq('status', 'open').order('created_at').limit(50);
-      if (error) throw error;
-      const rows = data as { id: string; target_type: 'post' | 'comment' | 'user'; target_id: string; reason: string; created_at: string }[];
+      const found = readPage<{ id: string; target_type: 'post' | 'comment' | 'user'; target_id: string; reason: string; created_at: string }>(
+        await db().from('reports').select('*', { count: 'exact' }).eq('status', 'open').order('created_at').order('id').range(page * size, (page + 1) * size));
+      const rows = found.slice(0, size);
       const postIds = rows.filter((r) => r.target_type === 'post').map((r) => r.target_id);
       const commentIds = rows.filter((r) => r.target_type === 'comment').map((r) => r.target_id);
       const [posts, comments] = await Promise.all([
@@ -375,7 +378,7 @@ export function AdminModerationPage() {
       ]);
       const bodies = new Map<string, { body: string; moderation_status: string }>();
       [...(posts.data ?? []), ...(comments.data ?? [])].forEach((x: any) => bodies.set(x.id, x));
-      return rows.map((r) => ({ ...r, target: bodies.get(r.target_id) }));
+      return { rows: rows.map((r) => ({ ...r, target: bodies.get(r.target_id) })), hasNext: found.length > size, total: found.total };
     },
   });
   const [msg, setMsg] = useState<string | null>(null);
@@ -388,11 +391,11 @@ export function AdminModerationPage() {
     <>
       <PageHeader eyebrow="Community" title="Moderation">Hidden content stays visible to its author with a notice. Removed content cannot be edited.</PageHeader>
       {msg && <Notice kind="error" className="mb-4">{msg}</Notice>}
-      {reports.isPending ? <LoadingBlock /> : reports.isError ? <ErrorNotice error={reports.error} /> : reports.data.length === 0 ? (
-        <EmptyState title="No open reports">Reports from members appear here.</EmptyState>
+      {reports.isPending ? <LoadingBlock /> : reports.isError ? <ErrorNotice error={reports.error} /> : reports.data.rows.length === 0 ? (
+        <EmptyState title={page ? 'No open reports on this page' : 'No open reports'}>{!page && 'Reports from members appear here.'}</EmptyState>
       ) : (
         <div className="space-y-3">
-          {reports.data.map((r) => (
+          {reports.data.rows.map((r) => (
             <Card key={r.id} className="space-y-3 p-5">
               <p className="text-sm text-muted">{r.target_type} reported {formatDateTime(r.created_at)}</p>
               <p className="text-sm"><span className="font-semibold">Reason:</span> {r.reason}</p>
@@ -413,6 +416,7 @@ export function AdminModerationPage() {
           ))}
         </div>
       )}
+      {reports.data && <ListPages page={page} hasNext={reports.data.hasNext} onPage={setPage} total={reports.data.total} size={size} noun="reports" sizes={ADMIN_PAGE_SIZES} onSize={setSize} />}
     </>
   );
 }
@@ -425,6 +429,7 @@ const PERIODS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'La
 export function AdminRevenuePage() {
   const [days, setDays] = useState(30);
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const revenue = useQuery({
     queryKey: ['admin-revenue', days],
     queryFn: async () => {
@@ -453,7 +458,7 @@ export function AdminRevenuePage() {
         </dl>
         <Section title="By day">
           <Table caption="Revenue by day" head={['Day', 'Orders', 'Gross', 'Discounts', '']}>
-            {revenue.data.slice(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE).map((r) => (
+            {revenue.data.slice(page * size, (page + 1) * size).map((r) => (
               <tr key={r.day}>
                 <td className="whitespace-nowrap px-3 py-2">{formatDate(`${r.day}T00:00:00+08:00`)}</td>
                 <td className="px-3 py-2 tabular">{r.paid_orders}</td>
@@ -463,7 +468,7 @@ export function AdminRevenuePage() {
               </tr>
             ))}
           </Table>
-          <ListPages page={page} pages={Math.ceil(revenue.data.length / ADMIN_PAGE_SIZE)} hasNext={(page + 1) * ADMIN_PAGE_SIZE < revenue.data.length} onPage={setPage} />
+          <ListPages page={page} hasNext={(page + 1) * size < revenue.data.length} total={revenue.data.length} size={size} noun="days" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />
         </Section>
         </>
       )}

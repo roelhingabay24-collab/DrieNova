@@ -21,9 +21,13 @@ test('the next lesson leads, with its place, position and one button', async ({ 
   await expect(page.getByRole('heading', { name: 'Market structure' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue lesson' })).toHaveAttribute('href', '/courses/price-action-101/lessons/l2');
   await expect(page.getByRole('link', { name: 'Start Risk First' })).toHaveAttribute('href', '/courses/risk-first/lessons/l9');
-  await expect(page.getByRole('region', { name: 'New videos' }).getByRole('listitem')).toHaveCount(3);
-  await expect(page.getByText('Locked lesson')).toHaveCount(0);
-  await expect(page.getByText('Already watched')).toHaveCount(0);
+  // All five were published in the last 24 hours, so all are there with a New tag, locked and watched ones too.
+  const fresh = page.getByRole('region', { name: 'New videos' });
+  await expect(fresh.getByRole('listitem')).toHaveCount(5);
+  await expect(fresh.getByText('New', { exact: true })).toHaveCount(5);
+  await expect(page.getByText('Member until').or(page.getByText('Membership ends in'))).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Renew' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Play trailer/ })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Payment to follow up' })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
   await shot(page, 'member', info.project.name);
@@ -42,7 +46,7 @@ test('a finished course can be watched again without certificate actions', async
   await page.route('**/rest/v1/rpc/my_course_access**', (r) => r.fulfill({ json: { has_access: true, via_entitlement: true } }));
   await page.route('**/functions/v1/get-signed-media**', (r) => r.fulfill({ json: { url: '/media/drienova-intro.mp4', mediaType: 'video/mp4', expiresIn: 300 } }));
   await page.goto('/learn');
-  await expect(page.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review Price Action 101', exact: true })).toBeVisible();
   await expect(certificates).toHaveCount(0);
   await page.goto('/courses/price-action-101');
   await expect(page.getByRole('link', { name: 'Review course' })).toBeVisible();
@@ -58,6 +62,9 @@ test('a member without courses is sent to the catalog; the light theme works', a
   await page.route('**/rest/v1/entitlements?**', (r) => r.fulfill({ json: [] }));
   await page.goto('/dashboard');
   await expect(page.getByRole('link', { name: 'Browse courses' })).toHaveAttribute('href', '/courses');
+  await expect(page.getByRole('main').getByRole('link', { name: 'See membership' })).toHaveAttribute('href', '/membership');
+  await expect(page.getByText('Every course has a free preview lesson.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Play trailer/ })).toBeVisible();
   await shot(page, 'empty', info.project.name);
   await page.unroute('**/rest/v1/entitlements?**');
   await page.evaluate(() => document.documentElement.classList.remove('dark'));

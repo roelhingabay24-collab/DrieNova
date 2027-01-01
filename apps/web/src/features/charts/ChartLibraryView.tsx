@@ -9,6 +9,7 @@ import { ChartLightbox } from '@/components/ui/chart-lightbox';
 import { useToast } from '@/components/ui/feedback';
 import { SelectField } from '@/components/ui/field';
 import { Badge, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
+import { ListPages, usePageParam, usePageSize } from '@/components/ui/pages';
 import { openSignedMedia } from '@/features/trades/queries';
 import { chartFileName, chartLessonHref, useChartLibrary, useChartSymbols, type ChartFilters } from './queries';
 
@@ -37,15 +38,16 @@ function useFilters(): [ChartFilters, (patch: Partial<ChartFilters>) => void, bo
 
 export function ChartLibraryView() {
   const [filters, setFilters, filtered] = useFilters();
-  const charts = useChartLibrary(filters);
+  const [page, setPage] = usePageParam();
+  const [size, setSize] = usePageSize(4, 8);
+  const charts = useChartLibrary(filters, page, size);
   const symbols = useChartSymbols();
   const [open, setOpen] = useState<LibraryChart | null>(null);
-  const rows = charts.data?.pages.flatMap((p) => p.rows) ?? [];
+  const rows = charts.data?.rows ?? [];
 
   return (
     <>
-      <PageHeader eyebrow="Library" title="Chart library"
-        actions={rows.length > 0 && <span className="text-xs tabular text-muted">{rows.length}{charts.hasNextPage ? '+' : ''} {rows.length === 1 ? 'chart' : 'charts'}</span>}>
+      <PageHeader eyebrow="Library" title="Chart library">
         Annotated charts from the lessons, for study. Each one shows what to notice and why. Education only, not a signal to buy or sell.
       </PageHeader>
       <div className="mb-2">
@@ -69,8 +71,9 @@ export function ChartLibraryView() {
       {charts.isPending ? <LoadingBlock label="Loading charts" /> : charts.isError ? <div className="py-4"><ErrorNotice error={charts.error} onRetry={() => void charts.refetch()} /></div> :
        rows.length === 0 ? (
         <div className="py-4">
-          <EmptyState icon={<ImageIcon />} title={filtered ? 'No charts match these filters' : 'No charts yet'}>
-            {filtered ? 'Try another setup, symbol or timeframe.' : 'Annotated charts from the lessons will appear here.'}
+          <EmptyState icon={<ImageIcon />} title={page > 0 ? 'No charts on this page' : filtered ? 'No charts match these filters' : 'No charts yet'}
+            action={page > 0 ? <Button size="sm" variant="secondary" onClick={() => setPage(0)}>Go to the first page</Button> : undefined}>
+            {page > 0 ? 'The list is shorter now.' : filtered ? 'Try another setup, symbol or timeframe.' : 'Annotated charts from the lessons will appear here.'}
           </EmptyState>
         </div>
       ) : (
@@ -78,11 +81,7 @@ export function ChartLibraryView() {
           <ul aria-label="Charts" className="divide-y divide-line">
             {rows.map((c) => <ChartRow key={c.id} chart={c} onOpen={() => setOpen(c)} />)}
           </ul>
-          {charts.hasNextPage && (
-            <div className="flex justify-center p-4">
-              <Button variant="secondary" size="sm" loading={charts.isFetchingNextPage} onClick={() => void charts.fetchNextPage()}>Load more charts</Button>
-            </div>
-          )}
+          <ListPages label="Chart pages" noun="charts" page={page} hasNext={charts.data.hasNext} total={charts.data.total} onPage={setPage} size={size} sizes={[8, 16, 24]} onSize={setSize} />
         </>
       )}
       <RiskNote className="py-6" />

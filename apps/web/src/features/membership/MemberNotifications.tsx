@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/feedback';
 import { Checkbox } from '@/components/ui/field';
 import { Badge, Card, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
+import { ListPages, readPage } from '@/components/ui/pages';
 import { useAuth } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import { useMemberships } from '@/features/learning/queries';
@@ -17,6 +18,7 @@ type Preferences = Record<keyof typeof categories, boolean>;
 const defaults: Preferences = { payments: false, membership: false, replies: false };
 const events = { payment_approved: 'Payment approved', payment_rejected: 'Payment needs new proof', payment_refunded: 'Payment refunded', comment_reply: 'Reply to your comment',
   mentorship_accepted: 'Your mentorship request was accepted', mentorship_declined: 'Your mentorship request was declined', mentorship_changed: 'Your mentorship session has a new time', mentorship_cancelled: 'Your mentorship session was cancelled' };
+const INBOX_SIZE = 25;
 type Item = { id: string; created_at: string; read_at: string | null; type: keyof typeof events; payload: { order_id?: string; post_id?: string } };
 
 export function MemberNotifications() {
@@ -42,14 +44,13 @@ export function MemberNotifications() {
     ...(current?.payments ? ['payment_approved', 'payment_rejected', 'payment_refunded', 'mentorship_accepted', 'mentorship_declined', 'mentorship_changed', 'mentorship_cancelled'] : []),
     ...(current?.replies ? ['comment_reply'] : []),
   ];
+  const [page, setPage] = useState(0);
   const inbox = useQuery({
-    queryKey: ['payment-notices', userId, types],
+    queryKey: ['payment-notices', userId, types, page],
     enabled: open && Boolean(userId) && types.length > 0,
     queryFn: async () => {
-      const { data, error } = await db().from('notifications').select('id,type,payload,read_at,created_at')
-        .eq('user_id', userId!).in('type', types).order('created_at', { ascending: false }).order('id').limit(25);
-      if (error) throw error;
-      return data as Item[];
+      return readPage<Item>(await db().from('notifications').select('id,type,payload,read_at,created_at', { count: 'exact' })
+        .eq('user_id', userId!).in('type', types).order('created_at', { ascending: false }).order('id').range(page * INBOX_SIZE, (page + 1) * INBOX_SIZE));
     },
   });
   const save = useMutation({
@@ -99,15 +100,16 @@ export function MemberNotifications() {
               <h3 className="text-sm font-semibold">Recent updates</h3>
               {read.isError && <ErrorNotice error={read.error} />}
               {inbox.isPending ? <LoadingBlock /> : inbox.isError ? <ErrorNotice error={inbox.error} onRetry={() => void inbox.refetch()} />
-                : !inbox.data.length ? <p className="mt-2 text-sm text-muted">You’re caught up.</p> : <ul className="divide-y divide-line">
-                  {inbox.data.map((item) => {
+                : !inbox.data.length && !page ? <p className="mt-2 text-sm text-muted">You’re caught up.</p> : <><ul className="divide-y divide-line">
+                  {inbox.data.slice(0, INBOX_SIZE).map((item) => {
                     const target = item.type.startsWith('mentorship_') ? '/mentorship' : item.payload.order_id ? `/checkout/${encodeURIComponent(item.payload.order_id)}` : '/dashboard';
                     return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                       <div><Link to={target} className="font-medium text-accent-text hover:underline">{events[item.type]}</Link><p className="text-xs text-muted">{formatDateTime(item.created_at)}</p></div>
                       {!item.read_at && <div className="flex items-center gap-1"><Badge tone="accent">New</Badge><Button size="sm" variant="ghost" disabled={read.isPending} onClick={() => read.mutate(item.id)}>Mark read</Button></div>}
                     </li>;
                   })}
-                </ul>}
+                </ul>
+                <ListPages label="Notification pages" noun="updates" page={page} hasNext={inbox.data.length > INBOX_SIZE} total={inbox.data.total} size={INBOX_SIZE} onPage={setPage} /></>}
             </section>}
           </div>}
       </div>}

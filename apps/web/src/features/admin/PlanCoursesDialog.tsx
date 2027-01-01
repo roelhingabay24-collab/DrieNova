@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, TextField } from '@/components/ui/field';
 import { EmptyState, ErrorNotice, LoadingBlock, Notice } from '@/components/ui/misc';
 import { db } from '@/lib/supabase';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages } from './shared';
 
 type CourseOption = { id: string; title: string; status: string };
 
@@ -14,6 +15,7 @@ export function PlanCoursesDialog({ plan, onDismiss, onSaved }: {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [selection, setSelection] = useState<CourseOption[] | null>(null);
   const included = useQuery({
     queryKey: ['admin-plan-courses', plan.id],
@@ -26,14 +28,12 @@ export function PlanCoursesDialog({ plan, onDismiss, onSaved }: {
     },
   });
   const options = useQuery({
-    queryKey: ['admin-plan-course-options', search, page],
+    queryKey: ['admin-plan-course-options', search, page, size],
     queryFn: async () => {
-      let query = db().from('courses').select('id,title,status').order('title').order('id')
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      let query = db().from('courses').select('id,title,status', { count: 'exact' }).order('title').order('id')
+        .range(page * size, (page + 1) * size);
       if (search) query = query.ilike('title', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as CourseOption[];
+      return readPage<CourseOption>(await query);
     },
   });
   const selected = selection ?? included.data ?? [];
@@ -78,14 +78,14 @@ export function PlanCoursesDialog({ plan, onDismiss, onSaved }: {
         </form>
         {options.isPending ? <LoadingBlock /> : options.isError ? <ErrorNotice error={options.error} onRetry={() => void options.refetch()} />
           : !options.data.length ? <EmptyState title="No courses found" /> : <ul className="divide-y divide-line border-y border-line">
-            {options.data.slice(0, ADMIN_PAGE_SIZE).map((course) => {
+            {options.data.slice(0, size).map((course) => {
               const checked = selected.some((row) => row.id === course.id);
               return <li key={course.id} className="py-2"><Checkbox label={course.title} hint={course.status !== 'published' ? course.status : undefined}
                 checked={checked} disabled={save.isPending || (!checked && selected.length >= 200)}
                 onChange={() => setSelection(checked ? selected.filter((row) => row.id !== course.id) : [...selected, course])} /></li>;
             })}
           </ul>}
-        {options.data && <ListPages page={page} hasNext={options.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+        {options.data && <ListPages page={page} hasNext={options.data.length > size} total={options.data.total} size={size} noun="courses" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
         {save.error && <Notice kind="error">{save.error.message}</Notice>}
         <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>Save included courses</Button>
       </div>}

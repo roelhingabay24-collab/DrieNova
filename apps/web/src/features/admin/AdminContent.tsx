@@ -24,21 +24,21 @@ import { uploadSizeError } from './uploadLimits';
 import { removeMedia, uploadVideo, useVideoStorage } from './videoStorage';
 import { thumbUrl } from '@/features/videos/queries';
 import { Direction, TradeTicket } from '@/features/trades/TradeTicket';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, Section, Table } from './shared';
 
 // ------------------------------------------------------------------ courses
 
 export function AdminCoursesPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [creating, setCreating] = useState(false);
   const courses = useQuery({
-    queryKey: ['admin-courses', page],
+    queryKey: ['admin-courses', page, size],
     queryFn: async () => {
-      const { data, error } = await db().from('courses').select('id,title,slug,price_minor,status').order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
-      if (error) throw error;
-      return data as Pick<Course, 'id' | 'title' | 'slug' | 'price_minor' | 'status'>[];
+      return readPage<Pick<Course, 'id' | 'title' | 'slug' | 'price_minor' | 'status'>>(await db().from('courses').select('id,title,slug,price_minor,status', { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * size, (page + 1) * size));
     },
   });
   const [form, setForm] = useState({ title: '', slug: '', price: '' });
@@ -66,7 +66,7 @@ export function AdminCoursesPage() {
             <EmptyState title={page ? 'No courses on this page' : 'No courses yet'} />
           ) : (
             <Table caption="Courses" head={['Title', 'Price', 'Status', '']}>
-              {courses.data.slice(0, ADMIN_PAGE_SIZE).map((c) => (
+              {courses.data.slice(0, size).map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5"><span className="font-medium">{c.title}</span><span className="block font-mono text-xs text-muted">/{c.slug}</span></td>
                   <td className="px-3 py-2.5 tabular">{formatMinor(c.price_minor)}</td>
@@ -76,7 +76,7 @@ export function AdminCoursesPage() {
               ))}
             </Table>
           )}
-          {courses.data && <ListPages page={page} hasNext={courses.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+          {courses.data && <ListPages page={page} hasNext={courses.data.length > size} total={courses.data.total} size={size} noun="courses" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
         </Section>
         {creating && <EditorDialog title="New course" onDismiss={() => setCreating(false)} busy={create.isPending}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate(); }}>
@@ -744,20 +744,19 @@ export function AdminTradesPage() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<'visible' | 'archive' | 'drafts'>('visible');
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<TradeSummary | null>(null);
   const trades = useQuery({
-    queryKey: ['admin-trades', filter, page],
+    queryKey: ['admin-trades', filter, page, size],
     queryFn: async () => {
       const now = new Date().toISOString();
-      let q = db().from('trade_posts').select('id,instrument,direction,timeframe,status,published_at,expires_at')
-        .order('created_at', { ascending: false }).order('id', { ascending: false }).range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      let q = db().from('trade_posts').select('id,instrument,direction,timeframe,status,published_at,expires_at', { count: 'exact' })
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).range(page * size, (page + 1) * size);
       if (filter === 'drafts') q = q.is('published_at', null);
       else if (filter === 'visible') q = q.gt('expires_at', now);
       else q = q.lte('expires_at', now);
-      const { data, error } = await q;
-      if (error) throw error;
-      return data as TradeSummary[];
+      return readPage<TradeSummary>(await q);
     },
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin-trades'] });
@@ -795,7 +794,7 @@ export function AdminTradesPage() {
             <EmptyState title="Nothing here">{filter === 'archive' ? 'Expired posts appear here. Members can no longer see them.' : 'Posts you create appear here.'}</EmptyState>
           ) : (
             <Table caption="Journal entries" head={['Entry', 'Status', '']}>
-              {trades.data.slice(0, ADMIN_PAGE_SIZE).map((t) => (
+              {trades.data.slice(0, size).map((t) => (
                 <tr key={t.id}>
                   <td className="px-3 py-3">
                     <span className="block font-semibold">{t.instrument}</span>
@@ -810,7 +809,7 @@ export function AdminTradesPage() {
               ))}
             </Table>
           )}
-          {trades.data && <ListPages page={page} hasNext={trades.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+          {trades.data && <ListPages page={page} hasNext={trades.data.length > size} total={trades.data.total} size={size} noun="entries" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
         </Section>
     </>
   );

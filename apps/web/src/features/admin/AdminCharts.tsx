@@ -16,7 +16,8 @@ import { CHART_COLUMNS } from '@/features/charts/queries';
 import { chartSourceError, prepareChartImage, type PreparedChart } from '@/features/charts/prepareChartImage';
 import { openSignedMedia } from '@/features/trades/queries';
 import { failedUploadMessage } from './uploadCleanup';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, Section, Table } from './shared';
 
 const BUCKET = 'chart-library';
 const LIST_COLUMNS = 'id, title, symbol, timeframe, setup, published_at, created_at';
@@ -55,6 +56,7 @@ export function AdminChartsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [setupFilter, setSetupFilter] = useState<ChartSetup | ''>('');
 
   useEffect(() => {
@@ -65,14 +67,12 @@ export function AdminChartsPage() {
   }, [prepared]);
 
   const charts = useQuery({
-    queryKey: ['admin-charts', setupFilter, page],
+    queryKey: ['admin-charts', setupFilter, page, size],
     queryFn: async () => {
-      let query = db().from('chart_library').select(LIST_COLUMNS).order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      let query = db().from('chart_library').select(LIST_COLUMNS, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * size, (page + 1) * size);
       if (setupFilter) query = query.eq('setup', setupFilter);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as ChartSummary[];
+      return readPage<ChartSummary>(await query);
     },
   });
   const lessons = useQuery({
@@ -214,7 +214,7 @@ export function AdminChartsPage() {
         {charts.isPending ? <LoadingBlock /> : charts.isError ? <ErrorNotice error={charts.error} onRetry={() => charts.refetch()} /> :
          charts.data.length === 0 ? <EmptyState icon={<ImageIcon />} title={setupFilter || page ? 'No charts on this page' : 'No charts yet'}>{!setupFilter && !page && 'Add an annotated chart for members to study.'}</EmptyState> : (
           <Table caption="Library charts" head={['Chart', 'Status', '']}>
-            {charts.data.slice(0, ADMIN_PAGE_SIZE).map((c) => (
+            {charts.data.slice(0, size).map((c) => (
               <tr key={c.id}>
                 <td className="px-3 py-2.5">
                   <span className="block font-semibold wrap-anywhere">{c.title}</span>
@@ -228,7 +228,7 @@ export function AdminChartsPage() {
             ))}
           </Table>
         )}
-        {charts.data && <ListPages page={page} hasNext={charts.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+        {charts.data && <ListPages page={page} hasNext={charts.data.length > size} total={charts.data.total} size={size} noun="charts" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
       </Section>
 
       {editorOpen && <EditorDialog title={f.id ? 'Edit chart' : 'Add a chart'} onDismiss={closeEditor} busy={busy}

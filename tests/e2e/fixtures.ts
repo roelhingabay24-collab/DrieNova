@@ -63,7 +63,7 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
     const path = url.pathname;
     const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
     const json = (body: unknown, headers: Record<string, string> = {}) =>
-      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/3', ...headers }, body: JSON.stringify(body) });
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': Array.isArray(body) ? `0-${body.length}/${body.length}` : '0-0/3', ...headers }, body: JSON.stringify(body) });
 
     if (path.startsWith('/auth/v1/user')) return json({ id: USER_ID, email: 'ana@example.test', factors: [] });
     if (path === '/auth/v1/factors' && req.method() === 'POST') return json({
@@ -94,6 +94,10 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
       ],
       orders: [{ id: 'o1', status: 'paid', subtotal_minor: 149900, discount_minor: 14990, total_minor: 134910, currency: 'PHP', created_at: iso(-12), paid_at: iso(-12), order_items: [{ title_snapshot: 'Price Action 101', product_kind: 'course' }] }],
       reports: [],
+      trailers: [{ id: 'tr1', course_id: null, video_path: '/media/trailers/home.mp4', poster_path: '/media/trailers/home.webp', duration_seconds: 15, enabled: true }],
+      'rpc/plan_offers': [],
+      'rpc/qa_today': { locked: !s.member, questions: [] },
+      'rpc/admin_questions': [],
       // SYNTHETIC chart library rows; can_view_chart mirrors the database rule (membership or staff).
       chart_library: [
         { id: 'chart-1', title: 'Liquidity sweep and reclaim', symbol: 'EUR/USD', timeframe: '1H', setup: 'reversal',
@@ -129,6 +133,8 @@ export async function mockSupabase(page: Page, s: Scenario = {}) {
     }
     // The member home asks only for payments still open; the one fixture order is paid.
     if (table === 'orders' && url.searchParams.get('status') === 'eq.pending') body = [];
+    if (table === 'trailers' && url.searchParams.get('course_id')?.startsWith('eq.')) body = [];
+    if (table === 'promotions' && url.searchParams.get('is_plan_sale') === 'eq.true') body = [];
     const idFilter = url.searchParams.get('id');
     if (Array.isArray(body) && idFilter?.startsWith('eq.')) body = body.filter((r) => (r as { id?: string }).id === idFilter.slice(3));
     return json(single && Array.isArray(body) ? body[0] ?? null : body);

@@ -18,8 +18,8 @@ async function sidewaysOverflow(page: Page) {
 
 const groups: { name: string; scenario: Scenario; paths: string[] }[] = [
   { name: 'public', scenario: {}, paths: ['/', '/courses', '/courses/price-action-101', '/pricing', '/login', '/auth/callback', '/legal/payments'] },
-  { name: 'member', scenario: { signedIn: true, member: true }, paths: ['/dashboard', '/learn', '/charts', '/videos', '/membership', '/account'] },
-  { name: 'admin', scenario: { signedIn: true, admin: true, aal: 'aal2' }, paths: ['/admin', '/admin/trades', '/admin/charts', '/admin/payments', '/admin/members', '/admin/invitations', '/admin/account'] },
+  { name: 'member', scenario: { signedIn: true, member: true }, paths: ['/dashboard', '/learn', '/charts', '/videos', '/questions', '/menu', '/courses', '/courses/price-action-101', '/membership', '/account'] },
+  { name: 'admin', scenario: { signedIn: true, admin: true, aal: 'aal2' }, paths: ['/admin', '/admin/trades', '/admin/charts', '/admin/payments', '/admin/members', '/admin/invitations', '/admin/account', '/admin/trailers', '/admin/questions', '/admin/plans'] },
 ];
 
 // One test per page, so a slow page can't use up the time budget of the others.

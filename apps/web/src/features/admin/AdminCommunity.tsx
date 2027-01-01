@@ -11,7 +11,8 @@ import { Badge, EmptyState, ErrorNotice, LoadingBlock, Notice, PageHeader } from
 import { useAuth } from '@/lib/auth';
 import { db, friendlyError } from '@/lib/supabase';
 import { CommentThread, KIND_LABEL, POST_COLUMNS, PostContent, useStaffIds, withAuthors } from '../community/parts';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, Table } from './shared';
 import { failedUploadMessage } from './uploadCleanup';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from './uploadLimits';
 
@@ -54,16 +55,15 @@ export function AdminCommunityPage() {
   }
   const closeEditor = () => { setEditorOpen(false); setD(empty); setFiles([]); setErrors({}); setEditorError(null); };
 
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const posts = useQuery({
-    queryKey: ['admin-community', drafts, page],
+    queryKey: ['admin-community', drafts, page, size],
     queryFn: async () => {
-      const query = db().from('community_posts').select('id,title,published_at,pinned_at,moderation_status,kind,created_at,comments_enabled')
+      const query = db().from('community_posts').select('id,title,published_at,pinned_at,moderation_status,kind,created_at,comments_enabled', { count: 'exact' })
         .order('pinned_at', { ascending: false, nullsFirst: false })
         .order(drafts ? 'created_at' : 'published_at', { ascending: false }).order('id')
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
-      const { data, error } = await (drafts ? query.is('published_at', null) : query.not('published_at', 'is', null));
-      if (error) throw error;
-      return data as Summary[];
+        .range(page * size, (page + 1) * size);
+      return readPage<Summary>(await (drafts ? query.is('published_at', null) : query.not('published_at', 'is', null)));
     },
   });
   const detail = useQuery({
@@ -180,7 +180,7 @@ export function AdminCommunityPage() {
           {posts.isPending ? <LoadingBlock label="Loading posts" /> : posts.isError ? <ErrorNotice error={posts.error} onRetry={() => posts.refetch()} /> :
            posts.data.length === 0 ? <EmptyState icon={<MessageCircle className="size-7" />} title={drafts ? 'No drafts on this page' : 'No published posts on this page'} /> : (
             <Table caption="Community posts" head={['Post', 'Status', '']}>
-              {posts.data.slice(0, ADMIN_PAGE_SIZE).map((post) => <tr key={post.id}>
+              {posts.data.slice(0, size).map((post) => <tr key={post.id}>
                 <td className="px-3 py-3 wrap-anywhere">
                   <p className="font-semibold">{post.title || 'Untitled post'}</p>
                   <p className="text-xs text-muted">{KIND_LABEL[post.kind]} · {formatDate(post.published_at ?? post.created_at)}</p>
@@ -190,7 +190,7 @@ export function AdminCommunityPage() {
               </tr>)}
             </Table>
           )}
-          {posts.data && <ListPages page={page} hasNext={posts.data.length > ADMIN_PAGE_SIZE} onPage={(next) => navigate(drafts, next)} />}
+          {posts.data && <ListPages page={page} hasNext={posts.data.length > size} total={posts.data.total} size={size} noun="posts" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={(next) => navigate(drafts, next)} />}
         </div>
         {selected && <EditorDialog title="Community post" onDismiss={closeDetails} busy={patch.isPending}>
           {detail.isPending ? <LoadingBlock /> : detail.isError ? <ErrorNotice error={detail.error} onRetry={() => void detail.refetch()} /> : (() => {

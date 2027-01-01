@@ -1,4 +1,4 @@
-import { formatMinutes, type Video, type VideoCategory } from '@drienova/shared';
+import { formatMinutes, VIDEO_ACCESS_LABEL, type Video, type VideoCategory } from '@drienova/shared';
 import { Lock, Play } from 'lucide-react';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { cn } from '@/lib/cn';
@@ -10,8 +10,18 @@ const SINGULAR: Record<VideoCategory, string> = {
 };
 export const categoryLabel = (c: VideoCategory) => SINGULAR[c];
 
-/** A video's picture with its length, lock and how far the member got. */
-export function VideoThumb({ video, progress }: { video: Video; progress?: Progress }) {
+/** What opens a locked video. */
+export const lockedNote = (v: Video) => (v.access === 'course_buyers' && v.courses ? `With ${v.courses.title}` : VIDEO_ACCESS_LABEL[v.access]);
+
+const DAY_MS = 86_400_000;
+/** Videos carry a New tag for 24 hours after they are published (owner, 2027-01-02). */
+export const isNew = (publishedAt: string | null | undefined, now = Date.now()) => {
+  const age = publishedAt ? now - new Date(publishedAt).getTime() : NaN;
+  return age >= 0 && age < DAY_MS;
+};
+
+/** A video's picture with its length, New tag, lock and how far the member got. */
+export function VideoThumb({ video, progress }: { video: Pick<Video, 'id' | 'thumbnail_path' | 'duration_seconds' | 'can_watch' | 'publish_at'>; progress?: Progress }) {
   const src = thumbUrl(video.thumbnail_path);
   const pct = progress && !progress.completed_at && video.duration_seconds ? Math.min(100, (progress.position_seconds / video.duration_seconds) * 100) : 0;
   return (
@@ -28,8 +38,9 @@ export function VideoThumb({ video, progress }: { video: Video; progress?: Progr
         </span>
       )}
       {!video.can_watch && (
-        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] text-white"><Lock aria-hidden className="size-3" /> Locked</span>
+        <span className="absolute inset-0 m-auto grid size-9 place-items-center rounded-full bg-black/60 text-white"><Lock aria-hidden className="size-4.5" /><span className="sr-only">Locked</span></span>
       )}
+      {isNew(video.publish_at) && <span className="absolute top-1.5 left-1.5 rounded bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-ink">New</span>}
       {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/30"><span className="block h-full bg-accent" style={{ width: `${pct}%` }} /></span>}
     </div>
   );

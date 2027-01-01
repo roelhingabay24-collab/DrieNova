@@ -38,6 +38,8 @@ Do **not** run `supabase/seed.sql` against production. It is synthetic demo cont
 
 In the Table Editor, confirm RLS is enabled on every public table, including `notification_preferences` and `lesson_practice`. Check the Security Advisor for RLS findings.
 
+**Member home release (ADR 0020):** apply `20270102000100` and `20270102000200` before the web app goes live. No edge function or setting changes.
+
 ## 3. Auth settings (Dashboard → Authentication)
 
 - **URL configuration.** Set the Site URL to `https://app.drienova.workers.dev`. Redirect URLs: `https://app.drienova.workers.dev/**`, and `http://localhost:5174/**` while testing locally. 

@@ -84,7 +84,7 @@ export function Checkbox({ label, hint, ...rest }: InputHTMLAttributes<HTMLInput
   const id = useId();
   return (
     <div className="flex items-start gap-3">
-      <input id={id} type="checkbox" className="mt-1 size-5 cursor-pointer accent-[var(--accent)]" {...rest} />
+      <input id={id} type="checkbox" className="mt-1 size-5 shrink-0 cursor-pointer accent-[var(--accent)]" {...rest} />
       <label htmlFor={id} className="cursor-pointer text-sm">
         <span className="font-medium">{label}</span>
         {hint && <span className="block text-muted">{hint}</span>}

@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
 import { Card } from '@/components/ui/misc';
+import { ListPages } from '@/components/ui/pages';
 
 export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
@@ -89,24 +90,8 @@ export function EditorDialog({ title, description, onDismiss, children, busy = f
 
 export const ADMIN_PAGE_SIZE = 20;
 
-export function ListPages({ page, hasNext, onPage, pages }: { page: number; hasNext: boolean; onPage: (page: number) => void; pages?: number }) {
-  if (!page && !hasNext) return null;
-  // Lists without a count fetch one extra row, so only the next page is known.
-  const end = Math.max(page + 1, pages ?? page + (hasNext ? 2 : 1));
-  const start = Math.max(0, Math.min(page - 2, end - 5));
-  return (
-    <nav aria-label="List pages" className="mt-4 flex flex-wrap items-center justify-center gap-1 border-t border-line pt-4 text-sm text-muted">
-      <Button size="sm" variant="secondary" aria-label="Previous" disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft aria-hidden className="size-4" /><span className="hidden sm:inline">Previous</span></Button>
-      <span className="sr-only" aria-live="polite">Page {page + 1}</span>
-      {Array.from({ length: Math.min(5, end - start) }, (_, i) => start + i).map((n) => (
-        <button key={n} type="button" aria-label={`Page ${n + 1}`} aria-current={n === page ? 'page' : undefined}
-          className="min-h-10 min-w-9 cursor-pointer rounded-lg px-1 font-medium tabular-nums hover:bg-surface-2 aria-[current=page]:bg-accent aria-[current=page]:text-accent-ink"
-          onClick={() => { if (n !== page) onPage(n); }}>{n + 1}</button>
-      ))}
-      <Button size="sm" variant="secondary" aria-label="Next" disabled={!hasNext} onClick={() => onPage(page + 1)}><span className="hidden sm:inline">Next</span><ChevronRight aria-hidden className="size-4" /></Button>
-    </nav>
-  );
-}
+export { ListPages };
+export const ADMIN_PAGE_SIZES = [10, 20, 50] as const;
 
 /** Inline confirm with a mandatory audit reason, used for every access-changing admin action. */
 export function ReasonAction({ label, onConfirm, variant = 'secondary', busy }: {

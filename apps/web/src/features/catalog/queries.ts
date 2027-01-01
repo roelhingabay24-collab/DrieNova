@@ -1,5 +1,6 @@
 import type { Chapter, Course, Lesson, Plan } from '@drienova/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 
 /** The catalog changes rarely, and checkout always takes its price from the database. */
@@ -76,18 +77,36 @@ export function useCourseAccess(courseId: string | undefined, userId: string | n
   });
 }
 
+/** The price a plan has for this person right now, when a promotion lowers it. */
+export interface PlanSale { total_minor: number; ends_at: string | null }
+type WithSale = { price_minor: number; sale?: PlanSale | null };
+/** What someone pays now. Checkout still decides the price in the database. */
+export const planPrice = (p: WithSale) => p.sale?.total_minor ?? p.price_minor;
+const current = (sale: PlanSale | null) => (sale && (!sale.ends_at || new Date(sale.ends_at).getTime() > Date.now()) ? sale : null);
+
 export function usePlans() {
+  const { userId } = useAuth();
   return useQuery({
-    queryKey: ['plans'],
-    staleTime: CATALOG_FRESH_MS,
+    // By person: each one gets a sale price once.
+    queryKey: ['plans', userId],
+    staleTime: 60_000,
+    // While a sale runs, an open page goes back to the normal price by itself.
+    refetchInterval: (query) => (query.state.data?.some((p) => p.sale) ? 60_000 : false),
     enabled: isConfigured,
+    select: (plans) => plans.map((p) => ({ ...p, sale: current(p.sale) })),
     queryFn: async () => {
-      const { data, error } = await db().from('plans')
-        .select('id,slug,name,description,price_minor,currency,duration_days,includes_trade_feed,includes_community,enabled,plan_courses(courses(id,title,status))')
-        .eq('enabled', true).order('price_minor').order('id');
+      const [{ data, error }, offers] = await Promise.all([
+        db().from('plans')
+          .select('id,slug,name,description,price_minor,currency,duration_days,includes_trade_feed,includes_community,enabled,plan_courses(courses(id,title,status))')
+          .eq('enabled', true).order('price_minor').order('id'),
+        db().rpc('plan_offers'),
+      ]);
       if (error) throw error;
+      // Without the offers the normal prices show; the order itself still gets the sale price.
+      const sales = new Map((Array.isArray(offers.data) ? offers.data as (PlanSale & { plan_id: string })[] : []).map((o) => [o.plan_id, { total_minor: o.total_minor, ends_at: o.ends_at }]));
       return (data as unknown as (Plan & { plan_courses?: { courses: { id: string; title: string; status: string } | null }[] })[]).map(({ plan_courses, ...plan }) => ({
         ...plan,
+        sale: sales.get(plan.id) ?? null,
         courseTitles: (plan_courses ?? []).flatMap(({ courses }) => courses?.status === 'published' ? [courses.title] : []).sort(),
       }));
     },

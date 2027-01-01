@@ -12,6 +12,8 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `20261231000100`, `…0200_group_mentorship.sql` | `mentorship_sessions`, `mentorship_links` (staff only), `mentorship_requests`, `mentorship_bookings`; seat holds, credits and moves; member and staff RPCs (ADR 0016) |
 | `20261231000300_course_intro_and_library_videos.sql` | `chapters.is_intro` (always position 0), `lesson_assets.video_id`, `authorize_media` for library videos in lessons (ADR 0017) |
 | `20270101000100_videos_on_r2.sql` | `r2_files` (space used on Cloudflare R2), `bucket` on `videos`, storage limit, `authorize_media` for R2 files (ADR 0018) |
+| `20270102000100_days_add_up_and_plan_sales.sql` | `private.next_membership_period` (days left are always kept), plan sales on `promotions`, `plan_offers`, `lessons.published_at` (ADR 0020) |
+| `20270102000200_questions_and_trailers.sql` | `qa_questions`, `qa_answers` (RPC only), `trailers`, public bucket `trailers` (ADR 0020) |
 
 ## Access model
 
@@ -44,6 +46,10 @@ Version 0.1 (2026-12-06). Postgres is hosted on Supabase. Migrations live in `su
 | `admin_mentorship_sessions`, `admin_save_mentorship_session`, `admin_decline_mentorship_request`, `admin_cancel_mentorship_session` | admin (aal2) | Create, change and cancel group sessions; answer requests |
 | `admin_add_course_video`, `admin_order_course` | admin (aal2) | Add a lesson with its video; save the order of a whole course |
 | `admin_video_storage`, `admin_reserve_r2_file`, `admin_r2_deletable` | admin (aal2) | Space used, reserve space for an upload, check that a file is unused |
+| `plan_offers()` | anon, authenticated | What each plan costs this person now, with the promotion checkout would use |
+| `admin_set_plan_sale`, `admin_end_plan_sale` | admin (aal2) | One sale per plan: price, start and end |
+| `qa_today()`, `answer_question(id, choice)` | authenticated | Active members only; the right answer comes after answering |
+| `admin_questions`, `admin_save_question`, `admin_repost_question`, `admin_delete_question` | admin (aal2) | Questions and their results; answers are fixed once somebody has answered |
 | `unused_r2_files` | service role | Files to clear: unused for more than a day |
 
 ## Settings (validated ranges)

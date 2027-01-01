@@ -1,7 +1,7 @@
 import { formatPrice } from '@drienova/shared';
 import { BookOpen, Check, CheckCircle2, ChevronDown, Clock, Lock, PlayCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { ConfigNotice } from '@/app/guards';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -12,7 +12,12 @@ import { Container } from '@/layouts/Layouts';
 import { useCheckout } from '@/features/checkout/useCheckout';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { RiskNote } from '@/components/brand';
-import { CourseRow } from './CourseCard';
+import { ListPages, pageOf, usePageParam, usePageSize } from '@/components/ui/pages';
+import { CourseTabs } from '@/features/learning/CourseTabs';
+import { useMemberships } from '@/features/learning/queries';
+import { TrailerPlayer } from '@/features/trailers/TrailerPlayer';
+import { useTrailer } from '@/features/trailers/queries';
+import { CourseLineRow, CourseRow } from './CourseCard';
 import { thumbUrl } from '../videos/queries';
 import { courseStats, formatDuration, formatRunTime, useCourse, useCourseAccess, useCourses, usePlans } from './queries';
 import { PricingCards, PricingFaq, PromoField } from '../membership/PricingCards';
@@ -20,6 +25,10 @@ import { PricingCards, PricingFaq, PromoField } from '../membership/PricingCards
 export function CatalogPage() {
   const inApp = useContext(AppShellContext);
   const courses = useCourses();
+  const [page, setPage] = usePageParam();
+  const [size, setSize] = usePageSize(6);
+  const shown = pageOf(courses.data ?? [], page, size);
+  const Row = inApp ? CourseLineRow : CourseRow;
   const grid = (
     <>
       <ConfigNotice />
@@ -30,9 +39,10 @@ export function CatalogPage() {
           Courses appear here as soon as they are published.
         </EmptyState>
       ) : (
-        <ul className="border-t border-line">
-          {courses.data.map((c) => <CourseRow key={c.id} course={c} headingLevel={2} />)}
-        </ul>
+        <>
+          <ul aria-label="Courses" className={inApp ? 'divide-y divide-line' : 'border-t border-line'}>{shown.rows.map((c) => <Row key={c.id} course={c} headingLevel={2} />)}</ul>
+          <ListPages label="Course pages" noun="courses" {...shown} onPage={setPage} size={size} sizes={[6, 12, 24]} onSize={setSize} />
+        </>
       )}
     </>
   );
@@ -40,10 +50,10 @@ export function CatalogPage() {
   if (inApp) {
     return (
       <>
-        <PageHeader title="Course catalog" actions={<ButtonLink to="/learn" variant="secondary" size="sm">Your courses</ButtonLink>}>
-          One-time purchase with no end date. Every course includes free preview lessons.
-        </PageHeader>
+        <PageHeader title="Courses" />
+        <CourseTabs />
         <div className="pb-8">{grid}</div>
+        <p className="pb-4 text-sm text-muted">You buy a course once and keep it, with no end date.</p>
       </>
     );
   }
@@ -68,6 +78,9 @@ export function CourseDetailPage() {
   const course = useCourse(slug);
   const access = useCourseAccess(course.data?.id, userId);
   const checkout = useCheckout();
+  const member = Boolean(useMemberships().data?.summary.activeUntil);
+  // Only for people who cannot open the course yet.
+  const trailer = useTrailer(course.data?.id, access.data?.has_access === false);
   const [promo, setPromo] = useState('');
   // Disclosed before purchase: a course included in a membership is only open while the membership lasts.
   const inPlans = useQuery({
@@ -110,9 +123,33 @@ export function CourseDetailPage() {
   // The introduction is the chapter at position 0 (ADR 0017).
   const hasIntro = c.chapters[0]?.sort_order === 0;
 
+  const cover = <CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path)} />;
+  const previewButton = firstPreview && (
+    <ButtonLink to={`/courses/${c.slug}/lessons/${firstPreview.id}`} variant="secondary" size="lg" className="w-full">
+      <PlayCircle aria-hidden className="size-4" /> {hasIntro && firstPreview === lessons[0] ? 'Watch the introduction' : 'Watch a free preview'}
+    </ButtonLink>
+  );
+  const buy = (e: FormEvent) => { e.preventDefault(); checkout.mutate({ kind: 'course', productId: c.id, promoCode: promo || undefined }); };
+  const buyError = checkout.isError && <Notice kind="error">{(checkout.error as Error).message}</Notice>;
+  const noLessons = lessons.length === 0 && <Notice title="No lessons published yet">This course has no published lessons at the moment. Lessons are listed on this page as they are released.</Notice>;
+  const payNotes = (
+    <>
+      <div className="space-y-1 text-[13px] text-muted">
+        <p>One-time payment, no end date</p>
+        <p>Pay by bank transfer or e-wallet QR. No card required and no automatic renewal.</p>
+      </div>
+      <p className="text-[13px] text-muted">See the <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund</Link> policies before you buy.</p>
+      {(inPlans.data?.length ?? 0) > 0 && (
+        <p className="text-[13px] text-muted">
+          Also included with {inPlans.data!.join(', ')}, but only while that membership is active. Buying the course keeps your access after a membership ends.
+        </p>
+      )}
+    </>
+  );
+
   const buyBox = (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xl shadow-shade/[0.06]">
-      <div className="aspect-[21/9] lg:aspect-video"><CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path)} /></div>
+      {trailer.data ? <TrailerPlayer trailer={trailer.data} name={c.title} still={cover} /> : <div className="aspect-[21/9] lg:aspect-video">{cover}</div>}
       <div className="p-6">
         {hasAccess ? (
           <>
@@ -135,20 +172,16 @@ export function CourseDetailPage() {
             )}
           </>
         ) : (
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'course', productId: c.id, promoCode: promo || undefined }); }}>
-            {lessons.length === 0 && <Notice title="No lessons published yet">This course has no published lessons at the moment. Lessons are listed on this page as they are released.</Notice>}
+          <form className="space-y-4" onSubmit={buy}>
+            {noLessons}
             <p className="font-display text-4xl font-semibold tabular">{formatPrice(c.price_minor)}</p>
             <Button type="submit" size="lg" className="w-full" loading={checkout.isPending}>
-              {userId ? 'Buy course' : 'Sign in to buy'}
+              {userId ? 'Buy this course' : 'Sign in to buy'}
             </Button>
             {!userId && <p className="text-center text-[13px] text-muted">New here? Your account is created when you sign in with Google.</p>}
-            {firstPreview && (
-              <ButtonLink to={`/courses/${c.slug}/lessons/${firstPreview.id}`} variant="secondary" size="lg" className="w-full">
-                <PlayCircle aria-hidden className="size-4" /> {hasIntro && firstPreview === lessons[0] ? 'Watch the introduction' : 'Watch a free preview'}
-              </ButtonLink>
-            )}
+            {previewButton}
             <PromoField value={promo} onChange={setPromo} />
-            {checkout.isError && <Notice kind="error">{(checkout.error as Error).message}</Notice>}
+            {buyError}
             {lessons.length > 0 && (
               <div className="border-t border-line pt-4 text-sm">
                 <h2 className="font-semibold">What you get</h2>
@@ -157,16 +190,7 @@ export function CourseDetailPage() {
                 </ul>
               </div>
             )}
-            <div className="space-y-1 border-t border-line pt-4 text-[13px] text-muted">
-              <p>One-time payment, no end date</p>
-              <p>Pay by bank transfer or e-wallet QR. No card required and no automatic renewal.</p>
-            </div>
-            <p className="text-[13px] text-muted">See the <Link to="/legal/payments" className="underline underline-offset-4 hover:text-ink">payment</Link> and <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund</Link> policies before you buy.</p>
-            {(inPlans.data?.length ?? 0) > 0 && (
-              <p className="border-t border-line pt-4 text-[13px] text-muted">
-                Also included with {inPlans.data!.join(', ')}, but only while that membership is active. Buying the course keeps your access after a membership ends.
-              </p>
-            )}
+            <div className="space-y-4 border-t border-line pt-4">{payNotes}</div>
           </form>
         )}
       </div>
@@ -236,11 +260,37 @@ export function CourseDetailPage() {
     </div>
   );
 
+  if (inApp && !access.isPending && !hasAccess) {
+    return (
+      <>
+        <PageHeader title={c.title} back={{ to: '/courses', label: 'All courses' }} />
+        <section aria-label="Buy this course" className="grid gap-6 py-5 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-10">
+          {trailer.data ? <TrailerPlayer trailer={trailer.data} name={c.title} still={cover} /> : <div className="aspect-video overflow-hidden rounded-2xl border border-line">{cover}</div>}
+          <form onSubmit={buy} className="min-w-0 space-y-4">
+            <div>
+              <p className="text-muted">{[stats.lessons > 0 && `${stats.lessons} ${stats.lessons === 1 ? 'lesson' : 'lessons'}`, run].filter(Boolean).join(', ')}</p>
+              {c.summary && <p className="mt-1.5 text-[17px] leading-relaxed">{c.summary}</p>}
+            </div>
+            {noLessons}
+            <div className="grid gap-3">
+              <Button type="submit" size="lg" className="min-h-12 w-full text-base" loading={checkout.isPending}>Buy this course, {formatPrice(c.price_minor)}</Button>
+              {!member && <ButtonLink to="/membership" variant="secondary" size="lg" className="w-full">See membership</ButtonLink>}
+              {previewButton}
+            </div>
+            <PromoField value={promo} onChange={setPromo} />
+            {buyError}
+            {payNotes}
+          </form>
+        </section>
+        <div className="pb-8">{curriculumBody}</div>
+      </>
+    );
+  }
+
   if (inApp) {
     return (
       <>
-        <PageHeader eyebrow="Courses" title={c.title}
-          actions={<ButtonLink to="/learn" variant="ghost" size="sm">Your courses</ButtonLink>}>
+        <PageHeader title={c.title} back={{ to: '/learn', label: 'Your courses' }}>
           {c.summary}
         </PageHeader>
         <div className="grid gap-8 pb-8 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -281,7 +331,7 @@ export function CourseDetailPage() {
 /** The membership terms in the words of the membership and payment policies (features/legal/content.ts). */
 const MEMBERSHIP_TERMS: { term: string; detail: ReactNode }[] = [
   { term: 'How long it lasts', detail: 'The number of days shown on the plan, counted from when your payment is verified.' },
-  { term: 'Renewal', detail: 'Never automatic. To continue, make a new payment. Renewing early adds the new days after your current period ends, so none are lost.' },
+  { term: 'Renewal', detail: 'Never automatic. To continue, make a new payment. Days you still have are always kept: renewing early, or moving to another plan, adds the new days to them.' },
   { term: 'How to pay', detail: 'Bank transfer or e-wallet QR from your own app, then upload the receipt. Every payment is checked by hand. No cards, no gateway, no automatic deductions.' },
   { term: 'When it ends', detail: 'Membership videos, the chart library and courses included only through the plan lock. Your account and any course you bought separately stay.' },
   { term: 'Refunds', detail: <>Covered by the <Link to="/legal/refunds" className="underline underline-offset-4 hover:text-ink">refund and cancellation policy</Link>.</> },
