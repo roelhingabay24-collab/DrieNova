@@ -129,7 +129,7 @@ test('staff can create a hidden plan from the empty state and edit the result', 
   await page.getByLabel(/^Plan name/).fill('Founders Club');
   await page.getByLabel(/^Price \(PHP\)/).fill('499.75');
   await expect(page.getByLabel(/^Plan identifier/)).toHaveValue('founders-club');
-  await expect(page.getByRole('checkbox', { name: /^On sale/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /^Available to buy/ })).not.toBeChecked();
   await page.screenshot({ path: shot('plans-form', info.project.name) });
   await dialog.getByRole('button', { name: 'Create plan' }).click();
   await expect(page.getByText(/identifier is already in use/)).toBeVisible();
@@ -140,7 +140,7 @@ test('staff can create a hidden plan from the empty state and edit the result', 
   expect(plans[0]).toMatchObject({ name: 'Founders Club', slug: 'founders-club-2026', price_minor: 49975, enabled: false });
   await expect(create).toBeVisible();
   await page.getByRole('button', { name: 'Edit Founders Club' }).click();
-  await page.getByRole('checkbox', { name: 'On sale' }).check();
+  await page.getByRole('checkbox', { name: 'Available to buy' }).check();
   await page.getByRole('button', { name: 'Save plan' }).click();
   await expect(page.getByText('Plan saved. New prices apply to new orders only.')).toBeVisible();
   expect(plans[0]!.enabled).toBe(true);

@@ -19,6 +19,7 @@ export function useVideos() {
   return useQuery({
     queryKey: ['videos', userId],
     enabled: isConfigured && Boolean(userId),
+    refetchOnWindowFocus: true, // a video added meanwhile shows when the member comes back to the tab
     queryFn: async () => {
       const { data, error, status } = await db().from('videos').select(VIDEO_COLUMNS)
         .not('publish_at', 'is', null).order('publish_at', { ascending: false }).limit(500);

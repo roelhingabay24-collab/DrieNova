@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { accountUsername } from '@/lib/account-login';
 import { db, friendlyError } from '@/lib/supabase';
 import { useMemberships } from '@/features/learning/queries';
+import { ListPages } from '@/components/ui/pages';
 import { memberPaymentState, useMemberOrders } from '@/features/payments/memberOrders';
 import { paymentCode } from '@/features/payments/provider';
 import { MemberNotifications } from './MemberNotifications';
@@ -128,11 +129,7 @@ export function AccountPage() {
             })}
           </ul></Card>
         )}
-        {(page > 0 || orders.data?.hasNext) && <nav aria-label="Order pages" className="mt-3 flex items-center gap-3">
-          <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-          <span className="text-sm text-muted">Page {page + 1}</span>
-          <Button size="sm" variant="secondary" disabled={!orders.data?.hasNext} onClick={() => setPage(page + 1)}>Next</Button>
-        </nav>}
+        {orders.data && <ListPages label="Order pages" noun="orders" page={page} hasNext={orders.data.hasNext} total={orders.data.total} size={15} onPage={setPage} />}
       </section>
     </>
   );

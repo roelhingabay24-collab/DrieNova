@@ -28,6 +28,7 @@ test.describe('motion', () => {
     await mockSupabase(page, { signedIn: true, member: true });
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Welcome back, Ana.' })).toBeVisible();
+    if (test.info().project.name === 'mobile') await page.getByRole('link', { name: 'Menu', exact: true }).filter({ visible: true }).click();
     await page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Chart library' })).toBeVisible();
     expect(await running(page)).toContain('dn-rise');

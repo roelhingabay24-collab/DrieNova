@@ -54,6 +54,10 @@ const AdminChartsPage = lazy(() => import('@/features/admin/AdminCharts').then((
 const AdminVideosPage = lazy(() => import('@/features/admin/AdminVideos').then((m) => ({ default: m.AdminVideosPage })));
 const VideoLibraryPage = lazy(() => import('@/features/videos/VideoLibraryPage').then((m) => ({ default: m.VideoLibraryPage })));
 const VideoPlayerPage = lazy(() => import('@/features/videos/VideoPlayerPage').then((m) => ({ default: m.VideoPlayerPage })));
+const QaPage = lazy(() => import('@/features/qa/QaPage').then((m) => ({ default: m.QaPage })));
+const MenuPage = lazy(() => import('@/features/menu/MenuPage').then((m) => ({ default: m.MenuPage })));
+const AdminTrailersPage = lazy(() => import('@/features/admin/AdminTrailers').then((m) => ({ default: m.AdminTrailersPage })));
+const AdminQuestionsPage = lazy(() => import('@/features/admin/AdminQuestions').then((m) => ({ default: m.AdminQuestionsPage })));
 const MentorshipPage = lazy(() => import('@/features/mentorship/MentorshipPage').then((m) => ({ default: m.MentorshipPage })));
 const MembershipPage = lazy(() => import('@/features/membership/MembershipPage').then((m) => ({ default: m.MembershipPage })));
 const AdminCommunityPage = lazy(() => import('@/features/admin/AdminCommunity').then((m) => ({ default: m.AdminCommunityPage })));
@@ -139,6 +143,8 @@ export const router = createBrowserRouter([
       { path: 'charts', element: s(<ChartLibraryPage />) },
       { path: 'videos', element: s(<VideoLibraryPage />) },
       { path: 'videos/:videoId', element: s(<VideoPlayerPage />) },
+      { path: 'questions', element: s(<QaPage />) },
+      { path: 'menu', element: s(<MenuPage />) },
       // The member community is switched off (owner, 2026-12-19). Posts and comments stay in the database.
       { path: 'community', element: <Navigate to="/dashboard" replace /> },
       { path: 'mentorship', element: s(<MentorshipPage />) },
@@ -161,6 +167,8 @@ export const router = createBrowserRouter([
       { path: 'plans', element: s(<AdminPlansPage />) },
       { path: 'promotions', element: s(<AdminPromotionsPage />) },
       { path: 'videos', element: s(<AdminVideosPage />) },
+      { path: 'trailers', element: s(<AdminTrailersPage />) },
+      { path: 'questions', element: s(<AdminQuestionsPage />) },
       { path: 'charts', element: s(<AdminChartsPage />) },
       { path: 'community', element: s(<AdminCommunityPage />) },
       { path: 'invitations', element: s(<AdminInvitationsPage />) },

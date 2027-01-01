@@ -10,7 +10,8 @@ import { openSignedMedia } from '@/features/trades/queries';
 import { db, friendlyError } from '@/lib/supabase';
 import { readDuration } from './AdminVideos';
 import { courseError, titleFromFile } from './courseOutline';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages } from './shared';
 import { failedUploadMessage } from './uploadCleanup';
 import { uploadSizeError } from './uploadLimits';
 import { uploadVideo, useVideoStorage, videoHint } from './videoStorage';
@@ -25,19 +26,18 @@ function LibraryPicker({ value, onPick }: { value: LibraryVideo | null; onPick: 
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   useEffect(() => {
     const timer = window.setTimeout(() => { setSearch(text.trim()); setPage(0); }, 300);
     return () => window.clearTimeout(timer);
   }, [text]);
   const videos = useQuery({
-    queryKey: ['admin-library-picker', search, page],
+    queryKey: ['admin-library-picker', search, page, size],
     queryFn: async () => {
-      let query = db().from('videos').select('id, title, duration_seconds').not('object_path', 'is', null)
-        .order('created_at', { ascending: false }).order('id').range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      let query = db().from('videos').select('id, title, duration_seconds', { count: 'exact' }).not('object_path', 'is', null)
+        .order('created_at', { ascending: false }).order('id').range(page * size, (page + 1) * size);
       if (search) query = query.ilike('title', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as LibraryVideo[];
+      return readPage<LibraryVideo>(await query);
     },
   });
   return (
@@ -49,7 +49,7 @@ function LibraryPicker({ value, onPick }: { value: LibraryVideo | null; onPick: 
         <fieldset>
           <legend className="sr-only">Video</legend>
           <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
-            {videos.data.slice(0, ADMIN_PAGE_SIZE).map((v) => (
+            {videos.data.slice(0, size).map((v) => (
               <label key={v.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-surface-2 has-checked:bg-surface-2">
                 <input type="radio" name="library-video" className="size-4 shrink-0 cursor-pointer accent-[var(--accent)]" checked={value?.id === v.id} onChange={() => onPick(v)} />
                 <span className="min-w-0 flex-1 wrap-anywhere">{v.title}</span>
@@ -59,7 +59,7 @@ function LibraryPicker({ value, onPick }: { value: LibraryVideo | null; onPick: 
           </div>
         </fieldset>
       )}
-      {videos.data && <ListPages page={page} hasNext={videos.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+      {videos.data && <ListPages page={page} hasNext={videos.data.length > size} total={videos.data.total} size={size} noun="videos" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
     </div>
   );
 }

@@ -89,6 +89,12 @@ Only admins post (Admin → Community): publish or save a draft, pin, unpin, tur
 
 ## 7. Courses and Video Library
 
+Admin → Trailers: the Home trailer is for people without a membership; a course trailer shows on the course page to people who cannot open the course. MP4 or WebM, up to 30 seconds and 20 MB. Anyone can open a trailer file, so never use a paid lesson.
+
+Admin → Q&A: write a question, mark the right answer and post it. Members see it for 24 hours. After that it moves to "Removed after 24 hours", where Post again opens it for another 24 hours with new results.
+
+Admin → Plans → Edit → Sale price: the lower price, when it starts and when it ends, in Philippine time. The normal price comes back by itself. End sale now stops it early. Started orders keep their price.
+
 Admin → Courses → Edit: the pencil beside a chapter renames it and the bin deletes it. Delete lesson is inside each lesson. Deleting a chapter also deletes its lessons. Deleting a lesson removes its uploaded file, knowledge check and members' progress; Video Library videos stay. The deleted rows are kept in the audit log, but files and progress cannot be brought back. To hide a lesson instead, set its status to Archived.
 
 Admin → Video Library: upload MP4/WebM (up to 50 MB, the Supabase Free limit per file; compress larger ones with `npm run video:compress`; length read from the file), an optional 16:9 thumbnail, a category, who can watch, a publish time (now, scheduled or draft) and an optional end date. Access rules: all members (any active account); membership; buyers of a course (purchase or admin grant; membership alone does not count); membership or that course. Locked videos stay listed with the reason; the file is signed only after `authorize_media('video', id)` passes. Files live in the private `library-media` bucket; mind the free-tier storage limit.

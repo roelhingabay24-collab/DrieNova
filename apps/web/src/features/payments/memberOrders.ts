@@ -1,5 +1,6 @@
 import type { Order } from '@drienova/shared';
 import { useQuery } from '@tanstack/react-query';
+import { readPage } from '@/components/ui/pages';
 import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 
@@ -28,13 +29,11 @@ export function useMemberOrders({ page = 0, size = 15, pendingOnly = false } = {
     enabled: isConfigured && Boolean(userId),
     queryFn: async () => {
       let query = db().from('orders')
-        .select('id,status,provider,discount_minor,total_minor,created_at,order_items(title_snapshot),payment_submissions(status,created_at)')
+        .select('id,status,provider,discount_minor,total_minor,created_at,order_items(title_snapshot),payment_submissions(status,created_at)', { count: 'exact' })
         .eq('user_id', userId!).order('created_at', { ascending: false }).order('id').range(page * size, (page + 1) * size);
       if (pendingOnly) query = query.eq('status', 'pending').eq('provider', 'manual');
-      const { data, error } = await query;
-      if (error) throw error;
-      const rows = data as unknown as MemberOrder[];
-      return { rows: rows.slice(0, size), hasNext: rows.length > size };
+      const rows = readPage<MemberOrder>(await query);
+      return { rows: rows.slice(0, size), hasNext: rows.length > size, total: rows.total };
     },
   });
 }

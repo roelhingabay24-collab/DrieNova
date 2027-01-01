@@ -15,7 +15,8 @@ import { uploadSizeError } from './uploadLimits';
 import { removeMedia, uploadVideo, useVideoStorage, videoHint } from './videoStorage';
 import { openSignedMedia } from '../trades/queries';
 import { thumbUrl, VIDEO_COLUMNS } from '../videos/queries';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, Section, Table } from './shared';
 
 const MAX_THUMB = 2 * 1024 * 1024;
 const needsCourse = (a: VideoAccess) => a === 'course_buyers' || a === 'membership_or_course';
@@ -105,6 +106,7 @@ export function AdminVideosPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [preview, setPreview] = useState<VideoSummary | null>(null);
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const [category, setCategory] = useState<VideoCategory | ''>('');
   const [durationPending, setDurationPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -120,14 +122,12 @@ export function AdminVideosPage() {
   }, [thumb]);
 
   const videos = useQuery({
-    queryKey: ['admin-videos', category, page],
+    queryKey: ['admin-videos', category, page, size],
     queryFn: async () => {
-      let query = db().from('videos').select(LIST_COLUMNS).order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
+      let query = db().from('videos').select(LIST_COLUMNS, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(page * size, (page + 1) * size);
       if (category) query = query.eq('category', category);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as unknown as VideoSummary[];
+      return readPage<VideoSummary>(await query);
     },
   });
   const courses = useQuery({
@@ -273,7 +273,7 @@ export function AdminVideosPage() {
             {videos.isPending ? <LoadingBlock /> : videos.isError ? <ErrorNotice error={videos.error} onRetry={() => videos.refetch()} /> :
              videos.data.length === 0 ? <EmptyState icon={<PlayCircle />} title={category || page ? 'No videos on this page' : 'No videos yet'}>{!category && !page && 'Add a video to save a draft or set a publish date.'}</EmptyState> : (
               <Table caption="Library videos" head={['Video', 'Status', '']}>
-                {videos.data.slice(0, ADMIN_PAGE_SIZE).map((v) => {
+                {videos.data.slice(0, size).map((v) => {
                   const st = status(v);
                   return (
                     <tr key={v.id}>
@@ -291,7 +291,7 @@ export function AdminVideosPage() {
                 })}
               </Table>
             )}
-            {videos.data && <ListPages page={page} hasNext={videos.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+            {videos.data && <ListPages page={page} hasNext={videos.data.length > size} total={videos.data.total} size={size} noun="videos" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
           </Section>
 
           {preview && <PreviewDialog video={preview} onDismiss={() => setPreview(null)} />}

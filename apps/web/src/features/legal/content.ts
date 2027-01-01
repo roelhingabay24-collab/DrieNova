@@ -14,7 +14,8 @@
  * and, once the owner sets one, give a contact email.
  *
  * Every statement about access, renewal, refunds and payments must match the database:
- * - plan periods: `plans.duration_days`; a renewal starts when the current period ends (private.grant_order);
+ * - plan periods: `plans.duration_days`; days left are always kept: a renewal starts when the current period ends, and
+ *   another plan starts at once with the days left added to it (private.next_membership_period);
  * - course purchases: entitlements with no end date;
  * - checkout window: `manual_order_ttl_hours` (shown on the checkout page);
  * - refunds: admin_record_manual_refund ends the access bought with that payment (private.revoke_order).
@@ -40,11 +41,12 @@ export const REPLY_TIME = '1 working day';
 
 /** Each published change, newest first. Add a line whenever a policy changes in substance. */
 export const LEGAL_CHANGES: { date: string; change: string }[] = [
+  { date: '2027-01-02', change: 'Membership: when you move to another plan, the days you have left are added to it. Members can answer trading questions, so the privacy policy now lists those answers. Payments: plans can have a sale price that ends on a stated date.' },
   { date: '2026-12-19', change: 'DrieNova now offers recorded video tutorials only, and the policies were rewritten to match: the tutorial access agreement replaces the earlier agreement, and features that are no longer offered were removed. Reply times, a complaints path and payment records were added; the invoice wording was corrected.' },
   { date: '2026-12-14', change: 'Policies split into membership and access, payments, and refunds; educational disclaimer and intellectual property policy added.' },
 ];
 
-export const LEGAL_UPDATED = '2026-12-19';
+export const LEGAL_UPDATED = '2027-01-02';
 
 export type LegalSection = { heading: string; paragraphs?: string[]; list?: string[]; after?: string[] };
 export type LegalDoc = { title: string; summary: string; draft: boolean; sections: LegalSection[] };
@@ -124,7 +126,7 @@ export const legalDocs: Record<string, LegalDoc> = {
         'You sign in with your Google Account. Your DrieNova account is created the first time you do. An account is for one person and cannot be sold or transferred.',
       ] },
       { heading: 'What you can buy', list: [
-        'A membership plan: access to membership video tutorials, the chart library and any courses the plan lists, for the number of days shown on the plan.',
+        'A membership plan: access to membership video tutorials, the chart library, the trading questions and any courses the plan lists, for the number of days shown on the plan.',
         'A course on its own: the course’s lessons, with no end date.',
       ], after: ['What each plan or course includes is shown on its page and at checkout before you pay.'] },
       { heading: 'When access starts', paragraphs: [
@@ -134,9 +136,10 @@ export const legalDocs: Record<string, LegalDoc> = {
         'A membership lasts for the number of days shown on the plan, counted from the moment your payment is verified.',
         'Memberships never renew automatically and nothing is deducted from your account. To continue, make a new payment.',
         'If you renew while your membership is still active, the new period starts when the current one ends, so no days are lost.',
+        'If you move to another plan while your membership is still active, the new plan starts when your payment is verified and the days you have left are added to it.',
       ] },
       { heading: 'When a membership ends', paragraphs: [
-        'When the period ends, the membership features lock: membership videos, the chart library and courses included only through the plan. Your account stays open, courses you bought separately stay available, and you can renew at any time. Your account shows when your membership ends.',
+        'When the period ends, the membership features lock: membership videos, the chart library, the trading questions and courses included only through the plan. Your account stays open, courses you bought separately stay available, and you can renew at any time. Your account shows when your membership ends.',
       ] },
       { heading: 'Courses you buy', paragraphs: [
         'A course bought on its own has no end date. It stays available while DrieNova offers it; if we ever retire it, the terms explain how we tell you and what remedy applies.',
@@ -275,6 +278,7 @@ export const legalDocs: Record<string, LegalDoc> = {
         'Invitation requests, if you sent one before the request form closed: your name, email and the details you give about your experience.',
         'Account: the name, email address, profile picture link and account identifier Google sends us when you sign in, your display name and, if you turn it on, your two-step verification factor. We never receive your Google password. Accounts made before Google sign-in may also have a username and a password, stored only in hashed form by our authentication provider.',
         'Membership: your orders, payments, access periods, lesson and video progress, and certificates.',
+        'Questions: the answers you choose in the trading questions, so you can see your results. We also count how many people answered each question correctly.',
         'Payment proof: the receipt image or PDF you upload, the reference number, amount, date paid and the account you paid to. Receipts can show your name and part of your account number.',
         'Comments: any comments, replies or reports you posted while DrieNova’s member comments were available. The feature is switched off; existing comments are kept as described below.',
         'Technical: sign-in records, and security and error logs kept by our hosting providers.',

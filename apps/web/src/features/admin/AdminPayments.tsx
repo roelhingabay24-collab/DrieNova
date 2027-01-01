@@ -1,4 +1,4 @@
-import { formatDateTime, formatMinor, parsePesoToMinor, validateSlug, type Plan } from '@drienova/shared';
+import { formatDateTime, formatMinor, isoToManila, manilaToIso, parsePesoToMinor, validateSlug, type Plan } from '@drienova/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Check, Eye, EyeOff, ImagePlus, Landmark, Plus, QrCode, Smartphone, Sparkles } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
@@ -14,7 +14,8 @@ import { ReviewQueue } from './PaymentReviewQueue';
 import { PlanCoursesDialog } from './PlanCoursesDialog';
 import { failedUploadMessage } from './uploadCleanup';
 import { logoUrl, MethodLogo, methodSubtitle, qrUrl, TransferDetails, type PaymentAccount } from '@/features/payments/parts';
-import { ADMIN_PAGE_SIZE, EditorDialog, ListPages, Section, Table } from './shared';
+import { readPage } from '@/components/ui/pages';
+import { ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZES, EditorDialog, ListPages, Section, Table } from './shared';
 
 // ------------------------------------------------------------------ payment methods
 
@@ -93,17 +94,16 @@ function MethodPreview({ f, qrSrc, logoSrc }: { f: typeof blankAccount; qrSrc: s
 
 function AccountsManager() {
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const qc = useQueryClient();
   const confirm = useConfirm();
   const toast = useToast();
   const formId = useId();
   const accounts = useQuery({
-    queryKey: ['admin-payment-accounts', page],
+    queryKey: ['admin-payment-accounts', page, size],
     queryFn: async () => {
-      const { data, error } = await db().from('payment_accounts').select('*').order('sort_order').order('label').order('id')
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
-      if (error) throw error;
-      return data as PaymentAccount[];
+      return readPage<PaymentAccount>(await db().from('payment_accounts').select('*', { count: 'exact' }).order('sort_order').order('label').order('id')
+        .range(page * size, (page + 1) * size));
     },
   });
   const [f, setF] = useState(blankAccount);
@@ -167,7 +167,7 @@ function AccountsManager() {
           <EmptyState title="No payment methods yet">Add the bank or e-wallet account members should pay into. Buyers cannot pay until one is shown.</EmptyState>
         ) : (
           <Table caption="Payment methods" head={['Method', 'Number', 'QR', 'Status', '']}>
-            {accounts.data.slice(0, ADMIN_PAGE_SIZE).map((a) => (
+            {accounts.data.slice(0, size).map((a) => (
               <tr key={a.id}>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-3">
@@ -188,7 +188,7 @@ function AccountsManager() {
             ))}
           </Table>
         )}
-        {accounts.data && <ListPages page={page} hasNext={accounts.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />}
+        {accounts.data && <ListPages page={page} hasNext={accounts.data.length > size} total={accounts.data.total} size={size} noun="methods" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />}
         <p className="mt-4 text-xs text-muted">Methods are never deleted, and replaced QR codes and logos are kept, so every past order still shows the exact details the buyer paid to. Hide a method to stop offering it.</p>
       </Section>
 
@@ -493,13 +493,27 @@ export function AdminPaymentsPage() {
 
 // ------------------------------------------------------------------ plans
 
-function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSaved: () => void; onCancel: () => void; onCourses: () => void }) {
+interface SaleRow { scope_product_id: string; discount_value: number; starts_at: string | null; ends_at: string }
+const SALE_COLUMNS = 'scope_product_id,discount_value,starts_at,ends_at';
+type PlanWithSale = Plan & { sale: SaleRow | null };
+/** A timestamp as a date-and-time input shows it, always in Philippine time, and back. */
+const toInput = (iso: string | null | undefined) => { if (!iso) return ''; const { date, time } = isoToManila(iso); return `${date}T${time}`; };
+const fromInput = (value: string) => manilaToIso(value.slice(0, 10), value.slice(11, 16));
+const SALE_ERRORS: Record<string, string> = {
+  sale_price_invalid: 'The sale price must be lower than the normal price and at least the smallest amount checkout accepts.',
+  sale_time_invalid: 'The sale must end in the future, after it starts.',
+};
+const saleError = (error: { message: string }) => new Error(Object.entries(SALE_ERRORS).find(([code]) => error.message.includes(code))?.[1] ?? friendlyError(error));
+
+function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: PlanWithSale; onSaved: () => void; onCancel: () => void; onCourses: () => void }) {
   const confirm = useConfirm();
   const toast = useToast();
   const initial = {
     name: plan?.name ?? '', description: plan?.description ?? '', price: plan ? (plan.price_minor / 100).toFixed(2) : '',
     days: String(plan?.duration_days ?? 30), slug: null as string | null,
     feed: plan?.includes_trade_feed ?? false, community: plan?.includes_community ?? false, enabled: plan?.enabled ?? false,
+    onSale: Boolean(plan?.sale), salePrice: plan?.sale ? ((plan.price_minor - plan.sale.discount_value) / 100).toFixed(2) : '',
+    saleStarts: toInput(plan?.sale?.starts_at), saleEnds: toInput(plan?.sale?.ends_at),
   };
   const [f, setF] = useState(initial);
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
@@ -515,6 +529,7 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
   const slug = f.slug ?? f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const save = useMutation({
+    onMutate: () => setErrorMessage(null),
     mutationFn: async () => {
       const price_minor = parsePesoToMinor(f.price);
       const days = Number(f.days);
@@ -526,6 +541,9 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
         const slugError = validateSlug(slug);
         if (slugError) throw new Error(slugError);
       }
+      const sale = f.onSale ? { price: parsePesoToMinor(f.salePrice), starts: f.saleStarts ? fromInput(f.saleStarts) : null, ends: fromInput(f.saleEnds) } : null;
+      if (sale && (sale.price === null || sale.price >= price_minor)) throw new Error(SALE_ERRORS.sale_price_invalid);
+      if (sale && (!sale.ends || new Date(sale.ends).getTime() <= Math.max(Date.now(), sale.starts ? new Date(sale.starts).getTime() : 0))) throw new Error(SALE_ERRORS.sale_time_invalid);
       const values = {
         name, description: f.description.trim(), price_minor, duration_days: days,
         includes_trade_feed: f.feed, includes_community: f.community, enabled: f.enabled,
@@ -534,8 +552,23 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
       const { error } = await write.select('id').single();
       if (error?.code === '23505') throw new Error('That plan identifier is already in use. Enter a different one.');
       if (error) throw new Error(friendlyError(new Error(error.message)));
+      if (!plan) return;
+      // Saved again even when only the normal price changed: the sale price stays what the owner typed.
+      const change = sale ? await db().rpc('admin_set_plan_sale', { p_plan_id: plan.id, p_sale_price_minor: sale.price, p_starts_at: sale.starts, p_ends_at: sale.ends })
+        : plan.sale ? await db().rpc('admin_end_plan_sale', { p_plan_id: plan.id }) : null;
+      if (change?.error) throw new Error(`The plan is saved, but the sale is not. ${saleError(change.error).message}`);
     },
     onSuccess: () => { toast.success(plan ? 'Membership plan saved' : 'Membership plan created'); onSaved(); },
+    onError: (e) => setErrorMessage(e.message),
+  });
+  const endSale = useMutation({
+    mutationFn: async () => {
+      if (!await confirm({ title: 'End this sale now?', description: 'Buyers see the normal price again. Orders already started keep the sale price.', confirmLabel: 'End sale', cancelLabel: 'Keep it', tone: 'warn' })) return false;
+      const { error } = await db().rpc('admin_end_plan_sale', { p_plan_id: plan!.id });
+      if (error) throw saleError(error);
+      return true;
+    },
+    onSuccess: (ended) => { if (ended) { toast.success('Sale ended'); onSaved(); } },
     onError: (e) => setErrorMessage(e.message),
   });
   return (
@@ -550,8 +583,23 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
         <TextArea label="Description" className="sm:col-span-2" value={f.description} maxLength={2000} rows={3} onChange={(e) => setF({ ...f, description: e.target.value })} />
         <div className="flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2">
           {/* Journal and community are switched off (owner, 2026-12-19): their plan flags are kept as they are, not offered. */}
-          <Checkbox label="On sale" hint={plan ? undefined : 'Enable when you want members to be able to buy this plan.'} checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
+          <Checkbox label="Available to buy" hint={plan ? undefined : 'Enable when you want members to be able to buy this plan.'} checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
         </div>
+        {plan && (
+          <fieldset className="grid gap-4 border-t border-line pt-4 sm:col-span-2 sm:grid-cols-3">
+            <legend className="sr-only">Sale</legend>
+            <div className="sm:col-span-3"><Checkbox label="Sale price" hint="Buyers see the normal price crossed out and when the sale ends. Then the normal price comes back by itself." checked={f.onSale} onChange={(e) => setF({ ...f, onSale: e.target.checked })} /></div>
+            {f.onSale && (
+              <>
+                <TextField label="Sale price (PHP)" value={f.salePrice} inputMode="decimal" required onChange={(e) => setF({ ...f, salePrice: e.target.value })} />
+                <TextField label="Starts" type="datetime-local" value={f.saleStarts} hint="Empty means now." onChange={(e) => setF({ ...f, saleStarts: e.target.value })} />
+                <TextField label="Ends" type="datetime-local" value={f.saleEnds} required hint="Philippine time." onChange={(e) => setF({ ...f, saleEnds: e.target.value })} />
+                <p className="text-sm text-muted sm:col-span-3">Each person gets the sale price once. An order started before the end keeps its sale price until the order expires.</p>
+              </>
+            )}
+            {plan.sale && <div className="sm:col-span-3"><Button type="button" size="sm" variant="danger" loading={endSale.isPending} disabled={save.isPending} onClick={() => endSale.mutate()}>End sale now</Button></div>}
+          </fieldset>
+        )}
         {errorMessage && <Notice kind="error" className="sm:col-span-2">{errorMessage}</Notice>}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <Button type="submit" loading={save.isPending}>{plan ? 'Save plan' : 'Create plan'}</Button>
@@ -565,24 +613,33 @@ function PlanEditor({ plan, onSaved, onCancel, onCourses }: { plan?: Plan; onSav
 
 export function AdminPlansPage() {
   const qc = useQueryClient();
-  const [editor, setEditor] = useState<Plan | 'new' | null>(null);
-  const [coursePlan, setCoursePlan] = useState<Plan | null>(null);
+  const [editor, setEditor] = useState<PlanWithSale | 'new' | null>(null);
+  const [coursePlan, setCoursePlan] = useState<PlanWithSale | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(ADMIN_PAGE_SIZE);
   const plans = useQuery({
-    queryKey: ['admin-plans', page],
+    queryKey: ['admin-plans', page, size],
     queryFn: async () => {
-      const { data, error } = await db().from('plans').select('id,name,price_minor,duration_days,enabled').order('price_minor').order('id')
-        .range(page * ADMIN_PAGE_SIZE, (page + 1) * ADMIN_PAGE_SIZE);
-      if (error) throw error;
-      return data as Pick<Plan, 'id' | 'name' | 'price_minor' | 'duration_days' | 'enabled'>[];
+      const [rows, sales] = await Promise.all([
+        db().from('plans').select('id,name,price_minor,duration_days,enabled', { count: 'exact' }).order('price_minor').order('id').range(page * size, (page + 1) * size),
+        db().from('promotions').select(SALE_COLUMNS).eq('is_plan_sale', true).eq('enabled', true).gt('ends_at', new Date().toISOString()),
+      ]);
+      if (sales.error) throw sales.error;
+      const byPlan = new Map((sales.data as SaleRow[]).map((sale) => [sale.scope_product_id, sale]));
+      const plans = readPage<Pick<Plan, 'id' | 'name' | 'price_minor' | 'duration_days' | 'enabled'>>(rows);
+      return { rows: plans.slice(0, size).map((plan) => ({ ...plan, sale: byPlan.get(plan.id) ?? null })), hasNext: plans.length > size, total: plans.total };
     },
   });
   const edit = useMutation({
     mutationFn: async (id: string) => {
-      const { data, error } = await db().from('plans').select('*').eq('id', id).single();
-      if (error) throw new Error(friendlyError(new Error(error.message)));
-      return data as Plan;
+      const [{ data, error }, sale] = await Promise.all([
+        db().from('plans').select('*').eq('id', id).single(),
+        db().from('promotions').select(SALE_COLUMNS).eq('is_plan_sale', true).eq('enabled', true).eq('scope_product_id', id).gt('ends_at', new Date().toISOString()).limit(1),
+      ]);
+      const failed = error ?? sale.error;
+      if (failed) throw new Error(friendlyError(failed));
+      return { ...(data as Plan), sale: (sale.data as SaleRow[])[0] ?? null };
     },
     onSuccess: (plan) => { setNotice(null); setEditor(plan); },
   });
@@ -593,8 +650,8 @@ export function AdminPlansPage() {
   const createButton = <Button size="sm" disabled={edit.isPending} onClick={() => { edit.reset(); setNotice(null); setEditor('new'); }}><Plus aria-hidden className="size-4" />Create plan</Button>;
   return (
     <>
-      <PageHeader eyebrow="Commerce" title="Membership plans" actions={Boolean(plans.data?.length) && createButton}>
-        Manage pricing, duration and benefits. Renewals add days to a member’s current term. Manage discounts under Promotions.
+      <PageHeader eyebrow="Commerce" title="Membership plans" actions={Boolean(plans.data?.rows.length) && createButton}>
+        Manage pricing, sales, duration and benefits. Renewals add days to a member’s current term. Discount codes are under Promotions.
       </PageHeader>
       <div className="space-y-4">
         {notice && <Notice kind="success">{notice}</Notice>}
@@ -608,20 +665,24 @@ export function AdminPlansPage() {
         }} />}
         {coursePlan && <PlanCoursesDialog plan={coursePlan} onDismiss={() => { setEditor(coursePlan); setCoursePlan(null); }}
           onSaved={() => { setCoursePlan(null); setNotice('Included courses saved.'); }} />}
-        {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} onRetry={() => void plans.refetch()} /> : plans.data.length === 0 && page === 0 ? (
+        {plans.isPending ? <LoadingBlock /> : plans.isError ? <ErrorNotice error={plans.error} onRetry={() => void plans.refetch()} /> : plans.data.rows.length === 0 && page === 0 ? (
           <EmptyState icon={<CalendarClock />} title="No membership plans yet" action={createButton}>Create a plan to set what members can buy and what their membership includes.</EmptyState>
         ) : (
           <Section title="Plans">
             <Table caption="Membership plans" head={['Plan', 'Price', '']}>
-              {plans.data.slice(0, ADMIN_PAGE_SIZE).map((plan) => (
+              {plans.data.rows.map((plan) => (
                 <tr key={plan.id}>
-                  <td className="px-3 py-3"><span className="block font-semibold wrap-anywhere">{plan.name}</span><Badge className="mt-1" tone={plan.enabled ? 'long' : 'neutral'}>{plan.enabled ? 'On sale' : 'Hidden'}</Badge></td>
-                  <td className="px-3 py-3 tabular-nums">{formatMinor(plan.price_minor)}<span className="block text-xs text-muted">{plan.duration_days} {plan.duration_days === 1 ? 'day' : 'days'}</span></td>
+                  <td className="px-3 py-3"><span className="block font-semibold wrap-anywhere">{plan.name}</span><Badge className="mt-1" tone={plan.enabled ? 'long' : 'neutral'}>{plan.enabled ? 'Available' : 'Hidden'}</Badge></td>
+                  <td className="px-3 py-3 tabular-nums">
+                    {plan.sale ? <><s className="text-muted"><span className="sr-only">Normal price </span>{formatMinor(plan.price_minor)}</s> <span className="font-semibold">{formatMinor(plan.price_minor - plan.sale.discount_value)}</span></> : formatMinor(plan.price_minor)}
+                    <span className="block text-xs text-muted">{plan.duration_days} {plan.duration_days === 1 ? 'day' : 'days'}</span>
+                    {plan.sale && <span className="block text-xs text-muted">{new Date(plan.sale.starts_at ?? 0).getTime() > Date.now() ? `Sale starts ${formatDateTime(plan.sale.starts_at!)}` : `Sale ends ${formatDateTime(plan.sale.ends_at)}`}</span>}
+                  </td>
                   <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" aria-label={`Edit ${plan.name}`} disabled={edit.isPending} loading={edit.isPending && edit.variables === plan.id} onClick={() => edit.mutate(plan.id)}>Edit</Button></td>
                 </tr>
               ))}
             </Table>
-            <ListPages page={page} hasNext={plans.data.length > ADMIN_PAGE_SIZE} onPage={setPage} />
+            <ListPages page={page} hasNext={plans.data.hasNext} total={plans.data.total} size={size} noun="plans" sizes={ADMIN_PAGE_SIZES} onSize={setSize} onPage={setPage} />
           </Section>
         )}
       </div>

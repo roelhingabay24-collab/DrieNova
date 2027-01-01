@@ -1,9 +1,9 @@
 import {
-  BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, Menu,
+  BadgeCheck, BarChart3, BookOpen, CalendarClock, ChevronDown, ImageIcon, ChevronRight, CircleHelp, Clapperboard, ClipboardList, Flag, Gauge, Landmark, LayoutDashboard, LogOut, MailPlus, Menu,
   Monitor, Moon, PlayCircle, Presentation, Search, Settings, Sun, Tag, UserRound, Users, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { CommandPalette, useCommandShortcut, type Command } from '@/components/CommandPalette';
 import { Logo, RiskNote, setThemePreference, ThemeToggle, useAreaTheme } from '@/components/brand';
 import { ButtonLink } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { isConfigured } from '@/lib/supabase';
 import { useMentorshipAvailable } from '@/features/mentorship/queries';
 import { companyNav, legalNav } from '@/features/legal/content';
+import { useSignOut } from './useSignOut';
 
 function SkipLink() {
   return (
@@ -47,12 +48,6 @@ function useRouteFocus() {
 function RoutedPage({ app = false }: { app?: boolean }) {
   const { pathname } = useLocation();
   return <div key={pathname.replace(/\/lessons\/.*/, '/lessons')} className={cn('motion-page', app && 'app-page')}><Outlet /></div>;
-}
-
-function useSignOut() {
-  const { signOut } = useAuth();
-  const navigate = useNavigate();
-  return async () => { await signOut(); navigate('/'); };
 }
 
 function SignOutButton() {
@@ -151,13 +146,21 @@ export function PublicLayout() {
   );
 }
 
-type NavItem = { to: string; label: string; short?: string; group?: string; icon: ComponentType<{ className?: string }>; end?: boolean };
+type NavItem = {
+  to: string; label: string; short?: string; group?: string; icon: ComponentType<{ className?: string }>; end?: boolean;
+  /** Other paths this item stands for, so it stays marked there. */
+  also?: string[];
+};
+
+const under = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+const isCurrent = (pathname: string, { to, end, also }: NavItem) => (end ? pathname === to : under(pathname, to)) || Boolean(also?.some((a) => under(pathname, a)));
 
 const memberNav: NavItem[] = [
   { to: '/dashboard', label: 'Home', icon: LayoutDashboard, end: true },
-  { to: '/learn', label: 'Courses', icon: BookOpen },
+  { to: '/learn', label: 'Courses', icon: BookOpen, also: ['/courses'] },
   { to: '/videos', label: 'Video Library', short: 'Videos', icon: PlayCircle },
-  { to: '/charts', label: 'Chart library', short: 'Charts', icon: ImageIcon },
+  { to: '/questions', label: 'Q&A', icon: CircleHelp },
+  { to: '/charts', label: 'Chart library', icon: ImageIcon },
 ];
 
 // Shown only while mentorship is on for members, or to someone who already has a seat.
@@ -168,10 +171,18 @@ const personalNav: NavItem[] = [
   { to: '/account', label: 'Account', icon: UserRound },
 ];
 
+/** Phones (owner, 2027-01-02): Home, Courses, Videos, Q&A and Menu. Everything else is on the Menu page. */
+const memberDaily: NavItem[] = [
+  ...['/dashboard', '/learn', '/videos', '/questions'].map((to) => memberNav.find((n) => n.to === to)!),
+  { to: '/menu', label: 'Menu', icon: Menu, also: ['/charts', '/mentorship', '/membership', '/account', '/checkout', '/faq', '/legal', '/contact', '/about'] },
+];
+
 const adminNav: NavItem[] = [
   { to: '/admin', label: 'Overview', icon: Gauge, end: true },
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, group: 'Content' },
   { to: '/admin/videos', label: 'Video Library', short: 'Videos', icon: PlayCircle },
+  { to: '/admin/trailers', label: 'Trailers', icon: Clapperboard },
+  { to: '/admin/questions', label: 'Q&A', icon: CircleHelp },
   { to: '/admin/charts', label: 'Chart library', icon: ImageIcon },
   { to: '/admin/mentorship', label: 'Mentorship', icon: Presentation },
   { to: '/admin/payments', label: 'Payments', icon: Landmark, group: 'Commerce' },
@@ -187,18 +198,22 @@ const adminNav: NavItem[] = [
 ];
 
 function SideNav({ items, label }: { items: NavItem[]; label: string }) {
+  const { pathname } = useLocation();
   return (
     <nav aria-label={label} className="flex flex-col gap-px">
-      {items.map(({ to, label: text, icon: Icon, end, group }) => (
-        <div key={to}>
-          {group && <p className="mt-3 mb-1 px-2 text-xs font-medium text-muted">{group}</p>}
-          <NavLink to={to} end={end}
-            className={({ isActive }) => cn('flex min-h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors pointer-coarse:min-h-11',
-              isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2/60 hover:text-ink')}>
-            <Icon aria-hidden className="size-4" />{text}
-          </NavLink>
-        </div>
-      ))}
+      {items.map((item) => {
+        const { to, label: text, icon: Icon, group } = item;
+        return (
+          <div key={to}>
+            {group && <p className="mt-3 mb-1 px-2 text-xs font-medium text-muted">{group}</p>}
+            <Link to={to} aria-current={isCurrent(pathname, item) ? 'page' : undefined}
+              className={cn('flex min-h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors pointer-coarse:min-h-11',
+                isCurrent(pathname, item) ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2/60 hover:text-ink')}>
+              <Icon aria-hidden className="size-4" />{text}
+            </Link>
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -358,14 +373,18 @@ const bottomActive = 'font-semibold text-accent-text before:absolute before:inse
 
 /** Phones: the main areas within thumb reach. `children` adds one more cell (the admin menu). */
 function BottomBar({ label, items, className, children }: { label: string; items: NavItem[]; className?: string; children?: ReactNode }) {
+  const { pathname } = useLocation();
   return (
     <nav aria-label={label} className={cn('fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] lg:hidden', className)}>
-      {items.map(({ to, label: text, short, icon: Icon, end }) => (
-        <NavLink key={to} to={to} end={end} className={({ isActive }) => cn(bottomItem, isActive ? bottomActive : 'text-muted hover:text-ink')}>
-          <Icon aria-hidden className="size-5" />
-          {short ?? text}
-        </NavLink>
-      ))}
+      {items.map((item) => {
+        const current = isCurrent(pathname, item);
+        return (
+          <Link key={item.to} to={item.to} aria-current={current ? 'page' : undefined} className={cn(bottomItem, current ? bottomActive : 'text-muted hover:text-ink')}>
+            <item.icon aria-hidden className="size-5" />
+            {item.short ?? item.label}
+          </Link>
+        );
+      })}
       {children}
     </nav>
   );
@@ -415,8 +434,7 @@ export function MemberLayout() {
   return (
     <>
       <AppShell nav={nav} navLabel="Member" home="/dashboard" secondary={{ title: 'Personal', items: personalNav }} />
-      {/* Mobile: the primary member areas; Account and Membership stay one tap away in the header menu and Home. */}
-      <BottomBar label="Member (mobile)" items={nav} className="landing-noir" />
+      <BottomBar label="Member (mobile)" items={memberDaily} className="landing-noir" />
     </>
   );
 }

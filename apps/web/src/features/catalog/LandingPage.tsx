@@ -12,7 +12,7 @@ import { HeroFilm } from './HeroFilm';
 import { LessonChart } from './LessonChart';
 import { HERO_FILM } from './media';
 import { PayoutSection } from './PayoutFan';
-import { useCourses, usePlans } from './queries';
+import { useCourses, planPrice, usePlans } from './queries';
 import { WallOfLove } from './WallOfLove';
 
 /*
@@ -162,7 +162,7 @@ function PricesSection() {
           <ul className="mt-9 border-b border-line lg:mt-16">
             {plans.data?.map((p) => (
               <PriceRow key={p.id} to="/pricing" name={p.name} body="Membership video tutorials, the video library and the chart library."
-                price={formatPrice(p.price_minor)} terms={`for ${p.duration_days} days`} />
+                price={formatPrice(planPrice(p))} terms={p.sale ? `for ${p.duration_days} days, normally ${formatPrice(p.price_minor)}` : `for ${p.duration_days} days`} />
             ))}
             {all.slice(0, MAX_COURSES).map((c) => (
               <PriceRow key={c.id} to={`/courses/${c.slug}`} name={c.title} body={c.summary} price={formatPrice(c.price_minor)} terms="one payment" />

@@ -44,8 +44,12 @@ test('a member reserves a seat and goes to payment', async ({ page }, info) => {
   await page.route('**/rest/v1/orders?**', (r) => r.fulfill({ json: {
     id: 'o-m1', status: 'pending', provider: 'manual', total_minor: 50000, currency: 'PHP', expires_at: at(12), created_at: at(0),
     order_items: [{ title_snapshot: 'Group mentorship: Reading price charts', product_kind: 'mentorship', duration_days: null }] } }));
-  await page.goto('/mentorship');
-  await expect(page.getByRole('link', { name: /^Mentor/ }).filter({ visible: true })).toHaveCount(1);
+  // Phones list Mentorship under Menu (ADR 0020); the computer sidebar lists it directly.
+  const phone = info.project.name === 'mobile';
+  await page.goto(phone ? '/menu' : '/mentorship');
+  const link = page.getByRole('link', { name: /^Mentor/ }).filter({ visible: true });
+  await expect(link).toHaveCount(1);
+  if (phone) await link.click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Risk and position size' })).toContainText('Full');
   await expect(page.getByRole('button', { name: /Risk and position size/ })).toHaveCount(0);
   await shot(page, 'member-sessions', info.project.name);

@@ -1,4 +1,4 @@
-import { formatPrice, type Plan } from '@drienova/shared';
+import { formatDateTime, formatPrice, type Plan } from '@drienova/shared';
 import { Check, Landmark, Minus, Smartphone } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -7,7 +7,7 @@ import { TextField } from '@/components/ui/field';
 import { Badge, Notice } from '@/components/ui/misc';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import type { usePlans } from '../catalog/queries';
+import { planPrice, type usePlans } from '../catalog/queries';
 import { FaqList } from '../legal/FaqList';
 import { FAQS } from '../legal/faqs';
 import type { useCheckout } from '../checkout/useCheckout';
@@ -31,6 +31,7 @@ function planFeatures(p: OfferPlan) {
     { title: 'Risk management lessons', detail: 'Learn how to size a position, set a stop and plan an exit.', included: true },
     { title: 'Membership video library', detail: 'Every video marked for members, streamed privately', included: true },
     { title: 'Chart library', detail: 'Annotated charts from the lessons, by setup and timeframe', included: true },
+    { title: 'Trading questions', detail: 'Test yourself, and see why each answer is right', included: true },
     ...p.courseTitles.map((title) => ({ title, detail: 'Course included while your membership is active', included: true })),
   ];
 }
@@ -51,6 +52,11 @@ export function planSavings(best: Pick<Plan, 'id' | 'price_minor' | 'duration_da
   return amount > 0 ? { than: than.name, thanPrice: than.price_minor, periods, total, amount } : null;
 }
 
+/** When a sale price ends. A date, never a countdown. */
+export function SaleEnds({ plan, className }: { plan: OfferPlan; className?: string }) {
+  return plan.sale?.ends_at ? <p className={cn('text-sm text-muted', className)}>Sale ends {formatDateTime(plan.sale.ends_at)}</p> : null;
+}
+
 function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, checkout }: {
   plan: OfferPlan; best: boolean; savings: Savings | null; savingsRow: boolean; wide: boolean; renew: boolean; signedIn: boolean; checkout: ReturnType<typeof useCheckout>;
 }) {
@@ -68,7 +74,12 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
         {/* Every card keeps this row when one card has savings, so the prices line up. */}
         {savingsRow && (
           <p className="mt-6 flex h-6 items-center gap-2 text-sm">
-            {savings && (
+            {plan.sale ? (
+              <>
+                <s className="text-muted tabular"><span className="sr-only">Normal price </span>{formatPrice(plan.price_minor)}</s>
+                <span className="font-medium text-long">Save {formatPrice(plan.price_minor - plan.sale.total_minor)}</span>
+              </>
+            ) : savings && (
               <>
                 <s className="text-muted tabular"><span className="sr-only">{savings.periods} payments of {savings.than} would cost </span>{formatPrice(savings.total)}</s>
                 <span className="font-medium text-long">Save {formatPrice(savings.amount)}</span>
@@ -77,12 +88,13 @@ function PlanCard({ plan, best, savings, savingsRow, wide, renew, signedIn, chec
           </p>
         )}
         <p className={cn('flex flex-wrap items-baseline gap-x-2', savingsRow ? 'mt-1' : 'mt-6')}>
-          <span className="font-display text-5xl font-semibold tabular">{formatPrice(plan.price_minor)}</span>
+          <span className="font-display text-5xl font-semibold tabular">{formatPrice(planPrice(plan))}</span>
           <span className="text-sm text-muted">/ {plan.duration_days} days</span>
         </p>
+        <SaleEnds plan={plan} className="mt-2" />
         <form className="mt-6 space-y-2" onSubmit={(e) => { e.preventDefault(); checkout.mutate({ kind: 'plan', productId: plan.id, promoCode: promo || undefined }); }}>
           <Button type="submit" size="lg" className="w-full" loading={checkout.isPending && checkout.variables?.productId === plan.id} disabled={checkout.isPending}>
-            {!signedIn ? 'Sign in to join' : `${renew ? 'Renew' : 'Join'} for ${formatPrice(plan.price_minor)}`}
+            {!signedIn ? 'Sign in to join' : `${renew ? 'Renew' : 'Join'} for ${formatPrice(planPrice(plan))}`}
           </Button>
           {signedIn && <div className="text-center"><PromoField value={promo} onChange={setPromo} /></div>}
         </form>
@@ -124,12 +136,13 @@ export function PricingCards({ plans, renew = false, checkout, methods, title, b
 }) {
   const { userId } = useAuth();
   // "Best value" is a fact, not a sales label: the lowest price per day, shown only when plans differ.
-  const rates = plans.map((p) => p.price_minor / p.duration_days);
+  const rates = plans.map((p) => planPrice(p) / p.duration_days);
   const lowest = Math.min(...rates);
   const bestId = plans.length > 1 && rates.filter((r) => r === lowest).length === 1 ? plans[rates.indexOf(lowest)]!.id : null;
   const wide = plans.length === 1;
   const best = plans.find((p) => p.id === bestId);
-  const savings = best ? planSavings(best, plans) : null;
+  const paid = plans.map((p) => ({ ...p, price_minor: planPrice(p) }));
+  const savings = best ? planSavings({ ...best, price_minor: planPrice(best) }, paid) : null;
   return (
     <section aria-labelledby="offer" className="mb-8">
       {title ? (
@@ -141,7 +154,7 @@ export function PricingCards({ plans, renew = false, checkout, methods, title, b
       <div className="relative isolate">
       {backdrop}
       <ul className={cn( wide ? 'mx-auto max-w-4xl' : plans.length === 2 ? 'mx-auto grid max-w-4xl gap-5 md:grid-cols-2' : 'grid gap-5 md:grid-cols-2 xl:grid-cols-3')}>
-        {plans.map((p) => <PlanCard key={p.id} plan={p} best={p.id === bestId} savings={p.id === bestId ? savings : null} savingsRow={Boolean(savings)} wide={wide} renew={renew} signedIn={Boolean(userId)} checkout={checkout} />)}
+        {plans.map((p) => <PlanCard key={p.id} plan={p} best={p.id === bestId} savings={p.id === bestId ? savings : null} savingsRow={Boolean(savings) || plans.some((x) => x.sale)} wide={wide} renew={renew} signedIn={Boolean(userId)} checkout={checkout} />)}
       </ul>
       </div>
       {checkout.isError && <div className="mx-auto mt-4 max-w-4xl"><Notice kind="error">{(checkout.error as Error).message}</Notice></div>}

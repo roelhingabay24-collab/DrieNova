@@ -23,9 +23,12 @@ test('members open the chart library from the menu, filter it, view and download
   });
 
   await page.goto('/dashboard');
+  // Phones keep Charts under Menu (ADR 0020); the computer sidebar lists it directly.
+  const phone = test.info().project.name === 'mobile';
+  if (phone) await page.getByRole('link', { name: 'Menu', exact: true }).filter({ visible: true }).click();
   await page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/charts$/);
-  await expect(page.getByRole('link', { name: /^Chart(s| library)$/ }).filter({ visible: true }).first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: phone ? 'Menu' : /^Chart(s| library)$/ }).filter({ visible: true }).first()).toHaveAttribute('aria-current', 'page');
   const list = page.getByRole('list', { name: 'Charts' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   expect(signed.filter((k) => k.startsWith('library_chart:'))).toEqual([]); // listing the library makes no media requests

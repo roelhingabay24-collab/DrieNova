@@ -147,7 +147,7 @@ test.describe('public', () => {
     let checkoutCalls = 0;
     await page.route('https://fixture.supabase.test/rest/v1/rpc/start_bank_transfer', (route) => { checkoutCalls++; return route.fulfill({ status: 400, json: { message: 'account_inactive' } }); });
     await page.goto('/courses/price-action-101');
-    await page.getByRole('button', { name: 'Buy course' }).click();
+    await page.getByRole('button', { name: /^Buy this course/ }).click();
     await expect(page).toHaveURL(/\/invitation\?next=%2Fcourses%2Fprice-action-101/);
     await expect(page.getByText(/suspended/)).toHaveCount(0);
     expect(checkoutCalls).toBe(0);

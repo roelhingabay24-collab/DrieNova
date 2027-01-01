@@ -1,34 +1,31 @@
 import type { ChartSetup, ChartTimeframe, LibraryChart } from '@drienova/shared';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { readPage } from '@/components/ui/pages';
 import { useAuth } from '@/lib/auth';
 import { db, isConfigured } from '@/lib/supabase';
 
 export const CHART_COLUMNS = 'id, title, symbol, timeframe, setup, note, image_path, lesson_id, trade_id, published_at, created_at, can_view_chart, lessons(id, title, chapters(courses(slug)))';
-export const CHART_PAGE_SIZE = 24;
 
 export interface ChartFilters { setup: ChartSetup | ''; symbol: string; timeframe: ChartTimeframe | '' }
 
 /** Published charts, newest first, filtered on the server. RLS decides what is listed; can_view_chart decides the lock. */
-export function useChartLibrary(filters: ChartFilters) {
+export function useChartLibrary(filters: ChartFilters, page: number, size: number) {
   const { userId } = useAuth();
-  return useInfiniteQuery({
-    queryKey: ['chart-library', userId, filters],
+  return useQuery({
+    queryKey: ['chart-library', userId, filters, page, size],
     enabled: isConfigured && Boolean(userId),
-    initialPageParam: 0,
-    queryFn: async ({ pageParam }) => {
-      let query = db().from('chart_library').select(CHART_COLUMNS)
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      let query = db().from('chart_library').select(CHART_COLUMNS, { count: 'exact' })
         .not('published_at', 'is', null)
         .order('published_at', { ascending: false }).order('id', { ascending: false })
-        .range(pageParam * CHART_PAGE_SIZE, (pageParam + 1) * CHART_PAGE_SIZE); // one extra row tells us if there is a next page
+        .range(page * size, (page + 1) * size); // one extra row tells us if there is a next page
       if (filters.setup) query = query.eq('setup', filters.setup);
       if (filters.symbol) query = query.eq('symbol', filters.symbol);
       if (filters.timeframe) query = query.eq('timeframe', filters.timeframe);
-      const { data, error } = await query;
-      if (error) throw error;
-      const rows = data as unknown as LibraryChart[];
-      return { rows: rows.slice(0, CHART_PAGE_SIZE), next: rows.length > CHART_PAGE_SIZE ? pageParam + 1 : undefined };
+      const rows = readPage<LibraryChart>(await query);
+      return { rows: rows.slice(0, size), hasNext: rows.length > size, total: rows.total };
     },
-    getNextPageParam: (last) => last.next,
   });
 }
 

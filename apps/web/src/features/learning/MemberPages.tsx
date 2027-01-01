@@ -1,11 +1,13 @@
-import { BookOpen, Play } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useMemo } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { CourseCover } from '@/components/chart/CourseCover';
 import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '@/components/ui/misc';
+import { ListPages, pageOf, usePageParam, usePageSize } from '@/components/ui/pages';
 import { thumbUrl, useVideoProgress, useVideos } from '@/features/videos/queries';
-import { useLibrary, type LibraryCourse } from './queries';
+import { CourseTabs } from './CourseTabs';
+import { useLibrary, useMemberships, type LibraryCourse } from './queries';
 import { buildStudyTracks, type StudyTrack } from './tracks';
 
 function Progress({ value, label }: { value: number; label: string }) {
@@ -17,25 +19,24 @@ function Progress({ value, label }: { value: number; label: string }) {
   );
 }
 
-/** A course as a learning row: cover, title, source, progress bar, and the direct Resume action. */
-function CourseRow({ c, index = 0 }: { c: LibraryCourse; index?: number }) {
+/** A course as a learning row: cover, title, progress, and the direct Resume action. */
+function CourseRow({ c }: { c: LibraryCourse }) {
   const ratio = c.lessonCount ? c.completed / c.lessonCount : 0;
   const completedAll = c.lessonCount > 0 && c.completed >= c.lessonCount;
   const resumeTo = c.nextLessonId ? `/courses/${c.slug}/lessons/${c.nextLessonId}` : `/courses/${c.slug}`;
-  const resumeLabel = c.completed > 0 && c.completed < c.lessonCount ? 'Resume' : completedAll ? 'Review' : 'Start';
+  const resumeLabel = c.completed > 0 && !completedAll ? 'Resume' : completedAll ? 'Review' : 'Start';
   return (
-    <div style={{ ['--i' as string]: index }} className="motion-rise flex flex-col gap-3.5 py-4 sm:flex-row sm:items-center sm:gap-6">
-      <Link to={`/courses/${c.slug}`} className="group grid min-w-0 flex-1 grid-cols-[7rem_minmax(0,1fr)] items-center gap-4 rounded-lg outline-offset-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-5">
+    <div className="flex items-center justify-between gap-3 py-3 sm:gap-6">
+      <Link to={`/courses/${c.slug}`} className="group grid min-w-0 flex-1 grid-cols-[7rem_minmax(0,1fr)] items-center gap-3.5 rounded-lg outline-offset-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5">
         <span className="block aspect-video overflow-hidden rounded-lg border border-line"><CourseCover slug={c.slug} src={thumbUrl(c.thumbnail_path ?? null)} className="hover-zoom" /></span>
         <span className="block min-w-0">
-          <span className="block text-base leading-snug font-semibold text-ink wrap-anywhere group-hover:underline sm:text-lg">{c.title}</span>
-          <span className="mt-1 mb-2.5 block text-sm text-muted tabular">{c.source === 'purchase' ? 'Owned' : 'With membership'} · {c.completed} of {c.lessonCount} lessons complete</span>
-          <Progress value={ratio} label={`${c.title} progress`} />
+          <span className="line-clamp-2 leading-snug font-semibold text-ink wrap-anywhere group-hover:underline sm:text-[17px]">{c.title}</span>
+          <span className="mt-0.5 block text-sm text-muted tabular">{c.completed} of {c.lessonCount} lessons complete</span>
+          <span className="block text-sm text-muted">{c.source === 'purchase' ? 'Owned' : 'With membership'}</span>
+          <span className="mt-2 block max-w-80"><Progress value={ratio} label={`${c.title} progress`} /></span>
         </span>
       </Link>
-      <ButtonLink to={resumeTo} className="shrink-0 sm:min-w-26" variant={c.completed > 0 && c.completed < c.lessonCount ? 'primary' : 'secondary'}>
-        <Play aria-hidden className="size-4 fill-current" /> {resumeLabel}
-      </ButtonLink>
+      {c.lessonCount > 0 && <ButtonLink to={resumeTo} variant="ghost" className="-mr-2 shrink-0 px-2 text-[15px] text-accent-text" aria-label={`${resumeLabel} ${c.title}`}>{resumeLabel}</ButtonLink>}
     </div>
   );
 }
@@ -61,27 +62,36 @@ function StudyTrackRow({ track }: { track: StudyTrack }) {
   );
 }
 
+/** Courses, "My courses": everything this person can open. Without any, and without a membership, they start at all courses. */
 export function LearningPage() {
   const library = useLibrary();
+  const memberships = useMemberships();
+  const chosen = (useLocation().state as { chosen?: boolean } | null)?.chosen;
+  const [page, setPage] = usePageParam();
+  const [size, setSize] = usePageSize(6);
+  const shown = pageOf(library.data ?? [], page, size);
   const videos = useVideos();
   const videoProgress = useVideoProgress();
   const tracks = useMemo(
     () => buildStudyTracks(library.data ?? [], videos.data ?? [], videoProgress.data),
     [library.data, videos.data, videoProgress.data],
   );
+  if (!chosen && library.data?.length === 0 && !memberships.data?.summary.activeUntil) return <Navigate to="/courses" replace />;
   return (
     <>
-      <PageHeader title="Your courses" actions={<ButtonLink to="/courses" variant="secondary" size="sm">Course catalog</ButtonLink>} />
+      <PageHeader title="Courses" />
+      <CourseTabs />
       {library.isError ? <ErrorNotice error={library.error} onRetry={() => library.refetch()} /> :
        library.isPending ? <LoadingBlock /> :
        library.data.length === 0 ? (
-        <EmptyState icon={<BookOpen />} title="Your library is empty" action={<ButtonLink to="/courses">Find a course</ButtonLink>}>
-          Free preview lessons are open on every course page.
+        <EmptyState icon={<BookOpen />} title="No courses yet" action={<ButtonLink to="/courses">See all courses</ButtonLink>}>
+          Courses you buy, or that come with your membership, show up here. Every course has a free preview lesson.
         </EmptyState>
       ) : (
-        <ul aria-label="Your courses" className="divide-y divide-line">
-          {library.data.map((c, i) => <li key={c.id}><CourseRow c={c} index={i} /></li>)}
-        </ul>
+        <>
+          <ul aria-label="Your courses" className="divide-y divide-line">{shown.rows.map((c) => <li key={c.id}><CourseRow c={c} /></li>)}</ul>
+          <ListPages label="Course pages" noun="courses" {...shown} onPage={setPage} size={size} sizes={[6, 12, 24]} onSize={setSize} />
+        </>
       )}
       {tracks.length > 0 && (
         <section aria-labelledby="study-paths" className="mt-10">
